@@ -188,6 +188,15 @@ public final class CRTSignElement {
 	 */
 	public boolean showArrow = true;
 
+	// ─── 双层文字（BILINGUAL_GRID，本 mod 扩展） ─────────────────────
+
+	/** 多组「中文上 / 英文下」文字；按 {@link #gridRows} 排成 1 层或 2 层。 */
+	public final List<BilingualItem> bilingualItems = new ArrayList<>();
+	/** 层数：1 = 单层，2 = 双层（标准出口牌的街道名称是双层排布）。 */
+	public int gridRows = 2;
+	/** 字号比例（0.4~2.0，默认 1）；在标准比例算出的字号上再乘这个系数，供用户微调。 */
+	public float textScale = 1.0F;
+
 	// ─── 空白 ────────────────────────────────────────────────────────
 
 	/** 空白占位宽度 = 行高 × 该比例。 */
@@ -248,6 +257,9 @@ public final class CRTSignElement {
 		rotation = 0;
 		iconColor = null;
 		showArrow = true;
+		bilingualItems.clear();
+		gridRows = 2;
+		textScale = 1.0F;
 		binding = DataBinding.NONE;
 		bindingIds.clear();
 		switch (type) {
@@ -258,10 +270,12 @@ public final class CRTSignElement {
 				break;
 			case BIG_NUMBER:
 				text = "1";
+				bold = true;
 				break;
 			case NUMBER_LINE:
 				lines.add(new LineItem("1", 0xFFE4002B));
 				align = TextAlign.LEFT;
+				bold = true;
 				break;
 			case TEXT_LINE:
 				text = "环";
@@ -270,10 +284,12 @@ public final class CRTSignElement {
 				break;
 			case ENTRANCE:
 				code = "1";
+				bold = true;
 				break;
 			case EXIT:
 				code = "1";
 				align = TextAlign.LEFT;
+				bold = true;
 				// 出口底色固定为网页 EXIT_COLOR（#F7D917），不允许改色
 				backgroundColor = 0xFFF7D917;
 				break;
@@ -282,6 +298,7 @@ public final class CRTSignElement {
 				// 编号/目的地由 MTR 出口数据解析（未绑定时回退 EXIT 样式）
 				code = "1";
 				align = TextAlign.LEFT;
+				bold = true;
 				arrowDirection = ArrowDirection.UP;
 				textZh = "出口";
 				textEn = "Exit";
@@ -303,10 +320,21 @@ public final class CRTSignElement {
 				lines.clear();
 				lines.add(new LineItem("1", 0xFFEE3C3E));
 				lines.add(new LineItem("3", 0xFF0066B1));
+				bold = true;
 				paddingTop = 0.1F;
 				paddingBottom = 0.1F;
 				paddingLeft = 0.05F;
 				paddingRight = 0.05F;
+				break;
+			case BILINGUAL_GRID:
+				// 双层文字：默认两组「街道名称 / Street」；上下内边距收窄，给两层文字留出高度
+				bilingualItems.add(new BilingualItem("街道名称", "Street"));
+				bilingualItems.add(new BilingualItem("街道名称", "Street"));
+				align = TextAlign.LEFT;
+				paddingTop = 0.06F;
+				paddingBottom = 0.06F;
+				paddingLeft = 0.06F;
+				paddingRight = 0.06F;
 				break;
 
 			default:
@@ -360,7 +388,6 @@ public final class CRTSignElement {
 			case SMALL_BILINGUAL_TEXT:
 				props.addProperty("textZh", textZh);
 				props.addProperty("textEn", textEn);
-				props.addProperty("bold", bold);
 				props.addProperty("align", align.id);
 				break;
 			case BIG_NUMBER:
@@ -417,6 +444,35 @@ public final class CRTSignElement {
 				if (iconColor != null) {
 					props.addProperty("iconColor", String.format(java.util.Locale.ROOT, "#%08X", iconColor));
 				}
+				break;
+			case BILINGUAL_GRID: {
+				// 双层文字：层数 + 字号比例 + 多组中英文字
+				props.addProperty("gridRows", gridRows);
+				props.addProperty("textScale", round4(textScale));
+				final JsonArray gridItemsJson = new JsonArray();
+				for (final BilingualItem item : bilingualItems) {
+					gridItemsJson.add(item.toJson());
+				}
+				props.add("items", gridItemsJson);
+				break;
+			}
+			default:
+				break;
+		}
+
+		// 粗体开关：双语文字 / 大字 / 数字 / 线路信息都支持（旧 JSON 没有该字段时按各类型默认值）
+		switch (type) {
+			case BILINGUAL_TEXT:
+			case SMALL_BILINGUAL_TEXT:
+			case BIG_NUMBER:
+			case NUMBER_LINE:
+			case TEXT_LINE:
+			case ENTRANCE:
+			case EXIT:
+			case EXIT_INFO:
+			case ROUTE_INFO:
+			case BILINGUAL_GRID:
+				props.addProperty("bold", bold);
 				break;
 			default:
 				break;
@@ -477,7 +533,6 @@ public final class CRTSignElement {
 			case SMALL_BILINGUAL_TEXT:
 				result.textZh = getString(props, "textZh", "站名");
 				result.textEn = getString(props, "textEn", "Station");
-				result.bold = props.has("bold") && props.get("bold").getAsBoolean();
 				result.align = TextAlign.fromId(getString(props, "align", "center"), TextAlign.CENTER);
 				break;
 			case BIG_NUMBER:
@@ -560,8 +615,30 @@ public final class CRTSignElement {
 				result.rotation = rotation == -90 || rotation == 0 || rotation == 90 || rotation == 180 ? rotation : 0;
 				result.iconColor = parseColorNullable(getString(props, "iconColor", ""));
 				break;
+			case BILINGUAL_GRID:
+				result.gridRows = getInt(props, "gridRows", 2) >= 2 ? 2 : 1;
+				result.textScale = clamp(getFloat(props, "textScale", 1.0F), 0.4F, 2.0F);
+				result.bilingualItems.clear();
+				if (props.has("items") && props.get("items").isJsonArray()) {
+					for (final JsonElement item : props.getAsJsonArray("items")) {
+						final BilingualItem bilingualItem = BilingualItem.fromJson(item);
+						if (bilingualItem != null) {
+							result.bilingualItems.add(bilingualItem);
+						}
+					}
+				}
+				if (result.bilingualItems.isEmpty()) {
+					result.bilingualItems.add(new BilingualItem("街道名称", "Street"));
+				}
+				result.align = TextAlign.LEFT;
+				break;
 			default:
 				break;
+		}
+
+		// 粗体开关：显式写了才覆盖各类型默认值（旧 JSON 保持原样）
+		if (props.has("bold")) {
+			result.bold = props.get("bold").getAsBoolean();
 		}
 
 		result.binding = DataBinding.fromId(getString(props, "mtrBinding", "none"));
@@ -587,6 +664,37 @@ public final class CRTSignElement {
 	public boolean hasEditableText() {
 		return type == CRTSignElementType.BILINGUAL_TEXT || type == CRTSignElementType.SMALL_BILINGUAL_TEXT
 				|| type == CRTSignElementType.BIG_NUMBER || type == CRTSignElementType.TEXT_LINE;
+	}
+
+	/** 「双层文字」里的一组文字（中文行 + 英文行）。 */
+	public static final class BilingualItem {
+		public String zh;
+		public String en;
+
+		public BilingualItem() {
+			this("", "");
+		}
+
+		public BilingualItem(String zh, String en) {
+			this.zh = zh == null ? "" : zh;
+			this.en = en == null ? "" : en;
+		}
+
+		public JsonObject toJson() {
+			final JsonObject json = new JsonObject();
+			json.addProperty("zh", zh);
+			json.addProperty("en", en);
+			return json;
+		}
+
+		@Nullable
+		public static BilingualItem fromJson(@Nullable JsonElement element) {
+			if (element == null || !element.isJsonObject()) {
+				return null;
+			}
+			final JsonObject json = element.getAsJsonObject();
+			return new BilingualItem(getString(json, "zh", ""), getString(json, "en", ""));
+		}
 	}
 
 	/** number-line 的一条线路（颜色 + 编号）。 */

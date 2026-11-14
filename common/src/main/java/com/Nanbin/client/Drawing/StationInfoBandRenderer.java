@@ -44,7 +44,7 @@ public final class StationInfoBandRenderer {
 	 * @param prevMaxWidth      上一站/下一站文字最大宽度（块）
 	 * @param prevMaxHeight     上一站/下一站文字最大高度（块）
 	 */
-	public static NativeImage render(String stationName, String prevStationName, String nextStationName, int lineColor, boolean flip, float bandWidth, float bandHeight, Font rawFont, int fontSize, float latinFontRatio, float gapRatio, int textColor, int rectColor, float rectLeft, float rectLength, float rectHeight, float rightGap, float margin, int prevFontSize, float prevMaxWidth, float prevMaxHeight) {
+	public static NativeImage render(String stationName, String prevStationName, String nextStationName, int lineColor, boolean flip, float bandWidth, float bandHeight, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, float gapRatio, int textColor, int rectColor, float rectLeft, float rectLength, float rectHeight, float rightGap, float margin, int prevFontSize, float prevMaxWidth, float prevMaxHeight) {
 		try {
 			// RailwaySign 精细度公式：纹理高度 = 2^(res+5)（res 0→32px，3→256px，7→4096px）。
 			// 条带高 0.5 格、宽高比 6:1，取 scale 作为纹理高度基准；密度因子 = scale/60
@@ -72,7 +72,7 @@ public final class StationInfoBandRenderer {
 			final float zoneTop = margin * pxPerBlock;
 			final float zoneW = W - margin * pxPerBlock * 2;
 			final float zoneH = H - margin * pxPerBlock * 2;
-			final TextBlock mainText = buildTextBlock(stationName, rawFont, fontSize, latinFontRatio, gapRatio, textAwt, resolutionScale, Math.round(zoneW), false, false);
+			final TextBlock mainText = buildTextBlock(stationName, rawFont, latinRawFont, fontSize, latinFontRatio, gapRatio, textAwt, resolutionScale, Math.round(zoneW), false, false);
 			final float mainScale = mainText.height > 0 ? Math.min(1.0F, Math.min(zoneW / mainText.width, zoneH / mainText.height)) : 1.0F;
 			final int mainDrawW = Math.max(1, Math.round(mainText.width * mainScale));
 			final int mainDrawH = Math.max(1, Math.round(mainText.height * mainScale));
@@ -142,7 +142,7 @@ public final class StationInfoBandRenderer {
 			if (prevStationName != null && !prevStationName.isEmpty()) {
 				final float prevZoneW = Math.max(1, prevMaxWidth * pxPerBlock);
 				final float prevZoneH = Math.max(1, prevMaxHeight * pxPerBlock);
-				final TextBlock prevText = buildTextBlock(prevStationName, rawFont, prevFontSize, latinFontRatio, 0F, rectAwt, resolutionScale, Math.round(prevZoneW), !flip, flip);
+				final TextBlock prevText = buildTextBlock(prevStationName, rawFont, latinRawFont, prevFontSize, latinFontRatio, 0F, rectAwt, resolutionScale, Math.round(prevZoneW), !flip, flip);
 				final float prevScale = prevText.height > 0 ? Math.min(1.0F, Math.min(prevZoneW / prevText.width, prevZoneH / prevText.height)) : 1.0F;
 				final int prevX = flip ? greyX + greyW : greyX;
 				final int prevY = rectTop + rectH;
@@ -153,7 +153,7 @@ public final class StationInfoBandRenderer {
 			if (nextStationName != null && !nextStationName.isEmpty()) {
 				final float nextZoneW = Math.max(1, prevMaxWidth * pxPerBlock);
 				final float nextZoneH = Math.max(1, prevMaxHeight * pxPerBlock);
-				final TextBlock nextText = buildTextBlock(nextStationName, rawFont, prevFontSize, latinFontRatio, 0F, lineAwt, resolutionScale, Math.round(nextZoneW), flip, !flip);
+				final TextBlock nextText = buildTextBlock(nextStationName, rawFont, latinRawFont, prevFontSize, latinFontRatio, 0F, lineAwt, resolutionScale, Math.round(nextZoneW), flip, !flip);
 				final float nextScale = nextText.height > 0 ? Math.min(1.0F, Math.min(nextZoneW / nextText.width, nextZoneH / nextText.height)) : 1.0F;
 				final int nextX = flip ? lineRectX : lineRectX + lineRectW; // 对齐锚点：矩形外缘（三角底边）
 				final int nextY = rectTop + rectH;
@@ -201,7 +201,7 @@ public final class StationInfoBandRenderer {
 	}
 
 	/** 拆分为 CJK 单行 + 拉丁多行（按单词贪心换行），并测量整体尺寸。 */
-	static TextBlock buildTextBlock(String text, Font rawFont, int fontSize, float latinFontRatio, float gapRatio, Color color, float resolutionScale, int wrapMaxWidthPx, boolean leftAlign, boolean rightAlign) {
+	static TextBlock buildTextBlock(String text, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, float gapRatio, Color color, float resolutionScale, int wrapMaxWidthPx, boolean leftAlign, boolean rightAlign) {
 		final String[] segments = text.split("\\|", -1);
 		final StringBuilder cjkBuilder = new StringBuilder();
 		final StringBuilder latinBuilder = new StringBuilder();
@@ -223,11 +223,11 @@ public final class StationInfoBandRenderer {
 		final boolean hasCjk = cjk.length() > 0;
 		final boolean hasLatin = latin.length() > 0;
 		if (!hasCjk && !hasLatin) {
-			return new TextBlock("", cjkFont(rawFont, fontSize, resolutionScale), latinFont(rawFont, fontSize, latinFontRatio, resolutionScale), Collections.emptyList(), color, 0, 0, 0, 0, false, leftAlign, rightAlign);
+			return new TextBlock("", cjkFont(rawFont, fontSize, resolutionScale), latinFont(latinRawFont == null ? rawFont : latinRawFont, fontSize, latinFontRatio, resolutionScale), Collections.emptyList(), color, 0, 0, 0, 0, false, leftAlign, rightAlign);
 		}
 
 		final Font cjkF = cjkFont(rawFont, fontSize, resolutionScale);
-		final Font latinF = latinFont(rawFont, fontSize, latinFontRatio, resolutionScale);
+		final Font latinF = latinFont(latinRawFont == null ? rawFont : latinRawFont, fontSize, latinFontRatio, resolutionScale);
 		final List<String> latinLines = hasLatin ? wrapLatin(latin, latinF, wrapMaxWidthPx) : Collections.emptyList();
 
 		final int cjkW = hasCjk ? FontRenderUtils.getStringWidth(cjk, cjkF) : 0;

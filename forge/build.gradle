@@ -6,6 +6,14 @@ loom {
     forge {
         mixinConfig "nanbin.mixins.json"
     }
+
+    // 开发端入口直接走 Gradle 任务（:forge:runClient / :forge:runServer）。
+    // 默认的 Application 型 IDE 配置依赖 IntelliJ 自行解析模块与主类，
+    // 在 Forge 开发端会报“找不到主类/模块”；改用 Gradle 任务型配置可绕开该问题，
+    // 且 Loom 每次 ideaSyncTask 都会生成同类型配置，不会被重新覆盖回 Application 型。
+    runConfigs.configureEach {
+        preferGradleTask = true
+    }
 }
 
 architectury {

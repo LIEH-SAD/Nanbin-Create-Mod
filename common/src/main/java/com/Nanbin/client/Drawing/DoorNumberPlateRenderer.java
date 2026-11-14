@@ -19,7 +19,7 @@ public final class DoorNumberPlateRenderer {
 	/**
 	 * @param number     门编号（≥1）
 	 * @param lineColor  线路颜色（ARGB）
-	 * @param rawFont    编号字体（建议 SOURCE_SANS_3，纯数字）
+	 * @param rawFont    编号字体（建议 SOURCE_SANS_SEMIBOLD，纯数字）
 	 * @param sidePx     正方形边长（像素）
 	 * @param fontScale  字体大小 = 边长 × scale
 	 * @param marginRatio 文字与正方形边缘的留边比例

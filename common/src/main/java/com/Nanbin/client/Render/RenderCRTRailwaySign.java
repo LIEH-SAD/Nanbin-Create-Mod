@@ -387,7 +387,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 			Color textColor = forcedTextColor != null ? forcedTextColor : (style != null && style.hasColor() ? new Color(style.textColor) : (isLightBackground(textBackgroundColor) ? TEXT_COLOR : new Color(255, 255, 255)));
 			float sizeMult = style != null ? style.textSize : 1.0F;
 			boolean bold = style != null && style.textBold;
-			FontType renderFontType = bold ? FontType.SOURCE_HAN : fontType;
+			FontType renderFontType = bold ? FontType.SOURCE_HAN_BOLD : fontType;
 			List<CustomFontTextureCache.FittedTextTexture> fittedLines = new ArrayList<>();
 			List<Integer> linePaddings = new ArrayList<>();
 			List<Integer> lineRaises = new ArrayList<>();
@@ -674,7 +674,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		if (isLast && !text.isEmpty()) {
 			float textStart = cellX + (hasNumber ? 1.0F : 0.4F) * size;
 			SignTextStyleConfig.SignTextStyle style = SignTextStyleConfig.get(signIds[cellIndex]);
-			renderCustomTextCRT(text, matrices, vertexConsumers, facing, size, textStart, false, 100.0F, backgroundColor, FontType.ALIBABA, false, false, false, style, false, 0.8F, (Color) null);
+			renderCustomTextCRT(text, matrices, vertexConsumers, facing, size, textStart, false, 100.0F, backgroundColor, FontType.SOURCE_HAN_REGULAR, false, false, false, style, false, 0.8F, (Color) null);
 		}
 
 	}
@@ -697,7 +697,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 				style = SignTextStyleConfig.get("crt_route_name");
 			}
 
-			renderCustomTextCRT(text, matrices, vertexConsumers, facing, size, textStart, true, 100.0F, backgroundColor, FontType.ALIBABA, false, false, false, style, false, 0.8F, (Color) null);
+			renderCustomTextCRT(text, matrices, vertexConsumers, facing, size, textStart, true, 100.0F, backgroundColor, FontType.SOURCE_HAN_REGULAR, false, false, false, style, false, 0.8F, (Color) null);
 		}
 
 	}
@@ -712,7 +712,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	}
 
 	private static FontType getNumberFontType(String text) {
-		return FontRenderUtils.isNumeric(text) ? FontType.SOURCE_SANS_3 : FONT_TYPE;
+		return FontRenderUtils.isNumeric(text) ? FontType.SOURCE_SANS_SEMIBOLD : FONT_TYPE;
 	}
 
 	private static void drawNumberInBox(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Direction facing, float boxX, float boxY, float boxW, float boxH, String number) {
@@ -848,7 +848,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 
 	private static void renderJSSignCell(JSSignEngine.JSSignResult result, MatrixStack matrices, VertexConsumerProvider vertexConsumers, Direction facing, float size, float x, boolean flipCustomText, boolean transparentBlack, int backgroundColor, float y) {
 		if (result.isError()) {
-			renderCustomTextCRT(result.getText(), matrices, vertexConsumers, facing, size, x, flipCustomText, size, backgroundColor, FontType.ALIBABA, false, true, false, (SignTextStyleConfig.SignTextStyle) null, true, 1.0F, new Color(16711680));
+			renderCustomTextCRT(result.getText(), matrices, vertexConsumers, facing, size, x, flipCustomText, size, backgroundColor, FontType.SOURCE_HAN_REGULAR, false, true, false, (SignTextStyleConfig.SignTextStyle) null, true, 1.0F, new Color(16711680));
 		} else {
 			int textColor = result.getTextColor() != 0 ? result.getTextColor() : (transparentBlack ? 0 : (isLightBackground(backgroundColor == 0 ? -1 : backgroundColor | -16777216) ? 0 : -1));
 			Color finalTextColor = transparentBlack ? TEXT_COLOR : new Color(textColor, true);
@@ -1094,7 +1094,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 					if (style == null) {
 						style = SignTextStyleConfig.get(ROUTE_NUMBER_V2);
 					}
-					drawTextGeneric(text, facing, size, textStart, true, 100.0F, backgroundColor, FontType.ALIBABA, false, false, style, 0.8F, 0.0F, 0.0F);
+					drawTextGeneric(text, facing, size, textStart, true, 100.0F, backgroundColor, FontType.SOURCE_HAN_REGULAR, false, false, style, 0.8F, 0.0F, 0.0F);
 				}
 			} else {
 				drawSolidRectGeneric(facing, cellX, 0.2F * size, 0.3F * cellStep, 0.8F * size, routeColor);
@@ -1104,7 +1104,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 				if (isTextCell && !text.isEmpty()) {
 					final float textStart = cellX + (number.isEmpty() ? 0.4F : 1.0F) * cellStep;
 					final SignTextStyleConfig.SignTextStyle style = SignTextStyleConfig.get(signIds[cellIndex]);
-					drawTextGeneric(text, facing, size, textStart, false, 100.0F, backgroundColor, FontType.ALIBABA, false, false, style, 0.8F, 0.0F, 0.0F);
+					drawTextGeneric(text, facing, size, textStart, false, 100.0F, backgroundColor, FontType.SOURCE_HAN_REGULAR, false, false, style, 0.8F, 0.0F, 0.0F);
 				}
 			}
 		}
@@ -1178,7 +1178,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		final Color textColor = style != null && style.hasColor() ? new Color(style.textColor) : (isLightBackground(textBackgroundColor) ? TEXT_COLOR : new Color(255, 255, 255));
 		final float sizeMult = style != null ? style.textSize : 1.0F;
 		final boolean bold = style != null && style.textBold;
-		final FontType renderFontType = bold ? FontType.SOURCE_HAN : fontType;
+		final FontType renderFontType = bold ? FontType.SOURCE_HAN_BOLD : fontType;
 		final List<CustomFontTextureCache.FittedTextTexture> fittedLines = new ArrayList<>();
 		final List<Integer> linePaddings = new ArrayList<>();
 		final List<Integer> lineRaises = new ArrayList<>();
@@ -1250,7 +1250,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	}
 
 	static {
-		FONT_TYPE = FontType.ALIBABA;
+		FONT_TYPE = FontType.SOURCE_HAN_REGULAR;
 		TEXT_COLOR = new Color(0, 0, 0);
 		WHITE_TEXTURE = new Identifier("mtr", "textures/block/white.png");
 		lastJSRefreshTime = 0L;

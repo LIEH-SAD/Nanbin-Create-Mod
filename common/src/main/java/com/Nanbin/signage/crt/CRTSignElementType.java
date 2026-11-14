@@ -26,6 +26,11 @@ public enum CRTSignElementType {
 	 */
 	EXIT_INFO("exit-info"),
 	ROUTE_INFO("route-info"),
+	/**
+	 * 双层文字（本 mod 扩展，网页编辑器没有此类型）：多组「中文上 / 英文下」文字，
+	 * 按 1 或 2 层排布，用于出口牌上的街道名称列表（标准 1-1-6 的「街道名称」组）。
+	 */
+	BILINGUAL_GRID("bilingual-grid"),
 	SPACE("space"),
 	ICON("icon");
 

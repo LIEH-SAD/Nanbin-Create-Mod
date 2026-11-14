@@ -24,7 +24,7 @@ import java.awt.*;
 public class RoadNameScreen extends Screen {
 
 	private static final Identifier ROAD_NAME_TEXTURE = new Identifier("nanbin", "textures/gui/road_name_block.png");
-	private static final FontType FONT_TYPE = FontType.SOURCE_HAN;
+	private static final FontType FONT_TYPE = FontType.SOURCE_HAN_BOLD;
 
 	private static final int COLOR_TEXT_MAIN = 0xFFFFFFFF;
 	private static final int COLOR_TEXT_CORNER = 0xFF0059C6;

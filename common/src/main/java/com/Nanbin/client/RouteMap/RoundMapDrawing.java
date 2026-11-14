@@ -74,7 +74,7 @@ public final class RoundMapDrawing {
 			return;
 		}
 
-		// 每条文字独立选择字体：纯数字用数字字体（SOURCE_SANS_3），其余用主字体
+		// 每条文字独立选择字体：纯数字用数字字体（SOURCE_SANS_SEMIBOLD），其余用主字体
 		final Font routeFont = hasRoute && isNumeric(routeNumber) ? numberFont : textFont;
 		final Font platFont = hasPlat && isNumeric(platformNumber) ? numberFont : textFont;
 

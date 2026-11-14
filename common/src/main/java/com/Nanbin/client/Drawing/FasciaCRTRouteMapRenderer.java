@@ -401,7 +401,7 @@ public final class FasciaCRTRouteMapRenderer {
 							k + 1, textAwt, branchLimit));
 				}
 			}
-			drawStationNames(g, slots, h, w, hMargin, bandPitch, bh, nameFont, nameFontSize, latinFontRatio, gapRatio, resolutionScale, reverse);
+			drawStationNames(g, slots, h, w, hMargin, bandPitch, bh, nameFont, numberFont, nameFontSize, latinFontRatio, gapRatio, resolutionScale, reverse);
 
 			g.dispose();
 			return img;
@@ -620,7 +620,7 @@ public final class FasciaCRTRouteMapRenderer {
 			slots.add(new NameSlot(data.stations().get(i), x + (top ? -off : off), cy + (top ? -off : off), !top,
 					i == currentIndex, top ? 0 : 1, i == currentIndex ? lineAwt : textAwt, top ? topLimit : 0F));
 		}
-		drawStationNames(g, slots, h, w, hMargin, new float[]{pitch, pitch}, bh, nameFont, nameFontSize, latinFontRatio,
+		drawStationNames(g, slots, h, w, hMargin, new float[]{pitch, pitch}, bh, nameFont, numberFont, nameFontSize, latinFontRatio,
 				gapRatio, resolutionScale, reverse);
 	}
 
@@ -869,7 +869,7 @@ public final class FasciaCRTRouteMapRenderer {
 	}
 
 	private static void drawStationNames(Graphics2D g, List<NameSlot> slots, int h, int w, float hMargin,
-			float[] bandPitch, float bh, Font nameFont, int nameFontSize, float latinFontRatio, float gapRatio,
+			float[] bandPitch, float bh, Font nameFont, Font latinFont, int nameFontSize, float latinFontRatio, float gapRatio,
 			float resolutionScale, boolean reverse) {
 		final float cjkPx = Math.min(nameFontSize * resolutionScale, bh * NAME_CJK_BAND_RATIO);
 		final int cjkRef = Math.max(1, Math.round(cjkPx / resolutionScale));
@@ -882,10 +882,10 @@ public final class FasciaCRTRouteMapRenderer {
 			// 英文按单词换行，行宽不超过中文那一行 —— 英文永远不会比中文更长，
 			// 也就不会斜着伸出去压到别的站名／圆徽上
 			final StationInfoBandRenderer.TextBlock raw = StationInfoBandRenderer.buildTextBlock(
-					slot.station().name(), nameFont, cjkRef, latinFontRatio, gapRatio, slot.colour(), resolutionScale,
+					slot.station().name(), nameFont, latinFont, cjkRef, latinFontRatio, gapRatio, slot.colour(), resolutionScale,
 					Integer.MAX_VALUE, true, false);
 			final StationInfoBandRenderer.TextBlock block = raw.latinLines.isEmpty() || raw.cjkW <= 0 ? raw
-					: StationInfoBandRenderer.buildTextBlock(slot.station().name(), nameFont, cjkRef, latinFontRatio,
+					: StationInfoBandRenderer.buildTextBlock(slot.station().name(), nameFont, latinFont, cjkRef, latinFontRatio,
 							gapRatio, slot.colour(), resolutionScale, raw.cjkW, true, false);
 			blocks[i] = block;
 			if (block.width > 0 && block.height > 0) {

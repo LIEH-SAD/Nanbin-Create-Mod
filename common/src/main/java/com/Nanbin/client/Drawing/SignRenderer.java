@@ -45,7 +45,7 @@ public final class SignRenderer {
 	 * @param circleFontRatio     圆内文字字号 = fontSize * ratio
 	 * @param invertedCircle      true 时使用反色圆
 	 */
-	public static NativeImage render(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, Font rawFont, int fontSize, Font circleRawFont, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground) {
+	public static NativeImage render(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, Font rawFont, Font latinRawFont, int fontSize, Font circleRawFont, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground) {
 		try {
 			// Scale texture dimensions by resolution
 			final float resolutionScale = FontRenderUtils.getResolutionScale();
@@ -97,7 +97,8 @@ public final class SignRenderer {
 				final int scaledFontSize = Math.round(fontSize * resolutionScale);
 				final int scaledLatinFontSize = Math.max(Math.round(fontSize * latinFontRatio * resolutionScale), Math.round(8 * resolutionScale));
 				final Font cjkFont = rawFont.deriveFont(Font.PLAIN, (float) scaledFontSize);
-				final Font latinFont = rawFont.deriveFont(Font.PLAIN, (float) scaledLatinFontSize);
+				// 英文行统一用 Source Sans 3（与全项目一致）
+				final Font latinFont = (latinRawFont == null ? rawFont : latinRawFont).deriveFont(Font.PLAIN, (float) scaledLatinFontSize);
 
 				final int cjkW = hasCjk ? FontRenderUtils.getStringWidth(cjkLine.toString(), cjkFont) : 0;
 				final int latinW = hasLatin ? FontRenderUtils.getStringWidth(latinLine.toString(), latinFont) : 0;
@@ -179,7 +180,7 @@ public final class SignRenderer {
 				final int strokeWidth = Math.max(Math.round(H * strokeHRatio), 2);
 				final int scaledCircleFontSize = Math.max(Math.round(fontSize * circleFontRatio * resolutionScale), Math.round(12 * resolutionScale));
 				final Font circleFont = (circleRawFont != null ? circleRawFont : rawFont).deriveFont(Font.PLAIN, (float) scaledCircleFontSize);
-				// 圆内文字：纯数字用 SOURCE_SANS_3（circleFont），非数字用主字体（rawFont 同字号）
+				// 圆内文字：纯数字用数字字体（circleFont），非数字用主字体（rawFont 同字号）
 				final Font circleTextFont = rawFont.deriveFont(Font.PLAIN, (float) scaledCircleFontSize);
 
 				if (invertedCircle) {

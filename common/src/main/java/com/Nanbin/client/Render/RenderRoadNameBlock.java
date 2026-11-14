@@ -25,12 +25,12 @@ import java.awt.*;
 
 /**
  * 路名方块渲染器：在方块模型（3 块宽 × 1 块高 × 2px 厚的标牌）的正反两面渲染四个文本显示框，
- * 与配置屏幕中的预览布局一致。文本使用 {@link CustomFontTextureCache} 的 SOURCE_HAN 字体，
+ * 与配置屏幕中的预览布局一致。文本使用 {@link CustomFontTextureCache} 的思源黑体（SOURCE_HAN_BOLD），
  * 超出显示框时自动等比缩小。
  */
 public class RenderRoadNameBlock implements BlockEntityRenderer<BlockRoadName.BlockEntity> {
 
-	private static final FontType FONT_TYPE = FontType.SOURCE_HAN;
+	private static final FontType FONT_TYPE = FontType.SOURCE_HAN_BOLD;
 
 	private static final int COLOR_TEXT_MAIN = 0xFFFFFFFF;
 	private static final int COLOR_TEXT_CORNER = 0xFF0059C6;

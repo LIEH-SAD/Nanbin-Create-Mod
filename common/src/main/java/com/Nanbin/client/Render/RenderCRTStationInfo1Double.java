@@ -40,7 +40,7 @@ import java.util.Map;
  */
 public class RenderCRTStationInfo1Double implements BlockEntityRenderer<BlockCRTStationInfo1Double.BlockEntity> {
 
-	private static final FontType FONT_TYPE = FontType.ALIBABA;
+	private static final FontType FONT_TYPE = FontType.SOURCE_HAN_REGULAR;
 	private static final int FONT_SIZE = 60;
 	private static final float LATIN_FONT_RATIO = 0.45F;
 	private static final float GAP_RATIO = 0.04F;

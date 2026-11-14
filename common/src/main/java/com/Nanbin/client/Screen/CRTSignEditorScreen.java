@@ -5,6 +5,7 @@ import com.Nanbin.client.ClientData.NanbinClientConfig;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutFrame;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutPainter;
 import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignRegistry;
+import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignWithText;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTJsLayoutBake;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutPreview;
 import com.Nanbin.client.JavaScriptSupport.JSSignConfig;
@@ -349,6 +350,14 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 	/** 图标选择器缩略图烘焙行高（图标是正方形，画到小格子里）。 */
 	private static final float ICON_THUMB_ROW_HEIGHT = 32.0F;
 	private static final long THUMB_BAKE_RETRY_MS = 1000L;
+
+	/**
+	 * 英文字号 / 内容尺寸的近似值，仅用于画布未就绪时的宽度估算（命中测试 / 兜底几何）。
+	 *
+	 * <p>渲染端按重庆标准「英文 cap 高 = 中文字高 / 2」动态推导，PuHuiTi 实测结果为 0.4133；
+	 * 这里同步该比例，保证兜底几何与正式布局宽度一致。</p>
+	 */
+	private static final float EN_APPROX_RATIO = 0.4133F;
 
 	/** 一张缩略图烘焙结果及其失败退避时间。 */
 	private static final class ThumbnailEntry {
@@ -1110,7 +1119,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				CRTSignElementType.NUMBER_LINE, CRTSignElementType.TEXT_LINE, CRTSignElementType.BIG_NUMBER,
 				CRTSignElementType.ENTRANCE, CRTSignElementType.EXIT, CRTSignElementType.EXIT_INFO,
 				CRTSignElementType.ROUTE_INFO,
-				CRTSignElementType.BILINGUAL_TEXT, CRTSignElementType.SMALL_BILINGUAL_TEXT
+				CRTSignElementType.BILINGUAL_TEXT, CRTSignElementType.SMALL_BILINGUAL_TEXT,
+				CRTSignElementType.BILINGUAL_GRID
 		};
 		final int cardWidth = (contentW - gap) / 2;
 		final int cardHeight = 34;
@@ -1590,6 +1600,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 			final int thumbY = screenY + 3;
 			final int thumbW = Math.max(1, item.w - 6);
 			final int thumbH = Math.max(1, item.h - 6);
+			drawThumbBackdrop(c, thumbX, thumbY, thumbW, thumbH, item.prototype);
 			if (!drawPaletteBakedThumb(c, item, thumbX, thumbY, thumbW, thumbH)) {
 				drawPaletteThumbnailFallback(c, item, thumbX, thumbY, thumbW, thumbH);
 			}
@@ -1671,8 +1682,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 	}
 
 	/** 左栏卡片真实缩略图；返回 false 表示还没烘焙好（调用方画回退示意图）。 */
-	private boolean drawPaletteBakedThumb(CRTEditorWidgets.Ctx c, PaletteItem item, int x, int y, int w, int h) {
-		if (item.prototype == null) {
+	private boolean drawPaletteBakedThumb(CRTEditorWidgets.Ctx c, PaletteItem item, int x, int y, int w, int h) {		if (item.prototype == null) {
 			return false;
 		}
 		final JSSignTextureBaker.Baked baked = elementThumbnail(item.prototype, THUMB_ROW_HEIGHT, paletteThumbCacheKey(item));
@@ -1681,6 +1691,39 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 
 	private static String paletteThumbCacheKey(PaletteItem item) {
 		return "pal:" + (item.type == null ? "?" : item.type.id) + (item.iconId == null ? "" : ":" + item.iconId);
+	}
+
+	/**
+	 * 缩略图底板：按元素自身颜色选深 / 浅中性底，保证深色模式与浅色模式下都看得清。
+	 *
+	 * <p>左栏卡片底色与右栏图标卡底色都跟随主题（浅色 #FAFBFC / 深色 #2A313C），
+	 * 而元素烘焙缩略图是透明底：黑字/黑图标在深色卡片上会糊成一片，白字/浅色元素在浅色卡片上也会消失。
+	 * 这里先画一块与内容明暗相反的底板再叠缩略图，透明区域也由底板兜底。</p>
+	 */
+	private static void drawThumbBackdrop(CRTEditorWidgets.Ctx c, int x, int y, int w, int h, @Nullable CRTSignElement prototype) {
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		final int contentColor;
+		if (prototype == null) {
+			contentColor = 0xFF1F2733;
+		} else if (prototype.backgroundColor != null) {
+			contentColor = prototype.backgroundColor;
+		} else {
+			contentColor = prototype.color;
+		}
+		final boolean lightContent = isLightColor(contentColor);
+		// 浅色内容 → 深底板；深色内容 → 浅底板
+		c.fill(x, y, x + w, y + h, lightContent ? 0xFF39424F : 0xFFE9ECF1);
+		c.border(x, y, x + w, y + h, lightContent ? 0xFF5A6472 : 0xFFA9B2BE);
+	}
+
+	/** 颜色是否偏亮（决定缩略图底板取深色还是浅色）。 */
+	private static boolean isLightColor(int color) {
+		final int r = (color >> 16) & 0xFF;
+		final int g = (color >> 8) & 0xFF;
+		final int b = color & 0xFF;
+		return r * 299 + g * 587 + b * 114 > 128 * 1000;
 	}
 
 	/**
@@ -1747,6 +1790,20 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				c.fill(x + 6, centerY - 2, x + 12, centerY + 4, CRTEditorTheme.TEXT_DIM);
 				c.fill(x + 19, centerY - 4, Math.max(x + 20, right - 6), centerY + 3, bar);
 				break;
+			case BILINGUAL_GRID: {
+				// 双层文字：两行、每行「中文条 + 英文条」示意（数字/色块不随语言变化）
+				final int zhH = 3;
+				final int enH = 2;
+				final int rowGap = 3;
+				final int top = centerY - 8;
+				final int half = Math.max(8, (w - 10) / 2);
+				for (int row = 0; row < 2; row++) {
+					final int rowTop = top + row * (zhH + enH + rowGap + 3);
+					c.fill(x + (w - half) / 2, rowTop, x + (w + half) / 2, rowTop + zhH, CRTEditorTheme.TEXT_DIM);
+					c.fill(x + (w - half + 6) / 2, rowTop + zhH + 1, x + (w + half - 6) / 2, rowTop + zhH + 1 + enH, bar);
+				}
+				break;
+			}
 			case SPACE:
 			default:
 				c.dashedRect(x + 3, y + 1, x + w - 3, y + h - 1, 0xFFB6C0CC);
@@ -2064,29 +2121,57 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 			toast(tr("gui.nanbin.crt_editor.js.locked_edit"), true);
 			return;
 		}
-		final CRTSignElement element = createPaletteElement(item);
+		final List<CRTSignElement> elements = createPaletteElements(item);
 		final CRTSignLayout.Row targetRow = targetRowForAdd();
 		pushHistory(null);
 		if (targetRow != null) {
-			targetRow.elements.add(element);
+			targetRow.elements.addAll(elements);
 		}
-		setSelection(Collections.singletonList(element.id), element.id);
-		anchorId = element.id;
+		selectNewElements(elements);
 		markEdited(true);
 		saveNow();
-		toast(tr("gui.nanbin.crt_editor.toast.added", elementTypeName(item.type)));
+		toast(tr("gui.nanbin.crt_editor.toast.added", item.label));
 	}
 
 	/** 视图层：从卡片示例元素深拷贝新元素（保留类型默认值）。 */
-	private static CRTSignElement createPaletteElement(PaletteItem item) {
+	/**
+	 * 调色板卡片 → 要添加的元素（可能是 1 个，也可能是 2 个）。
+	 *
+	 * <p>「图标 + 文字」标志（signs.json / crt_signs.json 里 customText 非空的项）会展开成
+	 * ICON + BILINGUAL_TEXT 两个元素：新版编辑器的 ICON 元素只画贴图，
+	 * 若只加图标，标志自带的文字会丢失。</p>
+	 */
+	private static List<CRTSignElement> createPaletteElements(PaletteItem item) {
+		if (item.type == CRTSignElementType.ICON && item.iconId != null) {
+			final List<CRTSignElement> expanded = CRTSignWithText.expand(item.iconId);
+			if (expanded != null) {
+				return expanded;
+			}
+		}
+		final List<CRTSignElement> elements = new ArrayList<>(1);
 		if (item.prototype != null) {
-			return item.prototype.copy();
+			elements.add(item.prototype.copy());
+		} else {
+			final CRTSignElement element = new CRTSignElement(item.type);
+			if (item.iconId != null) {
+				element.icon = item.iconId;
+			}
+			elements.add(element);
 		}
-		final CRTSignElement element = new CRTSignElement(item.type);
-		if (item.iconId != null) {
-			element.icon = item.iconId;
+		return elements;
+	}
+
+	/** 选中刚添加的元素（多元素时主选中为第一个），方便一次性拖动/调整。 */
+	private void selectNewElements(List<CRTSignElement> elements) {
+		if (elements.isEmpty()) {
+			return;
 		}
-		return element;
+		final List<String> ids = new ArrayList<>(elements.size());
+		for (final CRTSignElement element : elements) {
+			ids.add(element.id);
+		}
+		setSelection(ids, elements.get(0).id);
+		anchorId = elements.get(0).id;
 	}
 
 	@Nullable
@@ -2103,16 +2188,18 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		if (item.type == null) {
 			return;
 		}
-		final CRTSignElement element = createPaletteElement(item);
+		final List<CRTSignElement> elements = createPaletteElements(item);
 		pushHistory(null);
-		final int lane = laneOf(element);
+		final int lane = laneOf(elements.get(0));
 		final int arrayIndex = visualGapToArrayIndex(row, visualGap, lane, Collections.<String>emptyList());
-		row.elements.add(CRTEditorWidgets.clamp(arrayIndex, 0, row.elements.size()), element);
-		setSelection(Collections.singletonList(element.id), element.id);
-		anchorId = element.id;
+		final int insertAt = CRTEditorWidgets.clamp(arrayIndex, 0, row.elements.size());
+		for (int i = 0; i < elements.size(); i++) {
+			row.elements.add(CRTEditorWidgets.clamp(insertAt + i, 0, row.elements.size()), elements.get(i));
+		}
+		selectNewElements(elements);
 		markEdited(true);
 		saveNow();
-		toast(tr("gui.nanbin.crt_editor.toast.added", elementTypeName(item.type)));
+		toast(tr("gui.nanbin.crt_editor.toast.added", item.label));
 	}
 
 	private void deleteSelection() {
@@ -2724,6 +2811,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				return tr("gui.nanbin.crt_editor.element.exit_info");
 			case ROUTE_INFO:
 				return tr("gui.nanbin.crt_editor.element.route_info");
+			case BILINGUAL_GRID:
+				return tr("gui.nanbin.crt_editor.element.bilingual_grid");
 			case SPACE:
 				return tr("gui.nanbin.crt_editor.element.space");
 			case ICON:
@@ -2823,6 +2912,15 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 			case ICON:
 				// 图标元素在画布上画的是烘焙贴图，不画文字（图标名由 tooltip 负责）
 				return "";
+			case BILINGUAL_GRID: {
+				// 双层文字：画布线框里显示第一组中文，避免文字过密
+				for (final CRTSignElement.BilingualItem item : element.bilingualItems) {
+					if (item != null && item.zh != null && !item.zh.isEmpty()) {
+						return item.zh;
+					}
+				}
+				return "";
+			}
 			case SPACE:
 			default:
 				return "";
@@ -3213,6 +3311,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				final CRTEditorWidgets.TextField text = new CRTEditorWidgets.TextField(() -> element.text, value -> editContinuous(element.id + ":text", () -> element.text = value));
 				text.setPlaceholder(tr("gui.nanbin.crt_editor.placeholder.big_number")).setMaxLength(24);
 				rfAdd(text);
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				break;
 			}
 			case TEXT_LINE: {
@@ -3229,12 +3329,16 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				rfLabel(tr("gui.nanbin.crt_editor.field.content_align"));
 				rfAdd(new CRTEditorWidgets.Segmented(leftRightLabels(), () -> element.align == CRTSignElement.TextAlign.RIGHT ? 1 : 0,
 						index -> editDiscrete(null, () -> element.align = index == 1 ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT)));
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				break;
 			}
 			case NUMBER_LINE: {
 				rfLabel(tr("gui.nanbin.crt_editor.field.content_align"));
 				rfAdd(new CRTEditorWidgets.Segmented(leftRightLabels(), () -> element.align == CRTSignElement.TextAlign.RIGHT ? 1 : 0,
 						index -> editDiscrete(null, () -> element.align = index == 1 ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT)));
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				for (int i = 0; i < element.lines.size(); i++) {
 					final int lineIndex = i;
 					final CRTSignElement.LineItem line = element.lines.get(i);
@@ -3276,6 +3380,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 					rfAdd(new CRTEditorWidgets.Segmented(leftRightLabels(), () -> element.align == CRTSignElement.TextAlign.RIGHT ? 1 : 0,
 							index -> editDiscrete(null, () -> element.align = index == 1 ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT)));
 				}
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				break;
 			}
 			case SPACE: {
@@ -3296,6 +3402,51 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 						value -> editContinuous(element.id + ":textEn", () -> element.textEn = value));
 				routeLabelEn.setPlaceholder("Line").setMaxLength(24);
 				rfAdd(routeLabelEn);
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
+				break;
+			}
+			case BILINGUAL_GRID: {
+				// 层数：出口牌街道名称标准做法是双层（层内中文上 / 英文下）
+				rfLabel(tr("gui.nanbin.crt_editor.field.grid_rows"));
+				rfAdd(new CRTEditorWidgets.Segmented(
+						new String[]{tr("gui.nanbin.crt_editor.field.grid_single"), tr("gui.nanbin.crt_editor.field.grid_double")},
+						() -> element.gridRows >= 2 ? 1 : 0,
+						index -> editDiscrete(null, () -> element.gridRows = index == 1 ? 2 : 1)));
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
+				rfLabel(tr("gui.nanbin.crt_editor.field.text_scale"));
+				rfAdd(new CRTEditorWidgets.Slider(0.4, 2.0, 0.05, 2, 40, () -> element.textScale,
+						value -> editContinuous(element.id + ":textScale", () -> element.textScale = (float) value)));
+				for (int i = 0; i < element.bilingualItems.size(); i++) {
+					final int itemIndex = i;
+					final CRTSignElement.BilingualItem item = element.bilingualItems.get(i);
+					rfLabel(tr("gui.nanbin.crt_editor.field.item_n", i + 1));
+					final int rowY = rfY;
+					final int fieldW = Math.max(40, (rfW - 18 - CRTEditorWidgets.GAP * 2) / 2);
+					final CRTEditorWidgets.TextField zh = new CRTEditorWidgets.TextField(() -> item.zh,
+							value -> editContinuous(element.id + ":grid" + itemIndex + ":zh", () -> item.zh = value));
+					zh.setPlaceholder(tr("gui.nanbin.crt_editor.placeholder.item_zh")).setMaxLength(16);
+					zh.setBounds(rfX, rowY, fieldW);
+					rightWidgets.add(zh);
+					final CRTEditorWidgets.TextField en = new CRTEditorWidgets.TextField(() -> item.en,
+							value -> editContinuous(element.id + ":grid" + itemIndex + ":en", () -> item.en = value));
+					en.setPlaceholder(tr("gui.nanbin.crt_editor.placeholder.item_en")).setMaxLength(32);
+					en.setBounds(rfX + fieldW + CRTEditorWidgets.GAP, rowY, fieldW);
+					rightWidgets.add(en);
+					final CRTEditorWidgets.Button remove = new CRTEditorWidgets.Button(18, 16, null,
+							CRTEditorWidgets.ButtonStyle.ICON,
+							() -> editDiscrete(null, () -> element.bilingualItems.remove(itemIndex)))
+							.setIcon(CRTEditorIcons.Icon.CLOSE);
+					remove.setBounds(rfX + rfW - 18, rowY, 18);
+					remove.tooltip = tr("gui.nanbin.crt_editor.field.remove_item");
+					rightWidgets.add(remove);
+					rfY += 16 + CRTEditorWidgets.GAP;
+				}
+				final CRTEditorWidgets.Button addItem = new CRTEditorWidgets.Button(0, 16,
+						tr("gui.nanbin.crt_editor.field.add_item"), CRTEditorWidgets.ButtonStyle.DASHED,
+						() -> editDiscrete(null, () -> element.bilingualItems.add(new CRTSignElement.BilingualItem())));
+				rfAdd(addItem);
 				break;
 			}
 			case EXIT_INFO: {
@@ -3336,6 +3487,9 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 						value -> editContinuous(element.id + ":textEn", () -> element.textEn = value));
 				labelEn.setPlaceholder("Exit").setMaxLength(24);
 				rfAdd(labelEn);
+				// 出口编号大字是否粗体（默认粗体；取消后编号用常规数字）
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				rfHint(tr("gui.nanbin.crt_editor.field.exit_info_dest_hint"));
 				break;
 			}
@@ -3548,6 +3702,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 	private void addIconCard(CRTSignElement element, String iconId, int x, int y, int w, int h) {
 		final String cacheKey = "icon:" + iconId;
 		final CRTEditorWidgets.Card.Thumb thumb = (c, thumbX, thumbY, thumbW, thumbH) -> {
+			// 缩略图底板：深色 / 浅色主题下都能看清图标或元素内容
+			drawThumbBackdrop(c, thumbX, thumbY, thumbW, thumbH, element);
 			// 图标选择器：用真实烘焙的元素缩略图（与牌面渲染同一套贴图映射）
 			final JSSignTextureBaker.Baked baked = elementThumbnail(
 					thumbnailPrototype(cacheKey, CRTSignElementType.ICON, iconId), ICON_THUMB_ROW_HEIGHT, cacheKey);
@@ -4578,7 +4734,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 			case SMALL_BILINGUAL_TEXT: {
 				final float ratio = element.type == CRTSignElementType.SMALL_BILINGUAL_TEXT ? 0.75F : 1.0F;
 				final float zhWidth = approxTextWidth(element.textZh, size * 0.6325F * ratio);
-				final float enWidth = approxTextWidth(element.textEn, size * 0.35625F * ratio);
+				final float enWidth = approxTextWidth(element.textEn, size * EN_APPROX_RATIO * ratio);
 				return Math.max(zhWidth, enWidth) + paddingLeft + paddingRight;
 			}
 			case BIG_NUMBER:
@@ -4595,18 +4751,18 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 			}
 			case TEXT_LINE: {
 				final float stripe = size * 0.3F;
-				final float label = approxTextWidth("Line", size * 0.35625F);
+				final float label = approxTextWidth("Line", size * EN_APPROX_RATIO);
 				final float text = approxTextWidth(element.text, size * 0.6325F);
 				return paddingLeft + stripe + size * 0.08F + text + size * 0.08F + label + paddingRight;
 			}
 			case ENTRANCE: {
 				final float code = approxTextWidth(element.code, size * 0.6325F);
-				final float label = approxTextWidth("出入口", size * 0.6325F) + size * 0.2F + approxTextWidth("Entrance", size * 0.35625F);
+				final float label = approxTextWidth("出入口", size * 0.6325F) + size * 0.2F + approxTextWidth("Entrance", size * EN_APPROX_RATIO);
 				return paddingLeft + code + size * 0.05F + label + paddingRight;
 			}
 			case EXIT: {
 				final float code = approxTextWidth(element.code, size * 0.6325F);
-				final float label = approxTextWidth("出口", size * 0.6325F) + size * 0.2F + approxTextWidth("Exit", size * 0.35625F);
+				final float label = approxTextWidth("出口", size * 0.6325F) + size * 0.2F + approxTextWidth("Exit", size * EN_APPROX_RATIO);
 				return paddingLeft + code + size * 0.05F + label + paddingRight;
 			}
 						case ROUTE_INFO:
@@ -4614,6 +4770,22 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 					return CRTSignLayoutPainter.standaloneWidth(element, rowHeight, data);
 				} catch (Throwable ignored) {
 					return paddingLeft + approxTextWidth("1", size * 0.62F) + approxTextWidth("号线", size * 0.26F) + paddingRight;
+				}
+case BILINGUAL_GRID:
+				// 双层文字：列宽取各组「中/英文字宽」最大值，直接用渲染端真实度量
+				try {
+					return CRTSignLayoutPainter.standaloneWidth(element, rowHeight, data);
+				} catch (Throwable ignored) {
+					float widest = 0.0F;
+					for (final CRTSignElement.BilingualItem item : element.bilingualItems) {
+						if (item == null) {
+							continue;
+						}
+						widest = Math.max(widest, Math.max(approxTextWidth(item.zh, size * 0.5F), approxTextWidth(item.en, size * 0.33F)));
+					}
+					final int rows = element.gridRows >= 2 ? 2 : 1;
+					final int columns = Math.max(1, (element.bilingualItems.size() + rows - 1) / rows);
+					return paddingLeft + widest * columns + size * 0.12F * Math.max(0, columns - 1) + paddingRight;
 				}
 case EXIT_INFO:
 				// 出口信息条的宽度取决于 MTR 出口名称与目的地，直接用渲染端的真实度量（文本测量有缓存）

@@ -44,8 +44,8 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 	private static final boolean WHITE_BACKGROUND = false;
 
 	// ---- 本站名牌渲染数据：无顶/底条 + 中间主题色横条 + 反色圆 ----
-	private static final FontType FONT_TYPE = FontType.ALIBABA;
-	private static final FontType FONT_TYPE_2 = FontType.SOURCE_SANS_3; // 圆内文字字体（仅纯数字用 Source Sans 3，其余用主字体 FONT_TYPE）
+	private static final FontType FONT_TYPE = FontType.SOURCE_HAN_REGULAR;
+	private static final FontType FONT_TYPE_2 = FontType.SOURCE_SANS_SEMIBOLD; // 圆内文字字体（仅纯数字用 Source Sans 3，其余用主字体 FONT_TYPE）
 	private static final int FONT_SIZE = 81;
 	private static final float TOP_BAR_END = 0.0F;           // 顶条底缘（相对 H）
 	private static final float TEXT_END = 0.30F;           // 文字区底缘（相对 H）

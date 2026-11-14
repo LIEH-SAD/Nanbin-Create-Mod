@@ -42,7 +42,7 @@ import java.util.Map;
  */
 public class RenderCRTStationInfo1 implements BlockEntityRenderer<BlockCRTStationInfo1.BlockEntity> {
 
-	private static final FontType FONT_TYPE = FontType.ALIBABA;
+	private static final FontType FONT_TYPE = FontType.SOURCE_HAN_REGULAR;
 	private static final int FONT_SIZE = 60;
 	/** 英文行字号 = 中文行字号 × ratio，英文要比中文小很多。 */
 	private static final float LATIN_FONT_RATIO = 0.45F;

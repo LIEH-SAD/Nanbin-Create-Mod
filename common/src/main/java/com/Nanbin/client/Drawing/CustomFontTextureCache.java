@@ -1,7 +1,9 @@
 package com.Nanbin.client.Drawing;
 
 import com.Nanbin.client.RouteMap.RouteMapGenerator.StationNameLayout;
+import com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker;
 import mtr.client.Config;
+import mtr.client.CustomResources;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -22,20 +24,62 @@ public class CustomFontTextureCache {
 	public static final CustomFontTextureCache instance = new CustomFontTextureCache();
 
 	public enum FontType {
-		ALIBABA("Alibaba PuHuiTi", "/assets/nanbin/font/alibabapuhuiti_regular.ttf"),
-		SOURCE_HAN("Source Han Sans SC Bold", "/assets/nanbin/font/sourcehansanssc_bold.otf"),
-		SOURCE_SANS_3("Source Sans 3", "/assets/nanbin/font/sourcesans3_bold.otf");
+		/** 中文常规：思源黑体 HW SC Regular（替换原阿里巴巴普惠体）。 */
+		SOURCE_HAN_REGULAR("Source Han Sans HW SC Regular", "font/sourcehansanshwsc_regular.otf"),
+		/** 中文粗体：思源黑体 SC Bold（保留原粗体）。 */
+		SOURCE_HAN_BOLD("Source Han Sans SC Bold", "font/sourcehansanssc_bold.otf"),
+		/** 英文/数字常规：Source Sans 3 Regular（全项目统一使用）。 */
+		SOURCE_SANS_REGULAR("Source Sans 3 Regular", "font/sourcesans3_regular.ttf"),
+		/** 英文/数字加粗：Source Sans 3 SemiBold（全项目统一使用）。 */
+		SOURCE_SANS_SEMIBOLD("Source Sans 3 SemiBold", "font/sourcesans3_semibold.ttf");
 
 		public final String displayName;
+		/** 资源包内路径（{@code assets/nanbin/<resourcePath>}）；资源包可放同名文件覆盖。 */
+		public final String resourcePath;
+		/** mod 自带 classpath 路径（资源包没有覆盖时回退到这里）。 */
 		public final String path;
 
-		FontType(String displayName, String path) {
+		FontType(String displayName, String resourcePath) {
 			this.displayName = displayName;
-			this.path = path;
+			this.resourcePath = resourcePath;
+			this.path = "/assets/nanbin/" + resourcePath;
+		}
+
+		public Identifier resourceId() {
+			return new Identifier("nanbin", resourcePath);
+		}
+
+		/** 该字体是否属于「加粗」字重。 */
+		public boolean isBoldWeight() {
+			return this == SOURCE_HAN_BOLD || this == SOURCE_SANS_SEMIBOLD;
+		}
+
+		/** 是否是中文字体（含 CJK 字形，可回退画拉丁）。 */
+		public boolean isCjkFont() {
+			return this == SOURCE_HAN_REGULAR || this == SOURCE_HAN_BOLD;
+		}
+
+		/**
+		 * 按文本内容选字体：含 CJK → 中文字体（按 {@code bold} 选常规/粗体）；
+		 * 纯英文/数字 → Source Sans 3（按 {@code bold} 选 Regular/SemiBold）。
+		 */
+		public static FontType forText(@Nullable String text, boolean bold) {
+			if (text != null && !text.isEmpty() && FontRenderUtils.containsCjk(text)) {
+				return bold ? SOURCE_HAN_BOLD : SOURCE_HAN_REGULAR;
+			}
+			return bold ? SOURCE_SANS_SEMIBOLD : SOURCE_SANS_REGULAR;
+		}
+
+		/**
+		 * 在「调用方指定字重」的前提下按内容选字体：CJK 文本保留调用方字体的字重，
+		 * 拉丁/数字文本换成 Source Sans 3 的对应字重（全项目英文/数字统一用 Source Sans 3）。
+		 */
+		public static FontType resolve(@Nullable FontType requested, @Nullable String text) {
+			return forText(text, requested != null && requested.isBoldWeight());
 		}
 	}
 
-	public FontType selectedFont = FontType.ALIBABA;
+	public FontType selectedFont = FontType.SOURCE_HAN_REGULAR;
 	public int fontSize = 48;
 
 	private final Map<FontType, Font> rawFonts = new HashMap<>();
@@ -45,15 +89,27 @@ public class CustomFontTextureCache {
 	private int textureCounter = 0;
 
 	// 无MTR兜底，缺失字体返回空占位纹理（你可自行替换默认纯色图）
-	private Identifier fallbackEmptyTex;
+	private Identifier fallbackEmptyTexCache;
 
 	private CustomFontTextureCache() {
-		// 初始化兜底空白纹理
-		NativeImage blankImg = new NativeImage(2, 2, false);
-		blankImg.fillRect(0, 0, 2, 2, 0x00000000);
-		NativeImageBackedTexture blankTex = new NativeImageBackedTexture(blankImg);
-		fallbackEmptyTex = MinecraftClient.getInstance().getTextureManager()
-				.registerDynamicTexture("nanbin_empty_fallback", blankTex);
+	}
+
+	/**
+	 * 兜底空白纹理：**懒创建**。
+	 *
+	 * <p>类初始化阶段（mod 初始化 / 资源重载监听注册）绝不能碰 GL —— 之前构造函数里直接
+	 * {@code registerDynamicTexture} 会在渲染上下文就绪前调用 GL，导致 lwjgl_opengl.dll 崩溃。
+	 * 现在第一次真正需要兜底纹理时才创建。</p>
+	 */
+	private Identifier fallbackTex() {
+		if (fallbackEmptyTexCache == null) {
+			final NativeImage blankImg = new NativeImage(2, 2, false);
+			blankImg.fillRect(0, 0, 2, 2, 0x00000000);
+			final NativeImageBackedTexture blankTex = new NativeImageBackedTexture(blankImg);
+			fallbackEmptyTexCache = MinecraftClient.getInstance().getTextureManager()
+					.registerDynamicTexture("nanbin_empty_fallback", blankTex);
+		}
+		return fallbackEmptyTexCache;
 	}
 
 	// region 对外API
@@ -68,7 +124,7 @@ public class CustomFontTextureCache {
 	public Identifier getTextTexture(String text, float maxWidth, FontType fontType, int fontSize, Color textColor) {
 		final String displayText = extractVisibleText(text);
 		if (displayText.isEmpty()) {
-			return fallbackEmptyTex;
+			return fallbackTex();
 		}
 
 		final int resolution = Config.dynamicTextureResolution();
@@ -81,11 +137,11 @@ public class CustomFontTextureCache {
 		final Font rawFont = getRawFont(fontType);
 		Identifier id;
 		if (rawFont == null) {
-			id = fallbackEmptyTex;
+			id = fallbackTex();
 		} else {
 			final NativeImage nativeImage = TextRenderer.render(displayText, maxWidth, rawFont, fontSize, textColor);
 			if (nativeImage == null) {
-				id = fallbackEmptyTex;
+				id = fallbackTex();
 			} else {
 				final NativeImageBackedTexture texture = new NativeImageBackedTexture(nativeImage);
 				final String name = textureIdPrefix + (textureCounter++);
@@ -123,7 +179,7 @@ public class CustomFontTextureCache {
 	public FittedTextTexture getFittedTextTexture(String text, FontType fontType, int fontSize, Color textColor, boolean bold) {
 		final String displayText = extractVisibleText(text);
 		if (displayText.isEmpty()) {
-			return new FittedTextTexture(fallbackEmptyTex, 0, 0);
+			return new FittedTextTexture(fallbackTex(), 0, 0);
 		}
 
 		final int resolution = Config.dynamicTextureResolution();
@@ -135,12 +191,12 @@ public class CustomFontTextureCache {
 
 		final Font rawFont = getRawFont(fontType);
 		if (rawFont == null) {
-			return new FittedTextTexture(fallbackEmptyTex, 0, 0);
+			return new FittedTextTexture(fallbackTex(), 0, 0);
 		}
 
 		final NativeImage nativeImage = FittedTextRenderer.render(displayText, rawFont, fontSize, textColor, bold);
 		if (nativeImage == null) {
-			return new FittedTextTexture(fallbackEmptyTex, 0, 0);
+			return new FittedTextTexture(fallbackTex(), 0, 0);
 		}
 
 		final NativeImageBackedTexture texture = new NativeImageBackedTexture(nativeImage);
@@ -171,7 +227,7 @@ public class CustomFontTextureCache {
 	public Identifier getSignTexture(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, FontType fontType, int fontSize, FontType circleFontType, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground) {
 		final String displayText = extractVisibleText(stationName);
 		if (displayText.isEmpty()) {
-			return fallbackEmptyTex;
+			return fallbackTex();
 		}
 
 		final int resolution = Config.dynamicTextureResolution();
@@ -186,11 +242,12 @@ public class CustomFontTextureCache {
 
 		final Identifier id;
 		if (rawFont == null) {
-			id = fallbackEmptyTex;
+			id = fallbackTex();
 		} else {
-			final NativeImage nativeImage = SignRenderer.render(displayText, stationColor, routeColor, routeNumber, platformNumber, aspect, rawFont, fontSize, circleRawFont, topBarEnd, textEnd, middleBarStart, middleBarEnd, middleBarWidth, bottomBarStart, latinFontRatio, gapRatio, verticalBias, extraOffsetRatio, textMarginDefault, textMarginMedium, textMarginShort, circleCenterYOffset, circleRadiusHRatio, circleRadiusWRatio, strokeHRatio, circleFontRatio, invertedCircle, whiteBackground);
+			final Font latinRawFont = getRawFont(fontType != null && fontType.isBoldWeight() ? FontType.SOURCE_SANS_SEMIBOLD : FontType.SOURCE_SANS_REGULAR);
+			final NativeImage nativeImage = SignRenderer.render(displayText, stationColor, routeColor, routeNumber, platformNumber, aspect, rawFont, latinRawFont, fontSize, circleRawFont, topBarEnd, textEnd, middleBarStart, middleBarEnd, middleBarWidth, bottomBarStart, latinFontRatio, gapRatio, verticalBias, extraOffsetRatio, textMarginDefault, textMarginMedium, textMarginShort, circleCenterYOffset, circleRadiusHRatio, circleRadiusWRatio, strokeHRatio, circleFontRatio, invertedCircle, whiteBackground);
 			if (nativeImage == null) {
-				id = fallbackEmptyTex;
+				id = fallbackTex();
 			} else {
 				final NativeImageBackedTexture texture = new NativeImageBackedTexture(nativeImage);
 				final String name = textureIdPrefix + "s" + (textureCounter++);
@@ -231,7 +288,30 @@ public class CustomFontTextureCache {
 		return rawFont;
 	}
 
+	/**
+	 * 加载字体：**优先资源包**（{@code assets/nanbin/font/...}，可被任意资源包同名覆盖），
+	 * 资源包里没有时回退到 mod 自带 classpath。资源重载（F3+T / 应用资源包）后会清空缓存重新加载。
+	 */
 	private Font loadFont(FontType fontType) {
+		final Identifier resourceId = fontType.resourceId();
+		try {
+			final MinecraftClient client = MinecraftClient.getInstance();
+			if (client != null) {
+				final var resourceManager = client.getResourceManager();
+				if (resourceManager != null) {
+					final var resource = resourceManager.getResource(resourceId);
+					if (resource.isPresent()) {
+						try (InputStream is = resource.get().getInputStream()) {
+							final Font font = Font.createFont(Font.TRUETYPE_FONT, is);
+							LOGGER.info("Font [{}] loaded from resource pack: {}", fontType.name(), resourceId);
+							return font;
+						}
+					}
+				}
+			}
+		} catch (Throwable ignored) {
+			// 资源管理器未就绪/资源包字体损坏时回退到自带字体
+		}
 		try (InputStream is = getClass().getResourceAsStream(fontType.path)) {
 			if (is == null) {
 				LOGGER.error("Font file not found: {} ({})", fontType.path, fontType.displayName);
@@ -296,10 +376,11 @@ public class CustomFontTextureCache {
 		final Identifier id;
 		final Font rawFont = getRawFont(fontType);
 		if (rawFont == null) {
-			id = fallbackEmptyTex;
+			id = fallbackTex();
 		} else {
-			final NativeImage nativeImage = StationInfoBandRenderer.render(displayText, prevText, nextText, lineColor, flip, bandWidth, bandHeight, rawFont, fontSize, latinFontRatio, gapRatio, textColor, rectColor, rectLeft, rectLength, rectHeight, rightGap, margin, prevFontSize, prevMaxWidth, prevMaxHeight);
-			id = nativeImage == null ? fallbackEmptyTex : registerWebTexture(nativeImage);
+			final Font latinRawFont = getRawFont(FontType.SOURCE_SANS_REGULAR);
+			final NativeImage nativeImage = StationInfoBandRenderer.render(displayText, prevText, nextText, lineColor, flip, bandWidth, bandHeight, rawFont, latinRawFont, fontSize, latinFontRatio, gapRatio, textColor, rectColor, rectLeft, rectLength, rectHeight, rightGap, margin, prevFontSize, prevMaxWidth, prevMaxHeight);
+			id = nativeImage == null ? fallbackTex() : registerWebTexture(nativeImage);
 		}
 
 		textureCache.put(cacheKey, id);
@@ -318,25 +399,30 @@ public class CustomFontTextureCache {
 	public FittedTextTexture getBilingualFittedTexture(String text, FontType fontType, int fontSize, float latinFontRatio, int maxWidth, Color textColor, float gapRatio) {
 		final String displayText = extractVisibleText(text);
 		if (displayText.isEmpty()) {
-			return new FittedTextTexture(fallbackEmptyTex, 0, 0);
+			return new FittedTextTexture(fallbackTex(), 0, 0);
 		}
 
+		// 中文行用中文字体、英文行用 Source Sans 3（全项目英文/数字统一）
+		final boolean boldWeight = fontType != null && fontType.isBoldWeight();
+		final FontType cjkFontType = boldWeight ? FontType.SOURCE_HAN_BOLD : FontType.SOURCE_HAN_REGULAR;
+		final FontType latinFontType = boldWeight ? FontType.SOURCE_SANS_SEMIBOLD : FontType.SOURCE_SANS_REGULAR;
 		final int resolution = Config.dynamicTextureResolution();
-		final String cacheKey = "res" + resolution + "|bil|" + fontType.name() + "|" + displayText + "|" + fontSize + "|" + latinFontRatio + "|" + maxWidth + "|" + textColor.getRGB() + "|" + gapRatio;
+		final String cacheKey = "res" + resolution + "|bil|" + cjkFontType.name() + "|" + latinFontType.name() + "|" + displayText + "|" + fontSize + "|" + latinFontRatio + "|" + maxWidth + "|" + textColor.getRGB() + "|" + gapRatio;
 		final FittedTextTexture cached = fittedTextureCache.get(cacheKey);
 		if (cached != null) {
 			return cached;
 		}
 
-		final Font rawFont = getRawFont(fontType);
+		final Font rawFont = getRawFont(cjkFontType);
+		final Font latinRawFont = getRawFont(latinFontType);
 		// 字体加载失败或渲染失败时不缓存
 		if (rawFont == null) {
-			return new FittedTextTexture(fallbackEmptyTex, 0, 0);
+			return new FittedTextTexture(fallbackTex(), 0, 0);
 		}
 
-		final NativeImage nativeImage = BilingualFittedRenderer.render(displayText, rawFont, fontSize, latinFontRatio, maxWidth, textColor, gapRatio);
+		final NativeImage nativeImage = BilingualFittedRenderer.render(displayText, rawFont, latinRawFont == null ? rawFont : latinRawFont, fontSize, latinFontRatio, maxWidth, textColor, gapRatio);
 		if (nativeImage == null) {
-			return new FittedTextTexture(fallbackEmptyTex, 0, 0);
+			return new FittedTextTexture(fallbackTex(), 0, 0);
 		}
 
 		final FittedTextTexture result = new FittedTextTexture(registerTexture(nativeImage, "bil"), nativeImage.getWidth(), nativeImage.getHeight(), nativeImage);
@@ -355,7 +441,7 @@ public class CustomFontTextureCache {
 			float latinFontRatio, float gapRatio, boolean reverse) {
 		final String displayText = extractVisibleText(stationName);
 		if (displayText.isEmpty()) {
-			return fallbackEmptyTex;
+			return fallbackTex();
 		}
 
 		final int resolution = Config.dynamicTextureResolution();
@@ -369,11 +455,12 @@ public class CustomFontTextureCache {
 		final Font rawFont = getRawFont(fontType);
 		final Font circleRawFont = getRawFont(circleFontType);
 		if (rawFont == null || circleRawFont == null) {
-			id = fallbackEmptyTex;
+			id = fallbackTex();
 		} else {
+			final Font psdLatinRawFont = getRawFont(FontType.SOURCE_SANS_REGULAR);
 			final NativeImage nativeImage = PSDCRTStationSignRenderer.render(displayText, extractVisibleText(prevStationName), extractVisibleText(nextStationName), routeNumber, stationNumber,
-					lineColor, textColor, groupWidth, bandHeight, rawFont, circleRawFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
-			id = nativeImage == null ? fallbackEmptyTex : registerTexture(nativeImage, "psd");
+					lineColor, textColor, groupWidth, bandHeight, rawFont, psdLatinRawFont, circleRawFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
+			id = nativeImage == null ? fallbackTex() : registerTexture(nativeImage, "psd");
 		}
 
 		psdStationSignCache.put(cacheKey, id);
@@ -388,7 +475,7 @@ public class CustomFontTextureCache {
 			FontType nameFontType, FontType numberFontType, int nameFontSize, int numberFontSize,
 			float latinFontRatio, float gapRatio, int textColor, boolean reverse) {
 		if (data == null || data.stations().isEmpty()) {
-			return fallbackEmptyTex;
+			return fallbackTex();
 		}
 		final StringBuilder keyBuilder = new StringBuilder();
 		keyBuilder.append("res").append(Config.dynamicTextureResolution())
@@ -418,10 +505,10 @@ public class CustomFontTextureCache {
 		final Font nameFont = getRawFont(nameFontType);
 		final Font numberFont = getRawFont(numberFontType);
 		if (nameFont == null || numberFont == null) {
-			id = fallbackEmptyTex;
+			id = fallbackTex();
 		} else {
 			final NativeImage nativeImage = FasciaCRTRouteMapRenderer.render(data, groupBlocks, bandHeight, nameFont, nameFontSize, numberFont, numberFontSize, latinFontRatio, gapRatio, textColor, reverse);
-			id = nativeImage == null ? fallbackEmptyTex : registerTexture(nativeImage, "map");
+			id = nativeImage == null ? fallbackTex() : registerTexture(nativeImage, "map");
 		}
 
 		fasciaLineMapCache.put(cacheKey, id);
@@ -453,7 +540,7 @@ public class CustomFontTextureCache {
 		final int sidePx = Math.max(8, Math.round(0.3F * 120.0F * resolutionScale));
 
 		final Identifier id;
-		final Font rawFont = getRawFont(FontType.SOURCE_SANS_3);
+		final Font rawFont = getRawFont(FontType.SOURCE_SANS_SEMIBOLD);
 		if (rawFont == null) {
 			id = createSolidPlateTexture(lineColor, sidePx);
 		} else {
@@ -481,6 +568,7 @@ public class CustomFontTextureCache {
 		final NativeImageBackedTexture texture = new NativeImageBackedTexture(nativeImage);
 		return MinecraftClient.getInstance().getTextureManager().registerDynamicTexture(textureIdPrefix + prefix + (textureCounter++), texture);
 	}
+
 
 	public void clearCache() {
 		textureCache.clear();

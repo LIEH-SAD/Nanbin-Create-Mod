@@ -30,7 +30,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 普通站名牌渲染器：白底黑字（ALIBABA 字体），下方绘制站台/线路徽标圆。
+ * 普通站名牌渲染器：白底黑字（中文思源黑体），下方绘制站台/线路徽标圆。
  * 站名与站色取自 {@link ClientData#DATA_CACHE}（按方块坐标归属车站），
  * 线路颜色/编号由 {@link com.Nanbin.Registry.RegBlock.BlockCRTStationName1.BlockEntity} 解析，
  * 文字贴图由 {@link CustomFontTextureCache#getSignTexture} 生成。
@@ -45,9 +45,9 @@ public class RenderOrdinaryStationName implements BlockEntityRenderer<BlockOrdin
 
 	private static final boolean USE_CUSTOM_FONT = true;
 
-	// ---- 白底黑字，ALIBABA 字体，等比缩放 ----
-	private static final FontType FONT_TYPE = FontType.ALIBABA;
-	private static final FontType FONT_TYPE_2 = FontType.SOURCE_SANS_3; // 圆内文字字体（仅纯数字用 Source Sans 3，其余用主字体 FONT_TYPE）
+	// ---- 白底黑字，中文思源黑体，等比缩放 ----
+	private static final FontType FONT_TYPE = FontType.SOURCE_HAN_REGULAR;
+	private static final FontType FONT_TYPE_2 = FontType.SOURCE_SANS_SEMIBOLD; // 圆内文字字体（仅纯数字用 Source Sans 3，其余用主字体 FONT_TYPE）
 	private static final boolean WHITE_BACKGROUND = true;
 	private static final int FONT_SIZE = 81;
 	private static final float TOP_BAR_END = 0F;          // 无顶条（白底）

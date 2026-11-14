@@ -21,14 +21,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 编辑器界面字体：正文用阿里巴巴普惠体（Alibaba PuHuiTi），标题/强调用思源黑体 Bold。
+ * 编辑器界面字体：正文用思源黑体 HW SC Regular，标题/强调用思源黑体 Bold。
  *
  * <p>与导视牌渲染使用同一套字体文件（{@code assets/nanbin/font/*}），保证屏幕内 UI 与牌面视觉一致。
  *
  * <p><b>逐字回退</b>：这两套中文字体不含箭头（←↑↖…）、emoji、部分符号与特殊字形。
  * 因此文字会被切成「自定义字体能显示的 run」和「必须回退 MC 原字体的 run」；
  * 后者直接用 Minecraft 自带字体绘制。这样从网页项目移植的图标字符（箭头、✕、≡、↕、emoji 等）
- * 不会再变成空白/方框，同时普通中英文仍是普惠体/思源黑体。</p>
+ * 不会再变成空白/方框，同时中英文仍用思源黑体（英文/数字按 Source Sans 3 规则）。</p>
  */
 public final class CRTEditorFont {
 
@@ -84,11 +84,11 @@ public final class CRTEditorFont {
 	}
 
 	private static FontType primaryType(boolean bold) {
-		return bold ? FontType.SOURCE_HAN : FontType.ALIBABA;
+		return bold ? FontType.SOURCE_HAN_BOLD : FontType.SOURCE_HAN_REGULAR;
 	}
 
 	private static FontType secondaryType(boolean bold) {
-		return bold ? FontType.ALIBABA : FontType.SOURCE_HAN;
+		return bold ? FontType.SOURCE_HAN_REGULAR : FontType.SOURCE_HAN_BOLD;
 	}
 
 	/** 逻辑字号（GUI 像素）。 */

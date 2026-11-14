@@ -45,9 +45,9 @@ public class RenderCRTStationName1 implements BlockEntityRenderer<BlockCRTStatio
 	private static final boolean WHITE_BACKGROUND = false;
 
 	// ---- 本站名牌渲染数据：顶条 + 底条 + 正色圆 ----
-	private static final FontType FONT_TYPE = FontType.SOURCE_HAN;
+	private static final FontType FONT_TYPE = FontType.SOURCE_HAN_BOLD;
 	private static final int FONT_SIZE = 85;
-	private static final FontType FONT_TYPE_2 = FontType.SOURCE_SANS_3; // 圆内文字字体（仅纯数字用 Source Sans 3，其余用主字体 FONT_TYPE）
+	private static final FontType FONT_TYPE_2 = FontType.SOURCE_SANS_SEMIBOLD; // 圆内文字字体（仅纯数字用 Source Sans 3，其余用主字体 FONT_TYPE）
 	private static final float TOP_BAR_END = 0.10F;       // 顶条底缘（相对 H）
 	private static final float TEXT_END = 0.55F;          // 文字区底缘（相对 H）
 	private static final float MIDDLE_BAR_START = 0F;     // 无中间条

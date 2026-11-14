@@ -228,7 +228,8 @@ public final class CRTSignRegistry {
 				// MTR 4.0 用 TextHelper.translatable(customText).getString()；无翻译键时两者结果一致
 				final String value = sign.customText;
 				if (value != null && !value.trim().isEmpty()) {
-					return value.trim();
+					// customText 用 "|" 分隔中英文，显示名里换成 " / " 更易读
+					return value.trim().replace("|", " / ");
 				}
 			} catch (Exception ignored) {
 			}

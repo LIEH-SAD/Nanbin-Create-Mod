@@ -21,9 +21,50 @@
 - `CRTSignClipboardData`：元素剪贴板（JSON 与网页项目兼容）。
 - `CRTSignHistory`：撤销/重做（JSON 快照）。
 - `CRTSignDataContext`：MTR 数据访问接口（线路名/英文名/编号、车站名合并、出口字母、站台名、上一站/下一站）。
+- 「图标 + 文字」标志的拆分：`client/CRTRailwaySignEditor/legacy/CRTSignWithText`
+  （`customText` 非空的 signId → `ICON` 元素 + `BILINGUAL_TEXT` 元素；`small` 图标 0.75 行高、
+  `flipCustomText` 文字在左、文字颜色按底色明暗取黑/白；数据绑定类 id 不拆分）。
+  编辑器调色板（`CRTSignEditorScreen#createPaletteElements`）与旧数据导入（`CRTSignLegacyImporter`）共用它，
+  保证「signs.json 加载的带文字标识」在任何入口都不会丢字。
 
 视觉常量：`com.Nanbin.client.Screen.CRTEditorTheme`（网页 style.css 的 :root 颜色/尺寸/字号，浅色主题）。
 **不要改成暗色主题**。
+
+文本字号比例**按重庆标准 1-1-1 表一**（英文 cap 高 = 中文字高/2、中英间距 = 中文字高/4）由
+`CRTSignLayoutPainter` 按实际加载字体的墨区比动态推导；对照与实测见
+[TEXT_STYLE_STANDARD_CHECK.md](TEXT_STYLE_STANDARD_CHECK.md)。
+
+**字体（全项目统一）**：`assets/nanbin/font/` 只保留 4 个字体文件 ——
+中文常规 `sourcehansanshwsc_regular.otf`（思源黑体 HW SC Regular）、中文粗体 `sourcehansanssc_bold.otf`、
+英文/数字常规 `sourcesans3_regular.ttf`、英文/数字加粗 `sourcesans3_semibold.ttf`。
+`CustomFontTextureCache.FontType`：`SOURCE_HAN_REGULAR` / `SOURCE_HAN_BOLD` / `SOURCE_SANS_REGULAR` / `SOURCE_SANS_SEMIBOLD`；
+文本渲染统一走 `FontType.forText(text, bold)`（含 CJK → 思源黑体，纯英文/数字 → Source Sans 3），
+`FontType.resolve(requested, text)` 保留调用方字重。旧的阿里巴巴普惠体与 Source Sans 3 Bold 已删除。网页常数 `EN_FONT_RATIO/ZH_EN_GAP`
+仅保留为字体不可用时的回退，不要再拿它直接乘字号。
+
+### 元素类型扩展（网页编辑器没有、本 mod 新增）
+
+除网页原有十种元素外，本 mod 增加了：
+
+| 类型 | id | 说明 |
+| --- | --- | --- |
+| 出口信息条 | `exit-info` | 箭头 + 出口编号 + 「出口 / Exit」标签 + MTR 出口目的地（中英各一行） |
+| 线路信息条 | `route-info` | 多条线路并排（色条 + 编号）+ 「号线 / Line」标签 |
+| **双层文字** | **`bilingual-grid`** | **多组「中文行 + 英文行」，按 1/2 层排布、列对齐**：出口牌上的街道名称列表（参考标准 1-1-6 的街道名称组：中文 115pt / 英文 76pt、组间距 1.5a）。字段：`bilingualItems`（`{zh,en}` 列表，JSON `items`）、`gridRows`（1/2，JSON `gridRows`）、`bold`、`textScale`（字号比例 0.4~2.0，JSON `textScale`）。字号 = 层高 × **62%** ÷ 实际文字的墨区块高（不铺满整层，上下留白；双层时两层各占约 27% 牌高，与参考图一致），中英比例仍按表一；再乘 `textScale` 供用户微调。元素宽度 = 各列最大文字宽 + 组间距（`GRID_COLUMN_GAP_RATIO = 0.12 × 内容尺寸`）。编辑器属性面板：层数、粗体、字号比例滑条、每组「中文/英文」两个输入框 + 增删组；调色板新增对应卡片（纯缩略图）。 |
+
+组合还原参考图：`ARROW`（←）+ `BIG_NUMBER`（5C）+ **双层文字**（街道名称）+ `BIG_NUMBER`（5A/B）+ `ARROW`（→），
+底色用行背景 / 牌背景黄色即可。
+
+**大字 / 数字类元素的粗体开关**：`big-number`、`number-line`（编号数字）、`entrance` / `exit`（编号）、
+`exit-info`（出口编号）、`route-info`（线路编号）、`text-line`（大字线路名）都支持 `props.bold`：
+- 默认：上述编号/大字默认 **粗体**（数字 = Source Sans 3 Bold，CJK = Source Han Sans Bold），与旧版观感一致；
+  `text-line` 大字默认常规（旧版如此）；
+- 取消粗体：数字回退到 Alibaba PuHuiTi Regular 的数字，CJK 回退到中文字体常规；
+- 旧 JSON 没有 `bold` 字段时按各类型默认值处理，不会改变已保存牌面的观感；双语文字/双层文字沿用各自默认（常规）。
+
+![大字粗体开关](bold_toggle_mock.png)
+
+![双层文字（2 层 × 8 组）示意](bilingual_grid_mock.png)
 
 方块实体已加 `getSignLayout()/setSignLayout(String)`（铁路牌 `BlockCRTRailwaySign.BlockEntityCRTRailwaySign`、
 墙挂牌 `BlockCRTRailwaySignWall1.BlockEntity`），保存包：`PacketUpdateCRTSignLayout(BlockPos, String json)`。

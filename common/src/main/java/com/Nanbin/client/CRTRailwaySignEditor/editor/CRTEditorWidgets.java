@@ -1454,6 +1454,8 @@ public final class CRTEditorWidgets {
 		private int swatchRowsHeight;
 		private static final int SWATCH_COLUMNS = 6;
 		private static final int SWATCH_SIZE = 12;
+		/** 展开色板开关行高：与输入框同高，保证 16×16 图片图标不压到相邻文字行。 */
+		private static final int TOGGLE_ROW_HEIGHT = 16;
 
 		public ColorPicker(Supplier<Integer> getter, IntConsumer setter, boolean nullable) {
 			this(getter, setter, nullable, new boolean[1]);
@@ -1486,7 +1488,7 @@ public final class CRTEditorWidgets {
 		public int getHeight() {
 			final int rows = (PALETTE_COLORS.length + SWATCH_COLUMNS - 1) / SWATCH_COLUMNS;
 			swatchRowsHeight = rows * (SWATCH_SIZE + GAP_SMALL);
-			return INPUT_HEIGHT + (expansionState[0] ? GAP_SMALL + LINE_HEIGHT + GAP_SMALL + swatchRowsHeight : GAP_SMALL + LINE_HEIGHT);
+			return INPUT_HEIGHT + (expansionState[0] ? GAP_SMALL + TOGGLE_ROW_HEIGHT + GAP_SMALL + swatchRowsHeight : GAP_SMALL + TOGGLE_ROW_HEIGHT);
 		}
 
 		private int nullButtonWidth() {
@@ -1530,20 +1532,21 @@ public final class CRTEditorWidgets {
 					c.setTooltip(tr("gui.nanbin.crt_editor.color.none"));
 				}
 			}
-			// 展开色板开关：图片箭头 + 当前颜色 hex（都不依赖语言）
+			// 展开色板开关：整行 16px 高，图片箭头居中（与输入行等高，避免图标压到文字行）
 			final int toggleY = y + INPUT_HEIGHT + GAP_SMALL;
 			final boolean toggleHover = enabled && c.mouseX >= x && c.mouseX < x + w
-					&& c.mouseY >= toggleY && c.mouseY < toggleY + LINE_HEIGHT;
-			CRTEditorIcons.draw(c, expansionState[0] ? CRTEditorIcons.Icon.CHEVRON_DOWN : CRTEditorIcons.Icon.CHEVRON_RIGHT,
-					x, toggleY - 3, CRTEditorIcons.state(enabled, toggleHover, false));
-			c.textRight(value == null ? "—" : toHex(value), x + w, toggleY, CRTEditorTheme.BUTTON_DISABLED_TEXT);
+					&& c.mouseY >= toggleY && c.mouseY < toggleY + TOGGLE_ROW_HEIGHT;
+			CRTEditorIcons.drawIn(c,
+					expansionState[0] ? CRTEditorIcons.Icon.CHEVRON_DOWN : CRTEditorIcons.Icon.CHEVRON_RIGHT,
+					x, toggleY, CRTEditorIcons.SIZE, TOGGLE_ROW_HEIGHT,
+					CRTEditorIcons.state(enabled, toggleHover, false));
 			if (toggleHover) {
 				c.setTooltip(tr("gui.nanbin.crt_editor.color.toggle"));
 			}
 			if (!expansionState[0]) {
 				return;
 			}
-			final int paletteTop = toggleY + LINE_HEIGHT + GAP_SMALL;
+			final int paletteTop = toggleY + TOGGLE_ROW_HEIGHT + GAP_SMALL;
 			for (int i = 0; i < PALETTE_COLORS.length; i++) {
 				final int column = i % SWATCH_COLUMNS;
 				final int row = i / SWATCH_COLUMNS;
@@ -1589,13 +1592,13 @@ public final class CRTEditorWidgets {
 				return isOver(mouseX, mouseY);
 			}
 			final int toggleY = y + INPUT_HEIGHT + GAP_SMALL;
-			if (mouseX >= x && mouseX < x + w && mouseY >= toggleY && mouseY < toggleY + LINE_HEIGHT) {
+			if (mouseX >= x && mouseX < x + w && mouseY >= toggleY && mouseY < toggleY + TOGGLE_ROW_HEIGHT) {
 				expansionState[0] = !expansionState[0];
 				c.host.widgetLayoutChanged();
 				return true;
 			}
 			if (expansionState[0]) {
-				final int paletteTop = toggleY + LINE_HEIGHT + GAP_SMALL;
+				final int paletteTop = toggleY + TOGGLE_ROW_HEIGHT + GAP_SMALL;
 				for (int i = 0; i < PALETTE_COLORS.length; i++) {
 					final int column = i % SWATCH_COLUMNS;
 					final int row = i / SWATCH_COLUMNS;
