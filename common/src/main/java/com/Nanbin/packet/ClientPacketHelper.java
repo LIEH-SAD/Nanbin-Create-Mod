@@ -87,14 +87,22 @@ public class ClientPacketHelper {
 				routeNumberGetter = color -> "";
 				savedLayoutJson = "";
 			}
+			final String[] signIds = entity.getSignIds();
 			final boolean hasSavedLayout = savedLayoutJson != null && !savedLayoutJson.isEmpty();
 			CRTSignLayout layout = hasSavedLayout ? CRTSignLayout.fromJson(savedLayoutJson) : null;
 			if (layout == null) {
-				layout = CRTSignLegacyImporter.convert(entity.getSignIds(), new LongAVLTreeSet(entity.getSelectedIds()), routeNumberGetter);
+				layout = CRTSignLegacyImporter.convert(signIds, new LongAVLTreeSet(entity.getSelectedIds()), routeNumberGetter);
 			}
+			// 牌面几何由方块决定（宽 = 格数 × 256，行高 = 256 ÷ 行数）；
+			// 旧存档里手改过的行高/牌宽在这里修正，避免世界渲染出现留白
+			final boolean geometryFixed = layout.normalizeGeometry(signIds == null ? 0 : signIds.length);
 			final CRTSignDataContext data = new CRTSignDataResolver(routeNumberGetter, findStationForSelection(blockPos));
 			final String baselineJson = hasSavedLayout ? savedLayoutJson : layout.toJson();
 			final CRTSignEditorHost host = new CRTSignEditorHostImpl(blockPos, baselineJson);
+			if (geometryFixed && hasSavedLayout) {
+				// 打开即回写一次修正后的几何（只在这两个派生字段被手改过时才触发）
+				host.save(layout);
+			}
 			final CRTSignEditorScreen screen = new CRTSignEditorScreen(null, blockPos, layout, data, host);
 			openScreen(screen, currentScreen -> currentScreen instanceof CRTSignEditorScreen);
 			return;
@@ -134,9 +142,14 @@ public class ClientPacketHelper {
 		if (layout == null) {
 			layout = CRTSignLegacyImporter.convert(cells, selectedIds, routeNumberGetter);
 		}
+		// 墙挂牌同理：牌宽 = 整条格子数 × 256，行高 = 256 ÷ 行数
+		final boolean geometryFixed = layout.normalizeGeometry(cells.length);
 		final CRTSignDataContext data = new CRTSignDataResolver(routeNumberGetter, findStationForSelection(start));
 		final String baselineJson = hasSavedLayout ? savedLayoutJson : layout.toJson();
 		final CRTSignEditorHost host = new CRTSignEditorHostImpl(start, baselineJson);
+		if (geometryFixed && hasSavedLayout) {
+			host.save(layout);
+		}
 		final CRTSignEditorScreen screen = new CRTSignEditorScreen(null, start, layout, data, host);
 		openScreen(screen, currentScreen -> currentScreen instanceof CRTSignEditorScreen);
 	}

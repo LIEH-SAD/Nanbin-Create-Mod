@@ -2,6 +2,7 @@ package com.Nanbin.client.CRTRailwaySignEditor.editor;
 
 import com.Nanbin.mapping.GraphicsHolder;
 import com.Nanbin.mapping.GuiDrawing;
+import com.Nanbin.mapping.TextHelper;
 import net.minecraft.client.font.TextRenderer;
 
 import javax.annotation.Nullable;
@@ -21,7 +22,8 @@ import java.util.function.Supplier;
  *
  * <p>视觉规范来自开源项目 CRT-Sign-Web-Editor 的 style.css（浅色 :root），
  * 由 {@link CRTEditorTheme} 统一提供颜色与尺寸 token：
- * 白面板 + 浅灰画布、蓝色强调 #2563EB、8px 圆角、危险操作红色、次级文字灰色。
+ * 白面板 + 浅灰画布、蓝色强调 #2563EB、**直角面板（无圆角）**、危险操作红色、次级文字灰色。
+ * 操作类图标统一走 {@link CRTEditorIcons} 的图片图集，不再用文字/汉字字形，避免跨语言缺字。
  * 所有控件都用 {@link GuiDrawing} 画矩形、{@link GraphicsHolder} 画文字，
  * 不使用原版 ButtonWidget 的贴图外观。</p>
  *
@@ -36,6 +38,11 @@ public final class CRTEditorWidgets {
 	private CRTEditorWidgets() {
 	}
 
+	/** 控件层用到的本地化文案（tooltip 等）；键见 {@code assets/nanbin/lang/*.json}。 */
+	private static String tr(String key) {
+		return TextHelper.translatable(key).getString();
+	}
+
 	// ================================================================ 尺寸 token
 
 	/** 控件之间的默认间距。 */
@@ -48,9 +55,14 @@ public final class CRTEditorWidgets {
 	public static final int LINE_HEIGHT = 10;
 	/** 面板内边距。 */
 	public static final int PANEL_PADDING = 8;
-	/** 卡片圆角（网页 8px 在 MC 逻辑坐标下取 6）。 */
-	public static final float RADIUS = 6.0F;
-	public static final float RADIUS_SMALL = 4.0F;
+	/**
+	 * 圆角半径：编辑器统一改为**直角**，固定为 0。
+	 *
+	 * <p>数值保留是为了兼容既有调用点（{@code fillRound(...)} 收到 0 即画直角矩形），
+	 * 也方便以后需要恢复圆角时只改这两处常量。</p>
+	 */
+	public static final float RADIUS = 0.0F;
+	public static final float RADIUS_SMALL = 0.0F;
 
 	/** 字体行高：MC 默认字体固定 9px（含下伸）。 */
 	public static final int FONT_HEIGHT = 9;
@@ -73,9 +85,6 @@ public final class CRTEditorWidgets {
 			0xFF000000, 0xFFFFFFFF, 0xFFE4002B, 0xFFFCD600,
 			0xFF00A650, 0xFF00B5AD, 0xFF2563EB, 0xFF7C3AED,
 			0xFFF97316, 0xFFF7D917, 0xFF9AA3AD, 0xFF4A4A4A
-	};
-	public static final String[] PALETTE_NAMES = {
-			"黑", "白", "红", "黄", "绿", "青", "蓝", "紫", "橙", "出口黄", "灰", "深灰"
 	};
 
 	// ================================================================ 焦点宿主
@@ -160,7 +169,7 @@ public final class CRTEditorWidgets {
 			d.finishDrawingRectangle();
 		}
 
-		/** 圆角矩形填充：用横向 1px 条带近似圆角（MC 没有圆角矩形 API）。 */
+		/** 圆角矩形填充（已直角化，等价于普通矩形；保留 API 兼容既有调用点）。 */
 		public void fillRound(int x, int y, int w, int h, float radius, int color) {
 			if (graphics == null || w <= 0 || h <= 0) {
 				return;
@@ -224,20 +233,15 @@ public final class CRTEditorWidgets {
 			}
 		}
 
+		/**
+		 * 直角矩形填充。
+		 *
+		 * <p>编辑器整体改为直角风格（去圆角）后，所有经 {@code fillRound/fillRoundBordered}
+		 * 的绘制都直接退化为普通矩形；{@code radius} 参数保留只为兼容调用点，
+		 * 不再参与形状计算（因此也不存在「传了负半径」之类的边界问题）。</p>
+		 */
 		private static void roundRectPieces(GuiDrawing d, float x, float y, float w, float h, float radius, int color) {
-			final float r = Math.min(radius, Math.min(w / 2.0F, h / 2.0F));
-			if (r <= 0.5F) {
-				d.drawRectangle(x, y, x + w, y + h, color);
-				return;
-			}
-			d.drawRectangle(x, y + r, x + w, y + h - r, color);
-			final int rows = (int) Math.ceil(r);
-			for (int i = 0; i < rows; i++) {
-				final float dy = r - i - 0.5F;
-				final float inset = r - (float) Math.sqrt(Math.max(0.0F, r * r - dy * dy));
-				d.drawRectangle(x + inset, y + i, x + w - inset, y + i + 1, color);
-				d.drawRectangle(x + inset, y + h - i - 1, x + w - inset, y + h - i, color);
-			}
+			d.drawRectangle(x, y, x + w, y + h, color);
 		}
 
 		public void text(@Nullable String text, int x, int y, int color) {
@@ -408,6 +412,9 @@ public final class CRTEditorWidgets {
 
 		@Nullable
 		public String label;
+		/** 图标按钮：设置后优先绘制 GUI 图标（图片），不再绘制文字。 */
+		@Nullable
+		public CRTEditorIcons.Icon icon;
 		public ButtonStyle style;
 		@Nullable
 		public Runnable action;
@@ -419,6 +426,12 @@ public final class CRTEditorWidgets {
 			this.label = label;
 			this.style = style;
 			this.action = action;
+		}
+
+		/** 设为纯图标按钮（图片图标；不依赖任何语言文字）。 */
+		public Button setIcon(@Nullable CRTEditorIcons.Icon icon) {
+			this.icon = icon;
+			return this;
 		}
 
 		public Button setSelected(boolean selected) {
@@ -482,7 +495,12 @@ public final class CRTEditorWidgets {
 					c.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFFE9EDF3);
 				}
 			}
-			if (label != null && !label.isEmpty()) {
+			if (icon != null) {
+				// 图片图标：颜色变体由主题/状态决定，不再绘制文字（跨语言安全）
+				final boolean highlighted = hover || selected || down;
+				CRTEditorIcons.drawIn(c, icon, x, y, w, h,
+						CRTEditorIcons.state(enabled, highlighted, false));
+			} else if (label != null && !label.isEmpty()) {
 				final int textColor = fg;
 				if (style == ButtonStyle.ICON) {
 					c.textCentered(label, x + w / 2, y + (h - FONT_HEIGHT) / 2 + 1, textColor);
@@ -574,6 +592,9 @@ public final class CRTEditorWidgets {
 	public static final class Segmented extends Widget {
 
 		public final String[] labels;
+		/** 图标模式：与 {@link #labels} 等长时每段画图片图标而不是文字（方向箭头用）。 */
+		@Nullable
+		public CRTEditorIcons.Icon[] icons;
 		private final IntSupplier getter;
 		private final IntConsumer setter;
 		public boolean compact;
@@ -590,6 +611,12 @@ public final class CRTEditorWidgets {
 			return this;
 		}
 
+		/** 设为图标分段（图片图标，替代 ←↖↑ 等字形，跨语言/跨字体安全）。 */
+		public Segmented setIcons(@Nullable CRTEditorIcons.Icon[] icons) {
+			this.icons = icons;
+			return this;
+		}
+
 		@Override
 		public void render(Ctx c) {
 			if (!visible) {
@@ -598,18 +625,26 @@ public final class CRTEditorWidgets {
 			c.fillRoundBordered(x, y, w, h, RADIUS, CRTEditorTheme.SURFACE_SOFT, CRTEditorTheme.BORDER);
 			final int selected = getter.getAsInt();
 			final int segmentWidth = labels.length == 0 ? w : (w - 2) / labels.length;
+			final boolean iconMode = icons != null && icons.length == labels.length;
 			for (int i = 0; i < labels.length; i++) {
 				final int sx = x + 1 + i * segmentWidth;
 				final int ex = i == labels.length - 1 ? x + w - 1 : sx + segmentWidth;
 				final boolean active = i == selected;
 				final boolean hover = enabled && !active && c.mouseX >= sx && c.mouseX < ex && c.mouseY >= y && c.mouseY < y + h;
 				if (active) {
-					c.fillRound(sx + 1, y + 2, ex - sx - 2, h - 4, RADIUS_SMALL - 1, CRTEditorTheme.ACCENT);
+					// 图标模式下选中段用浅蓝底（图标本身是强调色，避免蓝底蓝图标看不清）
+					c.fillRound(sx + 1, y + 2, ex - sx - 2, h - 4, RADIUS_SMALL - 1,
+							iconMode ? CRTEditorTheme.ACCENT_SOFT : CRTEditorTheme.ACCENT);
 				} else if (hover) {
 					c.fillRound(sx + 1, y + 2, ex - sx - 2, h - 4, RADIUS_SMALL - 1, 0xFFFFFFFF);
 				}
-				final int color = active ? 0xFFFFFFFF : (hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT_DIM);
-				c.textCenteredClipped(labels[i], (sx + ex) / 2, y + (h - FONT_HEIGHT) / 2 + 1, ex - sx - 4, color);
+				if (iconMode) {
+					CRTEditorIcons.drawIn(c, icons[i], sx + 1, y + 2, Math.max(1, ex - sx - 2), h - 4,
+							CRTEditorIcons.state(enabled, active || hover, false));
+				} else {
+					final int color = active ? 0xFFFFFFFF : (hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT_DIM);
+					c.textCenteredClipped(labels[i], (sx + ex) / 2, y + (h - FONT_HEIGHT) / 2 + 1, ex - sx - 4, color);
+				}
 			}
 			hoverTooltip(c);
 		}
@@ -1257,7 +1292,9 @@ public final class CRTEditorWidgets {
 			final Option option = selected();
 			final String label = option == null ? placeholder : option.label;
 			c.textClipped(label, x + 5, y + (h - FONT_HEIGHT) / 2 + 1, w - 18, option == null ? CRTEditorTheme.TEXT_DIM : CRTEditorTheme.TEXT);
-			c.text("▾", x + w - 10, y + (h - FONT_HEIGHT) / 2 + 1, open ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT_DIM);
+			// 展开箭头同样用图片图标（▾ 字形在部分资源包/字体下可能缺字）
+			CRTEditorIcons.draw(c, CRTEditorIcons.Icon.CHEVRON_DOWN, x + w - 17, y + (h - CRTEditorIcons.SIZE) / 2,
+					CRTEditorIcons.state(enabled, open || hover, false));
 			hoverTooltip(c);
 		}
 
@@ -1375,7 +1412,8 @@ public final class CRTEditorWidgets {
 				final boolean hover = enabled && c.mouseX >= sx && c.mouseX < sx + CELL && c.mouseY >= sy && c.mouseY < sy + CELL;
 				c.fillRoundBordered(sx, sy, CELL, CELL, 3.0F, color, active || hover ? CRTEditorTheme.ACCENT : 0xFFB9C1CB);
 				if (hover) {
-					c.setTooltip(PALETTE_NAMES[i] + " " + toHex(color));
+					// 只显示 hex：色名不再硬编码中文，所有语言下都不需要翻译
+					c.setTooltip(toHex(color));
 				}
 			}
 		}
@@ -1478,7 +1516,7 @@ public final class CRTEditorWidgets {
 			hexField.visible = visible;
 			hexField.enabled = enabled;
 			hexField.render(c);
-			// 透明按钮
+			// 透明按钮（图片图标：斜杠圆环，跨语言安全）
 			if (nullable) {
 				final int btnX = x + w - nullButtonWidth();
 				final boolean active = value == null;
@@ -1486,12 +1524,22 @@ public final class CRTEditorWidgets {
 				c.fillRoundBordered(btnX, y, nullButtonWidth(), INPUT_HEIGHT, RADIUS_SMALL,
 						active ? CRTEditorTheme.ACCENT_SOFT : (btnHover ? CRTEditorTheme.BUTTON_BG_HOVER : 0xFFFFFFFF),
 						active || btnHover ? CRTEditorTheme.ACCENT : CRTEditorTheme.BORDER);
-				c.textCentered("透明", btnX + nullButtonWidth() / 2, y + (INPUT_HEIGHT - FONT_HEIGHT) / 2 + 1, active ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT_DIM);
+				CRTEditorIcons.drawIn(c, CRTEditorIcons.Icon.NONE, btnX, y, nullButtonWidth(), INPUT_HEIGHT,
+						CRTEditorIcons.state(enabled, active || btnHover, false));
+				if (btnHover) {
+					c.setTooltip(tr("gui.nanbin.crt_editor.color.none"));
+				}
 			}
-			// 展开色板开关
+			// 展开色板开关：图片箭头 + 当前颜色 hex（都不依赖语言）
 			final int toggleY = y + INPUT_HEIGHT + GAP_SMALL;
-			c.textClipped(expansionState[0] ? "色板 ▴" : "色板 ▾", x, toggleY, w, hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT_DIM);
-			c.textRight(String.format(Locale.ROOT, "预设 %d 色", PALETTE_COLORS.length), x + w, toggleY, CRTEditorTheme.BUTTON_DISABLED_TEXT);
+			final boolean toggleHover = enabled && c.mouseX >= x && c.mouseX < x + w
+					&& c.mouseY >= toggleY && c.mouseY < toggleY + LINE_HEIGHT;
+			CRTEditorIcons.draw(c, expansionState[0] ? CRTEditorIcons.Icon.CHEVRON_DOWN : CRTEditorIcons.Icon.CHEVRON_RIGHT,
+					x, toggleY - 3, CRTEditorIcons.state(enabled, toggleHover, false));
+			c.textRight(value == null ? "—" : toHex(value), x + w, toggleY, CRTEditorTheme.BUTTON_DISABLED_TEXT);
+			if (toggleHover) {
+				c.setTooltip(tr("gui.nanbin.crt_editor.color.toggle"));
+			}
 			if (!expansionState[0]) {
 				return;
 			}
@@ -1507,7 +1555,7 @@ public final class CRTEditorWidgets {
 				c.fillRoundBordered(sx, sy, SWATCH_SIZE, SWATCH_SIZE, 2.0F, color,
 						active || swatchHover ? CRTEditorTheme.ACCENT : 0xFFB9C1CB);
 				if (swatchHover) {
-					c.setTooltip(PALETTE_NAMES[i] + " " + toHex(color));
+					c.setTooltip(toHex(color));
 				}
 			}
 			hoverTooltip(c);
@@ -1624,7 +1672,8 @@ public final class CRTEditorWidgets {
 			final int bg = selected ? CRTEditorTheme.ACCENT_SOFT : (hover ? 0xFFFFFFFF : 0xFFFAFBFC);
 			c.fillRoundBordered(x, y, w, h, RADIUS, enabled ? bg : CRTEditorTheme.SURFACE_SOFT,
 					selected || hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.BORDER);
-			final boolean hasLabel = h >= 26;
+			// 没有名称的卡片（图标选择器）把整张卡都留给缩略图
+			final boolean hasLabel = h >= 26 && label != null && !label.isEmpty();
 			final int thumbX = x + 4;
 			final int thumbY = y + 3;
 			final int thumbW = w - 8;

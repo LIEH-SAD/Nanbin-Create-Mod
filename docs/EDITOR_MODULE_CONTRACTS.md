@@ -9,6 +9,9 @@
 
 - `CRTSignLayout`：整牌布局（widthMode/width/rowHeight/aspectLocked/backgroundColor/frameWidth/frameColor/rows），
   `toJson()` / `fromJson(String)`、`createBlank(cellCount)`、行/元素增删移动、`findElement`、`findElement` 等等。
+  **牌宽/行高是派生量**：`canonicalWidth(cells)` = 格数 × 256、`canonicalRowHeight(rows)` = 256 ÷ 行数，
+  `signCells()` 取当前格数，`normalizeGeometry(cellCount)` 归一这四个字段（编辑器内不允许手改，详见
+  [EDITOR_UI_RESTYLE.md](EDITOR_UI_RESTYLE.md) §5）。
 - `CRTSignLayout.Row`：`id`、`backgroundColor`（可空）、`elements`。
 - `CRTSignElement`：`id/type/color/backgroundColor/elementAlign/padding*/paddingAuto/textZh/textEn/text/bold/align/
   arrowDirection/thicknessRatio/lines/textColor/nameSink/blockColor/code/widthRatio/icon/rotation`，
@@ -89,10 +92,10 @@ public interface CRTSignEditorHost {
 }
 ```
 
-界面要求（对齐 WEB_EDITOR_SPEC §2/§3/§6，浅色）：
-- 三栏：左 260 元素选择区（分类卡片：方向图标 12、服务图标、双语文本、小号双语、大文本、数字线路、文本线路、出入口、出口、空白）；
-  中：选择/剪贴板工具条 + 画布（`CRTSignLayoutPreview`）+ 行控件（添加行/行上移下移删除）+ 底部缩放信息；
-  右 260：未选中→标识牌设置（宽格数 1–15、动态宽度、行高、锁定宽高比、背景色、灰框宽/色）；
+界面要求（对齐 WEB_EDITOR_SPEC §2/§3/§6，浅色、直角、纯图标）：
+- 三栏：左 260 元素选择区（**纯图标卡片网格**：方向图标 12、服务图标、双语文本、小号双语、大文本、数字线路、文本线路、出入口、出口、空白；名称只在 hover tooltip）；
+  中：选择/剪贴板工具条（图片图标）+ 画布（`CRTSignLayoutPreview`）+ 行控件（添加行/行上移下移删除）+ 底部缩放信息；
+  右 260：未选中→标识牌设置（**牌宽/行高/行数只读**，由方块牌面自动决定；背景色、灰框宽/色可改）；
   选中元素→元素属性（类型专属字段 + 颜色/背景/对齐/内边距/粗体/旋转…）；多选→批量属性。
 - 交互：点击选中、Ctrl 多选、Shift 范围选择、拖拽元素换行/排序、←/→ 微调、Delete、Ctrl+A/C/X/V/Z/Y、Escape；
   行背景色；元素数据绑定按钮（线路/车站/出口/站台 → 打开 MTR `DashboardListSelectorScreen`）。

@@ -91,9 +91,59 @@ public final class CRTSignLayout {
 	 *  行高取 256px（= 1 格），让布局长宽比与方块牌面的实际长宽比一致，渲染时不产生上下留白。 */
 	public static CRTSignLayout createBlank(int cellCount) {
 		final CRTSignLayout layout = new CRTSignLayout();
-		layout.width = Math.max(MIN_WIDTH, cellCount * GRID_SIZE);
-		layout.rowHeight = GRID_SIZE;
+		layout.width = canonicalWidth(cellCount);
+		layout.rowHeight = canonicalRowHeight(1);
 		return layout;
+	}
+
+	// ─── 牌面几何规范（由方块牌面决定，编辑器不允许手改） ─────────────
+
+	/**
+	 * 规范牌宽：方块牌面 1 格 = {@link #GRID_SIZE} 设计像素
+	 * （方块物理高 0.5 格 → 设计高正好一格 256px）。
+	 *
+	 * @param cellCount 方块牌面实际格数（铁路牌 = signIds.length；墙挂牌 = 方块数 × 每块格数）
+	 */
+	public static int canonicalWidth(int cellCount) {
+		return Math.max(MIN_WIDTH, Math.max(1, cellCount) * GRID_SIZE);
+	}
+
+	/**
+	 * 规范行高：整块牌面的设计高度固定为 {@link #GRID_SIZE}（方块牌面高 0.5 格），均分给所有行。
+	 *
+	 * <p>行数越多每行越矮；文字/图标/内边距全部由渲染层按行高等比换算，
+	 * 所以「加行 → 行高变小 → 字号与图标同步变小」，牌面比例始终恒定。</p>
+	 */
+	public static int canonicalRowHeight(int rowCount) {
+		return Math.max(MIN_ROW_HEIGHT, GRID_SIZE / Math.max(1, rowCount));
+	}
+
+	/** 当前牌面格数（按牌宽 / {@link #GRID_SIZE} 取整）。 */
+	public int signCells() {
+		return Math.max(1, Math.round(width / (float) GRID_SIZE));
+	}
+
+	/**
+	 * 把牌宽 / 行高 / 宽度模式归一成方块牌面决定的规范值。
+	 *
+	 * <p>编辑器不再提供行高与牌宽的编辑入口：两者完全由方块牌面决定
+	 * （宽度 = 格数 × 256，行高 = 256 ÷ 行数）。否则设计画布与方块牌面的长宽比不一致，
+	 * 世界渲染会出现上下/左右留白，或内容被整体挤小。</p>
+	 *
+	 * @param cellCount 方块牌面实际格数；≤0 时按现有 width 估算
+	 * @return 是否有字段被修改（调用方可用它决定是否回写旧存档数据）
+	 */
+	public boolean normalizeGeometry(int cellCount) {
+		final int cells = cellCount > 0 ? cellCount : signCells();
+		final int wantedWidth = canonicalWidth(cells);
+		final int wantedRowHeight = canonicalRowHeight(rows.size());
+		final boolean changed = width != wantedWidth || rowHeight != wantedRowHeight
+				|| widthMode != WidthMode.FIXED || aspectLocked;
+		width = wantedWidth;
+		rowHeight = wantedRowHeight;
+		widthMode = WidthMode.FIXED;
+		aspectLocked = false;
+		return changed;
 	}
 
 	public boolean isBlank() {

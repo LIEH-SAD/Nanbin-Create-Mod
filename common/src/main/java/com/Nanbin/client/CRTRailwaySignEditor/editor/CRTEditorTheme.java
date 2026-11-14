@@ -4,8 +4,8 @@ package com.Nanbin.client.CRTRailwaySignEditor.editor;
  * CRT 导视牌编辑器的视觉规范。
  *
  * <p>数值取自开源项目 CRT-Sign-Web-Editor 的 style.css {@code :root}（浅色主题），
- * 三栏布局 260 | auto | 260、圆角 8px、蓝色强调色、白底面板 + 浅灰画布，
- * 让 Minecraft 里的编辑器尽量接近网页项目的观感。</p>
+ * 三栏布局 260 | auto | 260、**直角面板（网页 8px 圆角在 MC 端已按需求取消）**、蓝色强调色、
+ * 白底面板 + 浅灰画布，让 Minecraft 里的编辑器尽量接近网页项目的观感。</p>
  *
  * <p>颜色字段是可变静态量：客户端配置里的「深色模式」开关会调用 {@link #applyDarkMode(boolean)}
  * 在浅色/深色两套 token 之间切换，所有使用 {@code CRTEditorTheme.XXX} 的地方无需改动。
@@ -147,9 +147,9 @@ public final class CRTEditorTheme {
 
 	/** 左右栏宽度（网页 --panel-width: 260px）。 */
 	public static final int PANEL_WIDTH = 260;
-	/** 圆角（网页 --radius: 8px）。 */
-	public static final int RADIUS = 8;
-	public static final int RADIUS_SMALL = 6;
+	/** 圆角：按需求改为直角（0），与 {@code CRTEditorWidgets.RADIUS} 保持一致。 */
+	public static final int RADIUS = 0;
+	public static final int RADIUS_SMALL = 0;
 	public static final int PADDING = 12;
 	public static final int PADDING_LARGE = 16;
 	public static final int GAP = 8;
