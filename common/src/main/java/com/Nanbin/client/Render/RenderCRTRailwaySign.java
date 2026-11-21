@@ -26,7 +26,6 @@ import mtr.client.IDrawing;
 import mtr.data.Route;
 import mtr.data.Station;
 import mtr.render.RenderRailwaySign;
-import mtr.render.MoreRenderLayers;
 import mtr.render.StoredMatrixTransformations;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.RenderLayer;
@@ -113,9 +112,13 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 						}
 					}
 					if (allEmpty && layout == null) {
-						// 牌上既没有格子内容、也没有布局数据：世界里只会剩一块空牌面。
+						// 牌上既没有格子内容、也没有布局数据：这块牌**还没被设计过**。
 						// 必须留痕——否则用户只看到「黑框白底」，无从判断是存档没数据还是渲染失败。
 						logNoLayout(pos, signIds);
+						// 同时画一个明显的占位牌面：浅灰底 + 深色描边。
+						// 这样在世界里一眼就能看出「这块牌还没设置内容」，而不是以为渲染坏了。
+						final Direction placeholderFacing = IBlock.getStatePropertySafe(state, net.minecraft.block.HorizontalFacingBlock.FACING);
+						drawEmptySignPlaceholder(matrices, vertexConsumers, block, signIds.length, placeholderFacing);
 						return;
 					}
 
@@ -202,11 +205,13 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 						matrices.multiply(new Quaternionf().rotationY(MathHelper.RADIANS_PER_DEGREE * -facing.asRotation()));
 						matrices.multiply(new Quaternionf().rotationZ(MathHelper.RADIANS_PER_DEGREE * 180.0F));
 						matrices.translate((float) block.getXStart() / 16.0F - 0.5F, 0.0F, SIGN_Z_OFFSET);
-						// 背景：与 MTR 原版一致使用 getLight(WHITE,false) 不透明混合层，并沿 z 后移 0.003125，
-						// 使背景平面与格子内容平面存在稳定深度差，内容画在背景前，避免半透明层内互相闪烁。
+						// 背景：沿 z 后移 0.003125，使背景平面与格子内容平面存在稳定深度差，
+						// 内容画在背景前，避免半透明层内互相闪烁。
+						// 渲染层用原版 getEntityTranslucent（不要用 MoreRenderLayers：它按 identifier
+						// 做全局缓存，跨 MTR 版本行为会变，会把白贴图铺满整块牌面）。
 						matrices.push();
 						matrices.translate(0.0F, 0.0F, 0.003125F);
-						final RenderLayer bgLayer = MoreRenderLayers.getLight(WHITE_TEXTURE, false);
+						final RenderLayer bgLayer = RenderLayer.getEntityTranslucent(WHITE_TEXTURE);
 						final VertexConsumer bgConsumer = vertexConsumers.getBuffer(bgLayer);
 						IDrawing.drawTexture(matrices, bgConsumer, 0.0F, 0.0F, 0.5F * (float) signIds.length, 0.5F, 0.0F, 0.0F, 1.0F, 1.0F, facing, newBackgroundColor, 15728880);
 						matrices.pop();
@@ -343,8 +348,42 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 			}
 		}
 		Init.LOGGER.warn("CRT sign at {} has NO layout data (crt_sign_layout missing or unparsable); cell signIds=[{}]. "
-				+ "The sign renders as a plain plate. Re-open it in the CRT sign editor, add content and save again.",
+				+ "The sign renders as an empty placeholder plate. Re-open it in the CRT sign editor, add content and save again.",
 				pos.toShortString(), ids);
+	}
+
+	/**
+	 * 「未设置内容」占位牌面：浅灰底 + 深灰描边。
+	 *
+	 * <p>一块刚放下、还没用编辑器设计过的导视牌，在世界里本来只是深灰框子。
+	 * 用户分不清「还没设置内容」和「渲染坏了」，所以这里给一个明确的占位底板。</p>
+	 *
+	 * <p>要点：底板沿 z 后移 0.003125（与 {@link #drawLayoutBackground} 一致），
+	 * 保证牌面模型和内容之间的深度关系稳定。</p>
+	 */
+	private static void drawEmptySignPlaceholder(MatrixStack matrices, VertexConsumerProvider vertexConsumers,
+			BlockRailwaySign block, int cellCount, Direction facing) {
+		final float width = 0.5F * Math.max(1, cellCount);
+		final float height = 0.5F;
+		final int placeholderBackground = 0xFFE3E7EC;
+		final int placeholderBorder = 0xFF6B7280;
+		matrices.push();
+		matrices.translate(0.5, 0.53125, 0.5);
+		matrices.multiply(new Quaternionf().rotationY(MathHelper.RADIANS_PER_DEGREE * -facing.asRotation()));
+		matrices.multiply(new Quaternionf().rotationZ(MathHelper.RADIANS_PER_DEGREE * 180.0F));
+		matrices.translate((float) block.getXStart() / 16.0F - 0.5F, 0.0F, SIGN_Z_OFFSET);
+		// 底板（z 后移，保证内容画在它前面）
+		matrices.push();
+		matrices.translate(0.0F, 0.0F, 0.003125F);
+		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, width, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBackground, 15728880);
+		// 描边（4 条细矩形）
+		final float border = 0.025F;
+		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, width, border, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBorder, 15728880);
+		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, height - border, width, border, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBorder, 15728880);
+		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, border, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBorder, 15728880);
+		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, width - border, 0.0F, border, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBorder, 15728880);
+		matrices.pop();
+		matrices.pop();
 	}
 
 	/**
@@ -364,23 +403,31 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 
 	/** 用传入的 matrices（render 传入，已相对变换）和 vertexConsumers 绘制矩形。调用方负责 push/pop。 */
 	private static void drawTexturedRect(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float w, float h, boolean flip, Direction facing) {
-		final RenderLayer renderLayer = MoreRenderLayers.getLight(textureId, true);
-		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
-		IDrawing.drawTexture(matrices, vertexConsumer, x, y, w, h, flip ? 1.0F : 0.0F, 0.0F, flip ? 0.0F : 1.0F, 1.0F, facing, -1, 15728880);
+		drawTexturedRect(matrices, vertexConsumers, textureId, x, y, w, h,
+				flip ? 1.0F : 0.0F, 0.0F, flip ? 0.0F : 1.0F, 1.0F, facing, -1, 15728880);
 	}
 
 	private static void drawTexturedRect(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float w, float h, Direction facing, int color) {
-		final RenderLayer renderLayer = MoreRenderLayers.getLight(textureId, true);
-		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
-		IDrawing.drawTexture(matrices, vertexConsumer, x, y, w, h, 0.0F, 0.0F, 1.0F, 1.0F, facing, color, 15728880);
+		drawTexturedRect(matrices, vertexConsumers, textureId, x, y, w, h, 0.0F, 0.0F, 1.0F, 1.0F, facing, color, 15728880);
 	}
 
 	private static void drawTexturedRect(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float w, float h, float u1, float v1, float u2, float v2, Direction facing, int color) {
 		drawTexturedRect(matrices, vertexConsumers, textureId, x, y, w, h, u1, v1, u2, v2, facing, color, 15728880);
 	}
 
+	/**
+	 * 绘制带 UV 的矩形。
+	 *
+	 * <p><b>渲染层必须用原版 {@link RenderLayer#getEntityTranslucent(Identifier)}，不能用
+	 * {@code MoreRenderLayers.getLight(textureId, ...)}。</b>
+	 * {@code MoreRenderLayers} 内部按 {@code identifier.toString()} 做全局缓存，跨 MTR 小版本
+	 * 行为会变；一旦它返回的层绑定的不是我们这张烘焙贴图（例如落到 {@code mtr:block/white.png}），
+	 * 整块牌面就会被一张白色贴图铺满——表现正是「无论加载什么内容都只渲染一片白」。
+	 * 本工程其它渲染器（{@code RenderCRTStationName1/2}、{@code RenderRoadNameBlock} 等）
+	 * 一直用原版层 + {@code IDrawing.drawTexture}，在出问题的机器上都是正常的。</p>
+	 */
 	private static void drawTexturedRect(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float w, float h, float u1, float v1, float u2, float v2, Direction facing, int color, int light) {
-		final RenderLayer renderLayer = MoreRenderLayers.getLight(textureId, true);
+		final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 		IDrawing.drawTexture(matrices, vertexConsumer, x, y, w, h, u1, v1, u2, v2, facing, color, light);
 	}
@@ -997,7 +1044,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 				return;
 			}
 			matrices.push();
-			final RenderLayer renderLayer = MoreRenderLayers.getLight(WHITE_TEXTURE, true);
+			final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(WHITE_TEXTURE);
 			final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 			matrices.translate(midX, midY, 0.0F);
 			matrices.multiply(new Quaternionf().rotationZ(angle));
