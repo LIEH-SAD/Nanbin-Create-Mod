@@ -90,12 +90,46 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		}
 	}
 
+	/** 已打过入口日志的牌子坐标（每个坐标只打一次）。 */
+	private static final java.util.Set<String> REPORTED_ENTRY = new java.util.HashSet<>();
+
+	/**
+	 * 渲染器入口日志：证明渲染器**确实被调用**，并打印后续分支所依赖的全部前提条件。
+	 *
+	 * <p>「世界里什么都没画出来」有三种完全不同的成因，此前都无法从日志区分：
+	 * 渲染器没被调用 / {@code instanceof BlockRailwaySign} 失败 /
+	 * {@code signIds.length != block.length} 导致整个方法被跳过。
+	 * 这一行把三者一次性摊开，跨 MTR 版本排查时可以直接定位。</p>
+	 */
+	private static void logEntry(BlockPos pos, BlockState state, BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity) {
+		if (!REPORTED_ENTRY.add(pos.toShortString())) {
+			return;
+		}
+		final Object blockObj = state.getBlock();
+		final String[] signIds = entity.getSignIds();
+		final int blockLength = blockObj instanceof BlockRailwaySign ? ((BlockRailwaySign) blockObj).length : -1;
+		Init.LOGGER.info("CRT sign ENTRY at {}: block={} isRailwaySign={} block.length={} signIds.length={} lengthsMatch={} beClass={}",
+				pos.toShortString(),
+				blockObj.getClass().getName(),
+				blockObj instanceof BlockRailwaySign,
+				blockLength,
+				signIds == null ? -1 : signIds.length,
+				signIds != null && signIds.length == blockLength,
+				entity.getClass().getName());
+	}
+
 	private void renderInner(BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
 
 		World world = entity.getWorld();
 		if (world != null) {
 			BlockPos pos = entity.getPos();
 			BlockState state = world.getBlockState(pos);
+			// 入口无条件日志（每个坐标一次）：用来判定「世界里什么都没画出来」到底是
+			//   ① 渲染器根本没被调用（方块实体类型/渲染器注册问题）
+			//   ② instanceof 判定失败（MTR 换了方块基类）
+			//   ③ signIds.length != block.length（MTR 改了格子数组长度语义）→ 整个方法直接跳过
+			// 这三种情况此前都不会留下任何日志，是最难查的一类。
+			logEntry(pos, state, entity);
 			if (state.getBlock() instanceof BlockRailwaySign) {
 				BlockRailwaySign block = (BlockRailwaySign) state.getBlock();
 				String[] signIds = entity.getSignIds();
