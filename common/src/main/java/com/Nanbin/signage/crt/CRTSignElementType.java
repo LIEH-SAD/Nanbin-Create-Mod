@@ -41,12 +41,18 @@ public enum CRTSignElementType {
 		this.id = id;
 	}
 
-	/** 按网页端的类型名解析；未知类型返回 null（与网页 sanitizeElement 剔除未知元素的行为一致）。 */
+	/**
+	 * 按网页端的类型名解析；未知类型返回 null（与网页 sanitizeElement 剔除未知元素的行为一致）。
+	 *
+	 * <p>容错：类型名里的分隔符允许是 {@code -} 或 {@code _}（网页端用连字符，
+	 * 但从网页项目导入 / 其它工具生成的存档可能用下划线）。两种写法都识别，
+	 * 避免「整块牌的所有元素都被当成未知类型丢弃」——那会让牌面只剩一块底色。</p>
+	 */
 	public static CRTSignElementType fromId(String id) {
 		if (id == null) {
 			return null;
 		}
-		final String normalized = id.trim().toLowerCase(Locale.ROOT);
+		final String normalized = id.trim().toLowerCase(Locale.ROOT).replace('_', '-');
 		for (final CRTSignElementType type : values()) {
 			if (type.id.equals(normalized)) {
 				return type;

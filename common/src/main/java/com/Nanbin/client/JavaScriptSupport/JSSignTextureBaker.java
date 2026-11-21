@@ -46,8 +46,12 @@ public final class JSSignTextureBaker {
 	private JSSignTextureBaker() {
 	}
 
-	public static final class Baked {
-		public final Identifier identifier;
+	/** ARGB -> ABGR 字节重排（NativeImage 的像素接口用 ABGR）。 */
+	private static int argbToAbgr(int argb) {
+		return (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
+	}
+
+	public static final class Baked {		public final Identifier identifier;
 		public final float width;
 		public final float height;
 		private final NativeImage image;
@@ -63,6 +67,30 @@ public final class JSSignTextureBaker {
 			this.height = height;
 			this.contentKey = contentKey;
 			this.bakedAt = bakedAt;
+		}
+
+		/**
+		 * 烘焙结果是否「只有底色、没有任何内容」。
+		 *
+		 * <p>牌面背景是整块填色绘制的，所以一块「元素全部丢失 / 文字全部为空」的牌子
+		 * 烘焙出来就是一张纯色图——这正是「只显示黑框白底、文字和图标都没有」的成因。
+		 * 这里做一次纯色判定，好让上层能明确地报出来，而不是让用户对着一块空牌面猜。</p>
+		 *
+		 * @param expectedColor 预期的底色（ARGB）；贴图里出现任何不同于底色的不透明像素即视为「有内容」
+		 */
+		public boolean isFlatColor(int expectedColor) {
+			final int expectedAbgr = argbToAbgr(expectedColor | 0xFF000000);
+			final int width = image.getWidth();
+			final int height = image.getHeight();
+			for (int y = 0; y < height; y++) {
+				for (int x = 0; x < width; x++) {
+					final int color = image.getColor(x, y);
+					if ((color >>> 24) != 0 && color != expectedAbgr) {
+						return false;
+					}
+				}
+			}
+			return true;
 		}
 	}
 
@@ -654,7 +682,7 @@ public final class JSSignTextureBaker {
 
 		// ARGB -> ABGR 字节重排（NativeImage 的像素接口用 ABGR）
 		private static int argbToAbgr(int argb) {
-			return (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
+			return JSSignTextureBaker.argbToAbgr(argb);
 		}
 
 		// 贴图颜色 × 染色（染色为 ABGR）

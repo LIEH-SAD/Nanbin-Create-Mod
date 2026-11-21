@@ -72,6 +72,8 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	private static final String ROUTE_NUMBER_V2_FLIPPED = "crt_route_name_flipped";
 	/** 已记录过「烘焙失败」的牌子坐标（每个坐标只警告一次）。 */
 	private static final java.util.Set<String> BAKE_FAILURES = new java.util.HashSet<>();
+	/** 已记录过牌面状态的牌子坐标（每个坐标只打一次）。 */
+	private static final java.util.Set<String> REPORTED_SIGN_STATES = new java.util.HashSet<>();
 	private long lastRefreshTime = 0L;
 	private static long lastJSRefreshTime;
 	private static final long JS_REFRESH_INTERVAL_MS = 500L;
@@ -111,6 +113,9 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 						}
 					}
 					if (allEmpty && layout == null) {
+						// 牌上既没有格子内容、也没有布局数据：世界里只会剩一块空牌面。
+						// 必须留痕——否则用户只看到「黑框白底」，无从判断是存档没数据还是渲染失败。
+						logNoLayout(pos, signIds);
 						return;
 					}
 
@@ -149,10 +154,12 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 							if (baked != null) {
 								drawLayoutPlate(matrices, vertexConsumers, layout, baked, plateWidth, plateHeight, facing);
 								layoutDrawn = true;
+								logSignState(pos, signLayoutJson, layout, baked, true);
 							} else if (jsStyle) {
 								// JS 样式烘焙失败：只画牌面底色，不回退 legacy（否则会与编辑器预览不一致）
 								drawLayoutBackground(matrices, vertexConsumers, layout, plateWidth, plateHeight, facing);
 								layoutDrawn = true;
+								logSignState(pos, signLayoutJson, layout, null, false);
 							} else {
 								// 布局烘焙失败：整块牌子会没有任何内容，必须在日志里留下痕迹，
 								// 否则用户只看到「牌子是空的」，无从判断是字体、贴图还是布局数据的问题。
@@ -284,6 +291,60 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		final float drawX = (plateWidth - drawWidth) / 2.0F;
 		final float drawY = (plateHeight - drawHeight) / 2.0F;
 		drawTexturedRect(matrices, vertexConsumers, baked.identifier, drawX, drawY, drawWidth, drawHeight, 0.0F, 0.0F, 1.0F, 1.0F, facing, -1);
+	}
+
+	/**
+	 * 每块牌只打一次的牌面状态日志。
+	 *
+	 * <p>「黑框白底、什么都没有」有太多可能原因（布局没解析出来 / 元素类型不认识 /
+	 * MTR 数据为空 / 贴图缺失），逐个猜效率太低。这里把牌面的关键状态一次性打出来，
+	 * 拿到日志就能直接判断是哪一环出了问题。</p>
+	 */
+	private static void logSignState(BlockPos pos, String signLayoutJson, CRTSignLayout layout,
+			@Nullable JSSignTextureBaker.Baked baked, boolean bakedOk) {
+		if (!REPORTED_SIGN_STATES.add(pos.toShortString())) {
+			return;
+		}
+		int elements = 0;
+		int rows = 0;
+		if (layout != null) {
+			rows = layout.rows.size();
+			for (final CRTSignLayout.Row row : layout.rows) {
+				elements += row.elements.size();
+			}
+		}
+		// 纯色底板 = 烘焙成功但画面上除底色外没有任何像素（元素被丢弃 / 文字为空 / 贴图缺失）
+		final boolean flat = baked != null && layout != null && baked.isFlatColor(layout.backgroundColor);
+		Init.LOGGER.info("CRT sign state at {}: layoutJsonLength={} rows={} elements={} jsStyle={} baked={} flat={} plate={}x{} bg=#{}",
+				pos.toShortString(),
+				signLayoutJson == null ? -1 : signLayoutJson.length(),
+				rows,
+				elements,
+				layout != null && layout.jsStyleId != null ? layout.jsStyleId : "-",
+				bakedOk ? "ok" : "FAILED",
+				flat,
+				baked != null ? (int) baked.width : 0,
+				baked != null ? (int) baked.height : 0,
+				layout != null ? String.format("%06X", layout.backgroundColor & 0xFFFFFF) : "-");
+	}
+
+	/** 牌上没有布局数据（存档里没有 {@code crt_sign_layout}）时告警。 */
+	private static void logNoLayout(BlockPos pos, String[] signIds) {
+		if (!BAKE_FAILURES.add("nolayout:" + pos.toShortString())) {
+			return;
+		}
+		final StringBuilder ids = new StringBuilder();
+		if (signIds != null) {
+			for (final String id : signIds) {
+				if (ids.length() > 0) {
+					ids.append(", ");
+				}
+				ids.append(id == null || id.isEmpty() ? "<empty>" : id);
+			}
+		}
+		Init.LOGGER.warn("CRT sign at {} has NO layout data (crt_sign_layout missing or unparsable); cell signIds=[{}]. "
+				+ "The sign renders as a plain plate. Re-open it in the CRT sign editor, add content and save again.",
+				pos.toShortString(), ids);
 	}
 
 	/**

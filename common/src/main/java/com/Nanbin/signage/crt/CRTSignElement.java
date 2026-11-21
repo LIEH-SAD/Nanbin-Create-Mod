@@ -22,6 +22,38 @@ import java.util.UUID;
  */
 public final class CRTSignElement {
 
+	/** 已经报告过的未知类型（同一个类型只警告一次，避免刷屏）。 */
+	private static final java.util.Set<String> REPORTED_UNKNOWN_TYPES = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+	/**
+	 * 报告一个无法识别的元素类型。
+	 *
+	 * <p>元素被丢弃是「静默」的：整块牌的所有元素都因为类型不认识而被丢掉时，
+	 * 牌面只剩一块底色，看起来就是「黑框白底、文字图标全无」。
+	 * 这里把类型名和原始 JSON 打出来，用户从日志就能看出存档里的类型名与本 mod 不匹配。</p>
+	 */
+	private static void reportUnknownType(String rawType, JsonObject json) {
+		final String key = rawType == null ? "" : rawType.trim().toLowerCase(Locale.ROOT);
+		if (!REPORTED_UNKNOWN_TYPES.add(key)) {
+			return;
+		}
+		com.Nanbin.Init.LOGGER.warn("CRT sign element with unknown type '{}' was dropped (known types: {}). "
+				+ "If a whole sign renders as a blank plate, this is the cause. Element json: {}",
+				key, knownTypeIds(), json);
+	}
+
+	/** 已知类型 id 列表（给日志看的）。 */
+	private static String knownTypeIds() {
+		final StringBuilder sb = new StringBuilder();
+		for (final CRTSignElementType type : CRTSignElementType.values()) {
+			if (sb.length() > 0) {
+				sb.append(", ");
+			}
+			sb.append(type.id);
+		}
+		return sb.toString();
+	}
+
 	// ─── 网页端对齐的枚举 ────────────────────────────────────────────
 
 	/** 元素在行内的对齐（固定宽度模式生效），对应网页 {@code elementAlign}。 */
@@ -497,8 +529,12 @@ public final class CRTSignElement {
 			return null;
 		}
 		final JsonObject json = element.getAsJsonObject();
-		final CRTSignElementType type = CRTSignElementType.fromId(getString(json, "type", ""));
+		final String rawType = getString(json, "type", "");
+		final CRTSignElementType type = CRTSignElementType.fromId(rawType);
 		if (type == null) {
+			// 未知类型会被整个丢弃。若一整块牌的所有元素都被丢弃，牌面就只剩一块底色，
+			// 用户看到的是「黑框白底、什么都没有」——这里必须留下痕迹，否则无从排查。
+			reportUnknownType(rawType, json);
 			return null;
 		}
 		final CRTSignElement result = new CRTSignElement(type);

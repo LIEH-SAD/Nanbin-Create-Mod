@@ -402,10 +402,47 @@ public final class CRTSignLayout {
 			}
 			layout.ensureUniqueIds();
 			layout.applyPaddingAuto();
+			reportIfEmpty(layout);
 			return layout;
-		} catch (Exception ignored) {
+		} catch (Exception e) {
+			// 解析失败会让整块牌退化成「没有布局」——世界里看起来就是一块空牌面。
+			// 这里必须留下痕迹，否则用户只看到空牌，完全无从判断是存档数据坏了。
+			reportParseFailure(json, e);
 			return null;
 		}
+	}
+
+	/** 已经报告过的解析失败（同一份 JSON 只警告一次）。 */
+	private static final java.util.Set<String> REPORTED_PARSE_FAILURES = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+	/** 已经报告过的空布局（同一块牌只警告一次）。 */
+	private static final java.util.Set<String> REPORTED_EMPTY_LAYOUTS = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+	/** 布局解析失败时告警（带 JSON 片段，方便定位存档问题）。 */
+	private static void reportParseFailure(String json, Exception e) {
+		final String key = Integer.toHexString(json == null ? 0 : json.hashCode());
+		if (!REPORTED_PARSE_FAILURES.add(key)) {
+			return;
+		}
+		com.Nanbin.Init.LOGGER.warn("CRT sign layout JSON could not be parsed ({}); the sign will render empty. Json head: {}",
+				e.toString(), json == null ? "<null>" : json.substring(0, Math.min(200, json.length())));
+	}
+
+	/** 布局里一个元素都没有时告警（牌面会只剩一块底色）。 */
+	private static void reportIfEmpty(CRTSignLayout layout) {
+		int elements = 0;
+		for (final Row row : layout.rows) {
+			elements += row.elements.size();
+		}
+		if (elements > 0) {
+			return;
+		}
+		final String key = Integer.toHexString(layout.toJson().hashCode());
+		if (!REPORTED_EMPTY_LAYOUTS.add(key)) {
+			return;
+		}
+		com.Nanbin.Init.LOGGER.warn("CRT sign layout contains no renderable element (rows={}, elements=0). "
+				+ "The sign will render as a blank plate. Check the element 'type' values against the known types.",
+				layout.rows.size());
 	}
 
 	/** 重复 id 会让选中态/查询歧义，解析后重新生成。 */
