@@ -241,8 +241,11 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 						matrices.translate((float) block.getXStart() / 16.0F - 0.5F, 0.0F, SIGN_Z_OFFSET);
 						// 背景：沿 z 后移 0.003125，使背景平面与格子内容平面存在稳定深度差，
 						// 内容画在背景前，避免半透明层内互相闪烁。
-						// 渲染层用原版 getEntityTranslucent（不要用 MoreRenderLayers：它按 identifier
-						// 做全局缓存，跨 MTR 版本行为会变，会把白贴图铺满整块牌面）。
+						// 渲染层必须用「实体顶点格式」：
+						//   不能用 MoreRenderLayers.getLight()——它实际是 RenderLayer.getBeaconBeam()
+						//   （信标光柱层：方块顶点格式、不写深度、关背面剔除），
+						//   而 IDrawing.drawTexture 写出的是实体格式顶点（含 overlay / normal），格式不匹配。
+						//   A/B 实测该层会让白底板变成不透明的死白、并破坏与内容的深度关系。
 						matrices.push();
 						matrices.translate(0.0F, 0.0F, 0.003125F);
 						final RenderLayer bgLayer = RenderLayer.getEntityTranslucent(WHITE_TEXTURE);
@@ -452,13 +455,20 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	/**
 	 * 绘制带 UV 的矩形。
 	 *
-	 * <p><b>渲染层必须用原版 {@link RenderLayer#getEntityTranslucent(Identifier)}，不能用
-	 * {@code MoreRenderLayers.getLight(textureId, ...)}。</b>
-	 * {@code MoreRenderLayers} 内部按 {@code identifier.toString()} 做全局缓存，跨 MTR 小版本
-	 * 行为会变；一旦它返回的层绑定的不是我们这张烘焙贴图（例如落到 {@code mtr:block/white.png}），
-	 * 整块牌面就会被一张白色贴图铺满——表现正是「无论加载什么内容都只渲染一片白」。
-	 * 本工程其它渲染器（{@code RenderCRTStationName1/2}、{@code RenderRoadNameBlock} 等）
-	 * 一直用原版层 + {@code IDrawing.drawTexture}，在出问题的机器上都是正常的。</p>
+	 * <p><b>渲染层必须是「实体顶点格式」的层，例如
+	 * {@link RenderLayer#getEntityTranslucent(Identifier)}。</b></p>
+	 *
+	 * <p>原因：{@link IDrawing#drawTexture} 写出的是实体格式顶点
+	 * （position + color + uv + overlay + light + normal 六个元素；javap 可验证它会调用
+	 * {@code overlay(OverlayTexture.DEFAULT_UV)} 与 {@code normal(Matrix3f,…)}）。
+	 * 而 {@code MoreRenderLayers.getLight(texture, boolean)} 实际返回的是
+	 * {@code RenderLayer.getBeaconBeam(texture, useMipmaps=boolean)}
+	 * —— 信标光柱层：方块顶点格式、{@code writeMaskState(COLOR_MASK)}（不写深度）、
+	 * 关背面剔除。顶点格式与 {@code IDrawing} 的输出不匹配，
+	 * 且会把白底板画成不透明的死白、破坏底板与内容的深度关系。</p>
+	 *
+	 * <p>本工程其它渲染器（{@code RenderCRTStationName1/2}、{@code RenderRoadNameBlock} 等）
+	 * 一直用原版 {@code getEntityTranslucent} + {@code IDrawing.drawTexture}，在任何客户端上都是正常的。</p>
 	 */
 	private static void drawTexturedRect(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float w, float h, float u1, float v1, float u2, float v2, Direction facing, int color, int light) {
 		final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(textureId);
