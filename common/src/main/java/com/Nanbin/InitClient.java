@@ -24,8 +24,24 @@ public class InitClient {
     private static final Logger LOGGER = LogManager.getLogger("Nanbin Create Mod");
 
     public static void init() {
+        logBuildBanner();
         initRendering();
         initMenuAndRenderLayers();
+    }
+
+    /**
+     * 打印构建横幅：跨机器排查「导视牌渲染不出来」时，第一眼就能确认装的到底是哪个构建。
+     *
+     * <p>旧构建（{@code 3.1.261001} 等）里 {@code BlockEntityCRTRailwaySign} 根本没有
+     * {@code signLayout} 字段，整牌布局数据会被完全忽略，表现为「只有黑框白底、没有文字图标」，
+     * 而且日志里毫无痕迹——这里必须显式打出构建信息与「是否支持整牌布局」的能力标记。</p>
+     */
+    private static void logBuildBanner() {
+        LOGGER.info("Nanbin {} | MTR {} | CRT whole-sign layout rendering: {} (build {})",
+                Init.FINAL_VERSION,
+                Init.DESIGNED_MTR_VERSION,
+                "enabled (CRTSignLayoutPainter + JSSignTextureBaker)",
+                Init.CRT_LAYOUT_BUILD);
     }
     public static void initRendering() {
         // 客户端注册 S2C 包接收器

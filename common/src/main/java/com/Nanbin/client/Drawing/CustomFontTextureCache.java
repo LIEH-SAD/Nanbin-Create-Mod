@@ -291,6 +291,15 @@ public class CustomFontTextureCache {
 	/**
 	 * 加载字体：**优先资源包**（{@code assets/nanbin/font/...}，可被任意资源包同名覆盖），
 	 * 资源包里没有时回退到 mod 自带 classpath。资源重载（F3+T / 应用资源包）后会清空缓存重新加载。
+	 *
+	 * <p>三段式兜底（任何一段失败都不会让导视牌变成空白）：
+	 * <ol>
+	 *   <li>资源管理器里的字体（资源包覆盖优先）；</li>
+	 *   <li>mod jar 内自带字体（classpath）；</li>
+	 *   <li>系统逻辑字体（{@link Font#SANS_SERIF}）——只影响字形观感，不会丢字。</li>
+	 * </ol>
+	 * 字体解析失败（个别机器上 16MB 的 OTF 可能解析异常）时必须走完这三段，
+	 * 否则文字元素全部为空，表现就是「牌子只有底色、没有文字」。</p>
 	 */
 	private Font loadFont(FontType fontType) {
 		final Identifier resourceId = fontType.resourceId();
@@ -303,25 +312,32 @@ public class CustomFontTextureCache {
 					if (resource.isPresent()) {
 						try (InputStream is = resource.get().getInputStream()) {
 							final Font font = Font.createFont(Font.TRUETYPE_FONT, is);
-							LOGGER.info("Font [{}] loaded from resource pack: {}", fontType.name(), resourceId);
+							LOGGER.info("Font [{}] loaded from resource pack: {} (family={})", fontType.name(), resourceId, font.getFamily());
 							return font;
 						}
 					}
 				}
 			}
-		} catch (Throwable ignored) {
-			// 资源管理器未就绪/资源包字体损坏时回退到自带字体
+		} catch (Throwable t) {
+			// 资源管理器未就绪 / 资源包字体损坏：继续走自带字体
+			LOGGER.warn("Font [{}] from resource pack {} could not be used ({}), falling back to bundled font", fontType.name(), resourceId, t.toString());
 		}
 		try (InputStream is = getClass().getResourceAsStream(fontType.path)) {
 			if (is == null) {
 				LOGGER.error("Font file not found: {} ({})", fontType.path, fontType.displayName);
-				return null;
+			} else {
+				final Font font = Font.createFont(Font.TRUETYPE_FONT, is);
+				LOGGER.info("Font [{}] loaded from bundled jar: {} (family={})", fontType.name(), fontType.path, font.getFamily());
+				return font;
 			}
-			return Font.createFont(Font.TRUETYPE_FONT, is);
 		} catch (Exception e) {
-			LOGGER.error("Failed to load font [{}] from {}", fontType.name(), fontType.path, e);
-			return null;
+			LOGGER.error("Failed to load bundled font [{}] from {}", fontType.name(), fontType.path, e);
 		}
+		// 最后兜底：系统逻辑字体。宁可字形不同，也不能让整块导视牌没有文字。
+		final Font fallback = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+		LOGGER.error("Font [{}] is unavailable on this machine - falling back to system font '{}'. "
+				+ "Signs still render, but glyphs differ from the bundled fonts.", fontType.name(), fallback.getFamily());
+		return fallback;
 	}
 
 	/** 纯色实心矩形纹理缓存：color(ARGB) -> Identifier。 */

@@ -70,6 +70,8 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 
 	private static final String ROUTE_NUMBER_V2 = "crt_route_name";
 	private static final String ROUTE_NUMBER_V2_FLIPPED = "crt_route_name_flipped";
+	/** 已记录过「烘焙失败」的牌子坐标（每个坐标只警告一次）。 */
+	private static final java.util.Set<String> BAKE_FAILURES = new java.util.HashSet<>();
 	private long lastRefreshTime = 0L;
 	private static long lastJSRefreshTime;
 	private static final long JS_REFRESH_INTERVAL_MS = 500L;
@@ -151,6 +153,10 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 								// JS 样式烘焙失败：只画牌面底色，不回退 legacy（否则会与编辑器预览不一致）
 								drawLayoutBackground(matrices, vertexConsumers, layout, plateWidth, plateHeight, facing);
 								layoutDrawn = true;
+							} else {
+								// 布局烘焙失败：整块牌子会没有任何内容，必须在日志里留下痕迹，
+								// 否则用户只看到「牌子是空的」，无从判断是字体、贴图还是布局数据的问题。
+								logBakeFailure(pos, signLayoutJson);
 							}
 						} catch (Throwable e) {
 							// 布局渲染失败时回退到 legacy 逐格渲染，不能让一块牌子把整个世界渲染搞崩
@@ -278,6 +284,21 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		final float drawX = (plateWidth - drawWidth) / 2.0F;
 		final float drawY = (plateHeight - drawHeight) / 2.0F;
 		drawTexturedRect(matrices, vertexConsumers, baked.identifier, drawX, drawY, drawWidth, drawHeight, 0.0F, 0.0F, 1.0F, 1.0F, facing, -1);
+	}
+
+	/**
+	 * 布局烘焙失败时打一条日志（每个坐标只打一次，避免刷屏）。
+	 *
+	 * <p>这块牌此时既没有布局贴图、也没有 legacy 格子内容（signIds 为空），
+	 * 世界里就是一块空牌面——必须让日志能指出原因。</p>
+	 */
+	private static void logBakeFailure(BlockPos pos, String signLayoutJson) {
+		if (!BAKE_FAILURES.add(pos.toShortString())) {
+			return;
+		}
+		Init.LOGGER.warn("CRT sign layout bake failed at {} (layout json length={}). "
+				+ "The sign will render empty. Check the 'Font [...]' lines and 'Sign texture bake' warnings above.",
+				pos.toShortString(), signLayoutJson == null ? -1 : signLayoutJson.length());
 	}
 
 	/** 用传入的 matrices（render 传入，已相对变换）和 vertexConsumers 绘制矩形。调用方负责 push/pop。 */

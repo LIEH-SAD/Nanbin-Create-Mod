@@ -156,9 +156,16 @@ public final class JSSignTextureBaker {
 		if (!sink.complete) {
 			// 有元素取不到像素（例如资源包里没有这个贴图）：继续用上一张烘焙结果，或让上层回退
 			FAILURES.put(signKey, now);
+			Init.LOGGER.warn("Sign texture bake incomplete for {} (some element textures are missing); reusing previous result", signKey);
 			return cached;
 		}
 		FAILURES.remove(signKey);
+
+		// 空画布诊断：整块牌子画出来什么都没有时，日志里必须能看出来（否则用户只看到「牌子是空的」）
+		if (canvas.isEmpty()) {
+			Init.LOGGER.warn("Sign texture bake produced an EMPTY canvas for {} ({}x{} px) - "
+					+ "check that the CRT fonts loaded (see 'Font [...]' lines above) and that the layout JSON is valid", signKey, canvas.getWidth(), canvas.getHeight());
+		}
 
 		// 尺寸没变时复用同一张纹理，只重新上传像素，避免每秒新建纹理
 		if (cached != null && cached.image.getWidth() == canvas.getWidth() && cached.image.getHeight() == canvas.getHeight()) {
@@ -387,10 +394,19 @@ public final class JSSignTextureBaker {
 			return Math.round((worldX - originX) * density);
 		}
 
+		/** 画布是否一个不透明像素都没有（用于诊断「牌子全空」）。 */
+		private boolean isEmpty() {
+			for (final int pixel : pixels) {
+				if (((pixel >>> 24) & 0xFF) != 0) {
+					return false;
+				}
+			}
+			return true;
+		}
+
 		private int toPixelY(float worldY) {
 			return Math.round((worldY - originY) * density);
 		}
-
 		private void fillRect(float x, float y, float w, float h, int argb) {
 			final int x0 = Math.max(0, toPixelX(x));
 			final int y0 = Math.max(0, toPixelY(y));

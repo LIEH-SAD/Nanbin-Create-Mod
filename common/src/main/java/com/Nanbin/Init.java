@@ -22,6 +22,15 @@ public final class Init {
     public static boolean IS_TEST_VERSION = false;
     public static final String DESIGNED_MTR_VERSION = Keys.MOD_VERSION;
     public static final String FINAL_VERSION = VERSION + "." + VERSION_DATA + "+MTR" + DESIGNED_MTR_VERSION;
+    /**
+     * 整牌布局渲染能力的构建标记。
+     *
+     * <p>2026-09-30 的旧构建（{@code 3.1.261001}）里 {@code BlockEntityCRTRailwaySign}
+     * 根本没有 {@code signLayout} 字段，整牌布局数据被完全忽略，
+     * 表现为「只有黑框白底、没有文字图标」，而且日志里毫无痕迹。
+     * 这个标记会打进日志横幅，便于一眼分辨手上装的是哪个构建。</p>
+     */
+    public static final String CRT_LAYOUT_BUILD = "2026-11-21-whole-sign-layout";
 
     public static void init() {
         LOGGER.info("Hello Nanbin!");
