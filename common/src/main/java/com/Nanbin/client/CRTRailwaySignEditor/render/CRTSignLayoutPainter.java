@@ -1033,6 +1033,20 @@ public final class CRTSignLayoutPainter {
 		if (width * density > HARD_MAX_CANVAS || height * density > HARD_MAX_CANVAS) {
 			density = Math.min(HARD_MAX_CANVAS / width, HARD_MAX_CANVAS / height);
 		}
+		// **GPU 贴图尺寸上限**：超过 GL_MAX_TEXTURE_SIZE 的贴图会上传失败，
+		// 纹理变成"不完整"，采样直接退化成一个恒定颜色——在世界里就是「整块牌面一片纯色」。
+		// 老核显常见上限 2048，而 11 格牌面按 1:1 会烘到 2816，正好越界。
+		// 这里按实际上限再压一次，保证任何显卡都画得出来（分辨率降一点，总比全白好）。
+		final int maxTextureSize = com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker.getMaxTextureSize();
+		if (maxTextureSize > 0) {
+			final float limit = Math.min(maxTextureSize, HARD_MAX_CANVAS);
+			if (width * density > limit) {
+				density = Math.min(density, limit / width);
+			}
+			if (height * density > limit) {
+				density = Math.min(density, limit / height);
+			}
+		}
 		return Math.max(0.01F, density);
 	}
 

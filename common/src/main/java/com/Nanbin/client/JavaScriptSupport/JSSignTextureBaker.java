@@ -51,7 +51,38 @@ public final class JSSignTextureBaker {
 		return (argb & 0xFF00FF00) | ((argb & 0xFF) << 16) | ((argb >>> 16) & 0xFF);
 	}
 
-	public static final class Baked {		public final Identifier identifier;
+	/** GPU 允许的最大贴图边长缓存（-1 = 尚未查询）。 */
+	private static int maxTextureSizeCache = -1;
+
+	/**
+	 * GPU 允许的最大贴图边长（{@code GL_MAX_TEXTURE_SIZE}），懒查询后缓存。
+	 *
+	 * <p><b>为什么需要这个：</b>烘焙出来的整牌贴图尺寸远大于普通方块贴图（11 格牌面按 1:1
+	 * 是 2816×256）。一旦超过 {@code GL_MAX_TEXTURE_SIZE}，{@code glTexImage2D} 会失败而
+	 * 不抛异常——纹理变成"不完整"，采样直接退化为一个恒定颜色，世界里看到的就是
+	 * **「整块牌面一片纯色」**。老核显常见上限只有 2048，正好会踩到。</p>
+	 *
+	 * @return 上限像素数；GL 不可用（非渲染线程）时返回 0，表示未知
+	 */
+	public static int getMaxTextureSize() {
+		if (maxTextureSizeCache > 0) {
+			return maxTextureSizeCache;
+		}
+		try {
+			final int size = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MAX_TEXTURE_SIZE);
+			if (size > 0) {
+				maxTextureSizeCache = size;
+				Init.LOGGER.info("GPU max texture size = {} px (sign plate bake is clamped to this)", size);
+				return size;
+			}
+		} catch (Throwable t) {
+			// 不在渲染线程或 GL 未就绪：返回 0，调用方按原有固定上限处理
+		}
+		return 0;
+	}
+
+	public static final class Baked {
+		public final Identifier identifier;
 		public final float width;
 		public final float height;
 		private final NativeImage image;
@@ -207,6 +238,19 @@ public final class JSSignTextureBaker {
 		final NativeImage image = canvas.toNativeImage();
 		final NativeImageBackedTexture texture = new NativeImageBackedTexture(image);
 		final Identifier identifier = MinecraftClient.getInstance().getTextureManager().registerDynamicTexture("nanbin_js_bake_" + (textureCounter++), texture);
+		// 上传后检查 GL 错误。超过 GL_MAX_TEXTURE_SIZE 的贴图会静默失败，
+		// 纹理不完整 → 采样退化为恒定颜色 → 世界里「整块牌面一片纯色」。
+		// 这里必须留下证据，否则这个现象在日志里完全不可见。
+		try {
+			final int glError = org.lwjgl.opengl.GL11.glGetError();
+			if (glError != org.lwjgl.opengl.GL11.GL_NO_ERROR) {
+				Init.LOGGER.error("GL error 0x{} after uploading sign texture {}x{} (GPU max texture size = {}). "
+						+ "The plate will sample as a single solid colour. Sign key: {}",
+						Integer.toHexString(glError), image.getWidth(), image.getHeight(), getMaxTextureSize(), signKey);
+			}
+		} catch (Throwable ignored) {
+			// 非渲染线程：跳过
+		}
 		final Baked baked = new Baked(identifier, texture, image, width, height, contentKey, now);
 		final Baked previous = CACHE.put(signKey, baked);
 		if (previous != null) {
