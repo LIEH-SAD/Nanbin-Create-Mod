@@ -22,8 +22,6 @@ public final class InitClient {
                 Init.FINAL_VERSION, Init.DESIGNED_MTR_VERSION, Init.CRT_LAYOUT_BUILD);
         initRendering();
         initMenuAndRenderLayers();
-        // 开发期 GUI 冒烟截图：仅当设置 NANBIN_GUITOUR 环境变量时生效
-        com.Nanbin.dev.GuiShotTour.init();
     }
 
     public static void initRendering() {
