@@ -62,6 +62,9 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	private static final Identifier WHITE_TEXTURE;
 	private static final String ROUTE_NUMBER_V2 = "crt_route_name";
 	private static final String ROUTE_NUMBER_V2_FLIPPED = "crt_route_name_flipped";
+	private static final Set<String> REPORTED_RENDER_ENTRIES = Collections.synchronizedSet(new HashSet<>());
+	private static final int MAX_RENDER_ENTRY_LOGS = 512;
+	private static final Set<String> REPORTED_EMPTY_SIGNS = Collections.synchronizedSet(new HashSet<>());
 	private long lastRefreshTime = 0L;
 	private static long lastJSRefreshTime;
 	private static final long JS_REFRESH_INTERVAL_MS = 500L;
@@ -81,6 +84,21 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		return true;
 	}
 
+	private static void logRenderEntry(BlockPos pos, BlockState state, BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity) {
+		final String key = pos.toShortString();
+		synchronized (REPORTED_RENDER_ENTRIES) {
+			if (REPORTED_RENDER_ENTRIES.size() >= MAX_RENDER_ENTRY_LOGS || !REPORTED_RENDER_ENTRIES.add(key)) {
+				return;
+			}
+		}
+		final Object block = state.getBlock().data;
+		final int expectedLength = block instanceof BlockRailwaySign ? ((BlockRailwaySign) block).length : -1;
+		final String[] signIds = entity.getSignIds();
+		Init.LOGGER.info("CRT sign renderer entry at {}: block={} isRailwaySign={} expectedCells={} signIdCells={} lengthsMatch={} entity={}",
+				key, block == null ? "null" : block.getClass().getName(), block instanceof BlockRailwaySign,
+				expectedLength, signIds == null ? -1 : signIds.length, signIds != null && signIds.length == expectedLength, entity.getClass().getName());
+	}
+
 	public void render(BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity, float tickDelta, GraphicsHolder graphicsHolder, int light, int overlay) {
 		long now = System.currentTimeMillis();
 		if (now - this.lastRefreshTime >= 1000L) {
@@ -92,6 +110,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		if (world != null) {
 			BlockPos pos = entity.getPos2();
 			BlockState state = world.getBlockState(pos);
+			logRenderEntry(pos, state, entity);
 			if (state.getBlock().data instanceof BlockRailwaySign) {
 				BlockRailwaySign block = (BlockRailwaySign)state.getBlock().data;
 				String[] signIds = entity.getSignIds();
@@ -108,8 +127,12 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 						}
 					}
 					if (allEmpty && layout == null) {
-						return;
+						final String key = pos.toShortString();
+					if (REPORTED_EMPTY_SIGNS.size() < MAX_RENDER_ENTRY_LOGS && REPORTED_EMPTY_SIGNS.add(key)) {
+						Init.LOGGER.warn("CRT sign at {} has no saved layout and all {} legacy cells are empty; no contents will be rendered", key, signIds.length);
 					}
+					return;
+				}
 
 					Direction facing = IBlock.getStatePropertySafe(state, BlockStationNameBase.FACING);
 					int[] cellBackgroundColors = new int[signIds.length];

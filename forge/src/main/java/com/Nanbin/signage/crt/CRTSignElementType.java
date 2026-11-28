@@ -26,6 +26,11 @@ public enum CRTSignElementType {
 	 */
 	EXIT_INFO("exit-info"),
 	ROUTE_INFO("route-info"),
+	/**
+	 * 双层文字（本 mod 扩展，网页编辑器没有此类型）：多组「中文上 / 英文下」文字，
+	 * 按 1 或 2 层排布，用于出口牌上的街道名称列表（标准 1-1-6 的「街道名称」组）。
+	 */
+	BILINGUAL_GRID("bilingual-grid"),
 	SPACE("space"),
 	ICON("icon");
 
@@ -41,7 +46,8 @@ public enum CRTSignElementType {
 		if (id == null) {
 			return null;
 		}
-		final String normalized = id.trim().toLowerCase(Locale.ROOT);
+		// 允许外部导入数据使用下划线分隔符；存档标准形式仍使用连字符。
+		final String normalized = id.trim().toLowerCase(Locale.ROOT).replace('_', '-');
 		for (final CRTSignElementType type : values()) {
 			if (type.id.equals(normalized)) {
 				return type;

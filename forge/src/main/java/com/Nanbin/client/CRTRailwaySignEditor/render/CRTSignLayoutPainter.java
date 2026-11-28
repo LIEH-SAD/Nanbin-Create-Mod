@@ -3,6 +3,7 @@ package com.Nanbin.client.CRTRailwaySignEditor.render;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FontType;
 import com.Nanbin.client.JavaScriptSupport.JSDrawSink;
 import com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker;
+import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignRegistry;
 import com.Nanbin.signage.crt.CRTSignDataContext;
 import com.Nanbin.signage.crt.CRTSignElement;
 import com.Nanbin.signage.crt.CRTSignElementType;
@@ -63,10 +64,10 @@ public final class CRTSignLayoutPainter {
 
 	// ─── 网页 render.js 的布局常量（§5.7 记号） ──────────────────────
 
-	/** 双语中文字号 / 内容尺寸 = 506/800。 */
+	/** 双语中文字号 / 内容尺寸 = 506/800（网页常数，字体换成 MC 端字体后字号不变）。 */
 	public static final float ZH_FONT_RATIO = 506.0F / 800.0F;
-	/** 双语英文字号 / 内容尺寸 = 285/800。 */
-	public static final float EN_FONT_RATIO = 285.0F / 800.0F;
+	/** 网页的英文字号常数（285/800）：仅作字体不可用时的回退，实际由标准比例动态推导（见下）。 */
+	public static final float EN_FONT_RATIO = 0.4445F;
 	/** 大文本 / 编号字号 / 内容尺寸 = 1.3。 */
 	public static final float NUM_FONT_RATIO = 1.3F;
 	/** 线路色条宽 / 内容尺寸 = 10/28。 */
@@ -77,8 +78,122 @@ public final class CRTSignLayoutPainter {
 	public static final float EN_ALIGN_OFFSET = 1.0F / 30.0F;
 	/** 文本墨区顶到内容顶的引导 = 0.036。 */
 	public static final float INK_TOP_LEADING = 0.036F;
-	/** 中文墨区底 → 英文墨区顶的间隙 = 0.123。 */
-	public static final float ZH_EN_GAP = 0.123F;
+	/** 网页的中英行间距常数（0.123，按 MiSans+Helvetica 实测）：仅作字体不可用时的回退。 */
+	public static final float ZH_EN_GAP = 0.1458F;
+
+	// ─── 重庆轨道交通过标准 1-1-1「表一」中英文字比例（印刷页 018）───────
+	//
+	// 标准：中文高 = a；中英间距 = a/4；英文高 = a/2（a 为中文字高，英文按 cap 高量）。
+	// 网页实现把 506/800、285/800、0.123 写成固定 em 比，那是用 MiSans + Helvetica 量出来的；
+	// MC 端字体换成思源黑体 + Source Sans 3 后，同样的 em 比只得到 ≈0.40 的
+	// 墨区高比（标准要求 0.5），所以这里改为**按实际加载字体的墨区比反推**英文字号和行间距，
+	// 这样换字体 / 换字重后仍然符合标准比例。
+
+	/** 字体墨区比缓存：{中文字符墨高 / em, 英文 cap 高 / em}。 */
+	private static final Map<FontType, float[]> FONT_INK_RATIOS = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** 标准比例测量字号（取大一点可减小 ceil 取整误差）。 */
+	private static final float STANDARD_METRIC_PROBE_SIZE = 1000.0F;
+
+	/** 标准 表一 的样例文字「两路口」：以它的墨区高作为「中文字高 a」。 */
+	private static final String STANDARD_PROBE_ZH = "两路口";
+
+	/** 取字体的 {中文字符墨高/em, 英文 cap 高/em}；字体不可用时回退到 PuHuiTi 的实测近似值。 */
+	private static float[] fontInkRatios(FontType fontType) {
+		return FONT_INK_RATIOS.computeIfAbsent(fontType, type -> {
+			float zhInk = 0.9220F;
+			float enCap = 0.6560F;
+			try {
+				final float probe = STANDARD_METRIC_PROBE_SIZE;
+				final float zhAscent = CRTSignTextMetrics.ascent(STANDARD_PROBE_ZH, type, false, probe);
+				final float zhDescent = CRTSignTextMetrics.descent(STANDARD_PROBE_ZH, type, false, probe);
+				final float cap = CRTSignTextMetrics.ascent("H", type, false, probe);
+				// 分别判断：中文字体没有拉丁/拉丁字体没有 CJK 时，缺失的那一项保持近似值
+				if (zhAscent + zhDescent > 0.0F) {
+					zhInk = (zhAscent + zhDescent) / probe;
+				}
+				if (cap > 0.0F) {
+					enCap = cap / probe;
+				}
+			} catch (Throwable ignored) {
+				// 字体未加载时保留近似值
+			}
+			return new float[]{zhInk, enCap};
+		});
+	}
+
+	/** 英文/数字字体：常规 = Source Sans 3 Regular，加粗 = Source Sans 3 SemiBold。 */
+	private static FontType latinFontType(boolean bold) {
+		return bold ? FontType.SOURCE_SANS_SEMIBOLD : FontType.SOURCE_SANS_REGULAR;
+	}
+
+	/** 英文字号 / 中文字号（标准 表一：英文 cap 高 = 中文墨高 / 2）。 */
+	private static float standardEnToZhRatio(FontType zhFontType, FontType enFontType) {
+		final float zhInk = fontInkRatios(zhFontType)[0];
+		final float enCap = fontInkRatios(enFontType)[1];
+		return enCap <= 0.01F ? EN_FONT_RATIO / ZH_FONT_RATIO : 0.5F * zhInk / enCap;
+	}
+
+	/** 兼容单字体版本（中英同字体时）。 */
+	private static float standardEnToZhRatio(FontType fontType) {
+		return standardEnToZhRatio(fontType, fontType);
+	}
+
+	/** 中英行间距（标准 表一：中英间距 = 中文字高 / 4）。 */
+	private static float standardZhEnGap(FontType fontType, float zhSize) {
+		return 0.25F * fontInkRatios(fontType)[0] * zhSize;
+	}
+
+	// ─── bilingual-grid（「双层文字」元素，本 mod 扩展） ──────────────
+
+	/** 组与组之间的水平间距 / 内容尺寸。 */
+	private static final float GRID_COLUMN_GAP_RATIO = 0.12F;
+	/**
+	 * 单层文字块占层高的比例：不铺满整层，留出上下留白。
+	 *
+	 * <p>参考标准 1-1-6 的出口牌：600mm 牌高上「街道名称 中文 115pt / 英文 76pt」两层加起来约占牌高 30%，
+	 * 两层之间还有大间距；铺满整层会让文字显得比同行的箭头/编号还大，所以这里按层高的 62% 排字块
+	 * （双层时两层各占约 27% 牌高，与参考图一致）。</p>
+	 */
+	private static final float GRID_LAYER_FILL_RATIO = 0.62F;
+	/** 估算「一层内英文墨区高」用的探针文字（含下伸字母，与标准街道名称长度接近）。 */
+	private static final String GRID_PROBE_EN = "Jiedaomingchen";
+
+	/** 字体「英文串墨区高 / em」缓存（双层文字推算层内字号用）。 */
+	private static final Map<FontType, Float> FONT_EN_INK_RATIOS = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private static float fontEnInkRatio(FontType fontType) {
+		return FONT_EN_INK_RATIOS.computeIfAbsent(fontType, type -> {
+			float value = 0.936F;
+			try {
+				final float probe = STANDARD_METRIC_PROBE_SIZE;
+				final float ascent = CRTSignTextMetrics.ascent(GRID_PROBE_EN, type, false, probe);
+				final float descent = CRTSignTextMetrics.descent(GRID_PROBE_EN, type, false, probe);
+				if (ascent + descent > 0.0F) {
+					value = (ascent + descent) / probe;
+				}
+			} catch (Throwable ignored) {
+				// 字体未加载时保留近似值
+			}
+			return value;
+		});
+	}
+
+	/** 某段文字的墨区上伸 / 下伸（相对 em 字号）；空串返回 0。 */
+	private static float textInkRatio(@Nullable String text, FontType fontType, boolean ascent) {
+		if (isEmpty(text)) {
+			return 0.0F;
+		}
+		try {
+			final float probe = STANDARD_METRIC_PROBE_SIZE;
+			final float value = ascent
+					? CRTSignTextMetrics.ascent(text, fontType, false, probe)
+					: CRTSignTextMetrics.descent(text, fontType, false, probe);
+			return value / probe;
+		} catch (Throwable ignored) {
+			return ascent ? 0.75F : 0.2F;
+		}
+	}
 
 	// 固定标签文本（网页里不可编辑的「号线 / Line」「线」「出入口 / Entrance」「出口 / Exit」）
 	private static final String LABEL_NUMBER_ZH = "号线";
@@ -94,18 +209,12 @@ public final class CRTSignLayoutPainter {
 	// 参考图：1155×52 黄底黑字信息条 = 黑色↑箭头 | 大号「1/2」 | 「出口」(上)/「Exit」(下) |
 	// 右侧中文目的地一行 + 英文目的地一行。所有字号/间距都以内容尺寸 s 为基准。
 
-	/** 出口编号字号 / 内容尺寸 = 0.55（粗体）。 */
-	private static final float EXIT_INFO_NUMBER_RATIO = 0.55F;
-	/** 「出口」标签字号 / 内容尺寸 = 0.26。 */
+	/** 出口编号字号 / 内容尺寸 = 0.58（粗体）——标准「出口编号数字 314pt / 中文 140pt」≈ 2.24×中文字号。 */
+	private static final float EXIT_INFO_NUMBER_RATIO = 0.58F;
+	/** 「出口」标签中文字号 / 内容尺寸 = 0.26；英文字号与中英间距按标准 表一 由中文字号推导。 */
 	private static final float EXIT_INFO_LABEL_ZH_RATIO = 0.26F;
-	/** 「Exit」标签字号 / 内容尺寸 = 0.20。 */
-	private static final float EXIT_INFO_LABEL_EN_RATIO = 0.20F;
-	/** 中文目的地字号 / 内容尺寸 = 0.26。 */
+	/** 中文目的地字号 / 内容尺寸 = 0.26；英文字号与中英间距按标准 表一 推导。 */
 	private static final float EXIT_INFO_DEST_ZH_RATIO = 0.26F;
-	/** 英文目的地字号 / 内容尺寸 = 0.20。 */
-	private static final float EXIT_INFO_DEST_EN_RATIO = 0.20F;
-	/** 目的地双行间距 / 内容尺寸 = 0.06。 */
-	private static final float EXIT_INFO_LINE_GAP_RATIO = 0.06F;
 	/** 箭头 ↔ 编号间距 / 内容尺寸。 */
 	private static final float EXIT_INFO_ARROW_GAP_RATIO = 0.20F;
 	/** 编号 ↔ 标签间距 / 内容尺寸。 */
@@ -123,10 +232,10 @@ public final class CRTSignLayoutPainter {
 	private static final float ROUTE_INFO_BAR_RATIO = 0.16F;
 	private static final float ROUTE_INFO_BAR_GAP_RATIO = 0.05F;
 	private static final float ROUTE_INFO_GROUP_GAP_RATIO = 0.14F;
-	private static final float ROUTE_INFO_NUMBER_RATIO = 0.62F;
+	/** 线路编号字号 / 内容尺寸 = 0.72——标准「线路数字 790~1100pt / 中文 280~395pt」≈ 2.7~2.8×中文字号。 */
+	private static final float ROUTE_INFO_NUMBER_RATIO = 0.72F;
+	/** 「号线」标签中文字号 / 内容尺寸 = 0.26；英文与间距按标准 表一 推导。 */
 	private static final float ROUTE_INFO_LABEL_ZH_RATIO = 0.26F;
-	private static final float ROUTE_INFO_LABEL_EN_RATIO = 0.20F;
-	private static final float ROUTE_INFO_LINE_GAP_RATIO = 0.04F;
 
 
 	// ─── 烘焙参数（布局贴图：设计像素 1:1，超宽再整体降密度） ─────────
@@ -377,6 +486,30 @@ public final class CRTSignLayoutPainter {
 		}
 	}
 
+	/**
+	 * 元素盒背景色：元素自身 {@code backgroundColor} 优先；{@code ICON} 元素没有显式背景时，
+	 * 回退到 signs.json 里该标志定义的 {@code backgroundColor}（0 = 无背景，返回 null）。
+	 *
+	 * <p>signs.json 里部分标志是「深灰底 + 白图标」「白底 + 黑图标」，只画贴图不带底色时
+	 * 白图标在浅色卡片/浅色牌面上会整个消失，所以这里按标志定义兜底。</p>
+	 */
+	@Nullable
+	private static Integer resolveElementBackground(CRTSignElement element) {
+		if (element == null) {
+			return null;
+		}
+		if (element.backgroundColor != null) {
+			return element.backgroundColor;
+		}
+		if (element.type == CRTSignElementType.ICON && element.icon != null && !element.icon.isEmpty()) {
+			final SignResource sign = CRTSignRegistry.getSign(element.icon);
+			if (sign != null && sign.getBackgroundColor() != 0) {
+				return sign.getBackgroundColor() | 0xFF000000;
+			}
+		}
+		return null;
+	}
+
 	/** 画单个元素（盒背景 + 内容），坐标为设计像素、元素自身原点在左上。 */
 	private static void drawElement(JSDrawSink sink, CRTSignLayoutFrame.ElementFrame elementFrame, float density) {
 		final CRTSignLayoutFrame.Metrics metrics = elementFrame.metrics;
@@ -387,9 +520,11 @@ public final class CRTSignLayoutPainter {
 		final float originX = elementFrame.drawX();
 		final float originY = elementFrame.y;
 
-		// 元素盒背景（仅 backgroundColor != null；width 用 ceil 消除亚像素缝）
-		if (element.backgroundColor != null) {
-			sink.fillRect(originX, originY, elementFrame.boxWidth(), elementFrame.height, element.backgroundColor);
+		// 元素盒背景：自身 backgroundColor 优先；ICON 元素没有显式背景时回退到 signs.json 里该标志的底色
+		// （如灰底白图标 / 白底黑图标，这类标志必须带底色，否则白图标在预览和牌面上会看不见）
+		final Integer elementBackground = resolveElementBackground(element);
+		if (elementBackground != null) {
+			sink.fillRect(originX, originY, elementFrame.boxWidth(), elementFrame.height, elementBackground);
 		}
 
 		// number-line / text-line 的文字颜色来自 props.textColor（见 WEB_EDITOR_SPEC §4.4.5/§4.4.6），其余元素用 color
@@ -424,6 +559,9 @@ public final class CRTSignLayoutPainter {
 				break;
 			case ROUTE_INFO:
 				drawRouteInfo(sink, metrics, originX, originY, element, contentColor, density);
+				break;
+			case BILINGUAL_GRID:
+				drawBilingualGrid(sink, metrics, originX, originY, contentColor, density);
 				break;
 			case ICON:
 				drawIcon(sink, metrics, originX, originY, element);
@@ -482,7 +620,7 @@ public final class CRTSignLayoutPainter {
 			enX = x + (label.width - label.enW) / 2.0F;
 		}
 		drawTextStart(sink, textZh, label.fontType, label.zhSize, zhX, top + label.zhBase, color, density);
-		drawTextStart(sink, textEn, label.fontType, label.enSize, enX, top + label.enBase, color, density);
+		drawTextStart(sink, textEn, label.enFontType, label.enSize, enX, top + label.enBase, color, density);
 	}
 
 	// ── number-line ────────────────────────────────────────────────
@@ -656,7 +794,9 @@ public final class CRTSignLayoutPainter {
 		final float resolutionScale = FontRenderUtils.getResolutionScale();
 		final int targetPixelFontSize = Math.max(1, Math.round(designFontSize * density));
 		final int fittedFontSize = Math.max(1, Math.round(targetPixelFontSize / resolutionScale));
-		final String key = fontType.name() + '|' + bold + '|' + fittedFontSize + '|' + color + '|'
+		// 按内容选字体：中文用中文字体，英文/数字统一用 Source Sans 3（全项目一致）
+		final FontType resolvedType = FontType.resolve(fontType, text);
+		final String key = resolvedType.name() + '|' + bold + '|' + fittedFontSize + '|' + color + '|'
 				+ Float.floatToIntBits(resolutionScale) + '|' + text;
 		synchronized (TEXT_IMAGES) {
 			final TextImage cached = TEXT_IMAGES.get(key);
@@ -664,7 +804,7 @@ public final class CRTSignLayoutPainter {
 				return cached;
 			}
 		}
-		final Font rawFont = CustomFontTextureCache.instance.getJavaFont(fontType);
+		final Font rawFont = CustomFontTextureCache.instance.getJavaFont(resolvedType);
 		if (rawFont == null) {
 			return null;
 		}
@@ -856,11 +996,12 @@ public final class CRTSignLayoutPainter {
 			density = Math.min(density, MAX_BAKE_HEIGHT / height);
 		}
 		density = Math.max(density, MIN_BAKE_DENSITY);
-		// 极端牌面（行数极多/宽度极大）时再压到硬上限，避免 NativeImage 尺寸失控
+		// 极端牌面（行数极多/宽度极大）时再压到硬上限，避免 NativeImage 尺寸失控。
+		// GPU 的最大贴图边长可能更小（例如老核显 2048）；按实际可用边长预先降低密度。
 		if (width * density > HARD_MAX_CANVAS || height * density > HARD_MAX_CANVAS) {
-			density = Math.min(HARD_MAX_CANVAS / width, HARD_MAX_CANVAS / height);
+			density = Math.min(density, Math.min(HARD_MAX_CANVAS / width, HARD_MAX_CANVAS / height));
 		}
-		return Math.max(0.01F, density);
+		return JSSignTextureBaker.clampDensity(width, height, density);
 	}
 
 	/** 布局 + 绑定数据的内容指纹（frame.layoutJsonHash 覆盖所有设置/元素属性，frame 内容指纹覆盖数据解析结果）。 */
@@ -879,6 +1020,9 @@ public final class CRTSignLayoutPainter {
 		synchronized (FRAME_CACHE) {
 			FRAME_CACHE.clear();
 		}
+		// 墨区比缓存与具体字体相关：资源包换字体后必须一起清，否则新旧字体的比例会混用
+		FONT_INK_RATIOS.clear();
+		FONT_EN_INK_RATIOS.clear();
 		CRTSignTextMetrics.clearCache();
 	}
 
@@ -909,6 +1053,8 @@ public final class CRTSignLayoutPainter {
 				return exitInfoMetrics(element, rowHeight, content);
 			case ROUTE_INFO:
 				return routeInfoMetrics(element, rowHeight, content);
+			case BILINGUAL_GRID:
+				return bilingualGridMetrics(element, rowHeight);
 			case ICON:
 				return iconMetrics(element, rowHeight);
 			case SPACE:
@@ -1080,18 +1226,23 @@ public final class CRTSignLayoutPainter {
 	 * 字号 = 自身内容盒 boxSize × 字体比例；垂直锚定用宿主内容尺寸 hostContentSize。
 	 */
 	private static CRTSignLayoutFrame.BilingualLabel bilingualMetrics(String textZh, String textEn, float boxSize, boolean bold, float hostContentSize) {
-		final FontType fontType = textFontType(bold);
+		final FontType zhFontType = textFontType(bold);
+		final FontType enFontType = latinFontType(bold);
 		final float zhSize = boxSize * ZH_FONT_RATIO;
-		final float enSize = boxSize * EN_FONT_RATIO;
-		final float zhW = CRTSignTextMetrics.advance(textZh, fontType, false, zhSize);
-		final float enW = CRTSignTextMetrics.advance(textEn, fontType, false, enSize);
-		final float zhAscent = CRTSignTextMetrics.ascent(textZh, fontType, false, zhSize);
-		final float zhDescent = CRTSignTextMetrics.descent(textZh, fontType, false, zhSize);
-		final float enAscent = CRTSignTextMetrics.ascent(textEn, fontType, false, enSize);
+		// 标准 表一：英文高 = 中文高 / 2（中文墨高按中文字体、英文 cap 高按 Source Sans 3 换算）
+		final float enSize = zhSize * standardEnToZhRatio(zhFontType, enFontType);
+		final float zhW = CRTSignTextMetrics.advance(textZh, zhFontType, false, zhSize);
+		final float enW = CRTSignTextMetrics.advance(textEn, enFontType, false, enSize);
+		final float zhAscent = CRTSignTextMetrics.ascent(textZh, zhFontType, false, zhSize);
+		final float zhDescent = CRTSignTextMetrics.descent(textZh, zhFontType, false, zhSize);
+		final float enAscent = CRTSignTextMetrics.ascent(textEn, enFontType, false, enSize);
 		final float zhBase = INK_TOP_LEADING * hostContentSize + zhAscent;
-		final float enBase = zhBase + zhDescent + ZH_EN_GAP * hostContentSize + enAscent;
-		return new CRTSignLayoutFrame.BilingualLabel(zhSize, enSize, zhW, enW, Math.max(zhW, enW),
-				zhBase, enBase, zhAscent, zhDescent, fontType);
+		// 标准 表一：中英间距 = 中文字高 / 4
+		final float enBase = zhBase + zhDescent + standardZhEnGap(zhFontType, zhSize) + enAscent;
+		final CRTSignLayoutFrame.BilingualLabel label = new CRTSignLayoutFrame.BilingualLabel(zhSize, enSize, zhW, enW, Math.max(zhW, enW),
+				zhBase, enBase, zhAscent, zhDescent, zhFontType);
+		label.enFontType = enFontType;
+		return label;
 	}
 
 	// ── big-number（§5.7.4） ───────────────────────────────────────
@@ -1100,7 +1251,7 @@ public final class CRTSignLayoutPainter {
 		final CRTSignLayoutFrame.Metrics metrics = baseMetrics(element, rowHeight, content);
 		final float s = metrics.contentSize;
 		final float fontSize = s * NUM_FONT_RATIO;
-		final FontType fontType = numberFontType(content.text);
+		final FontType fontType = numberFontType(content.text, element.bold);
 		final float base = metrics.padTop + INK_TOP_LEADING * s
 				+ CRTSignTextMetrics.ascent(content.text, fontType, false, fontSize);
 		final InkTextLayout textLayout = inkTextLayout(content.text, s, fontSize, fontType, false);
@@ -1143,7 +1294,7 @@ public final class CRTSignLayoutPainter {
 		final List<EntryBuild> builds = new ArrayList<>(lines.size());
 		for (final CRTSignElement.LineItem line : lines) {
 			final String number = line.number == null ? "" : line.number;
-			final FontType fontType = numberFontType(number);
+			final FontType fontType = numberFontType(number, element.bold);
 			final InkTextLayout textLayout = inkTextLayout(number, s, fontSize, fontType, true);
 			final float base = labelTop + CRTSignTextMetrics.ascent(number, fontType, false, fontSize);
 			builds.add(new EntryBuild(number, line.color, textLayout, base, fontType));
@@ -1205,7 +1356,7 @@ public final class CRTSignLayoutPainter {
 		metrics.sink = element.nameSink;
 		if (element.nameSink) {
 			final float fontSize = s;
-			final FontType fontType = textFontType(false);
+			final FontType fontType = numberFontType(content.text, element.bold);
 			final InkTextLayout textLayout = inkTextLayout(content.text, s, fontSize, fontType, false);
 			final CRTSignLayoutFrame.BilingualLabel label = bilingualMetrics(LABEL_TEXT_LINE_ZH, content.textEn, s * LABEL_BOX_RATIO, false, s);
 			final float textX;
@@ -1266,7 +1417,7 @@ public final class CRTSignLayoutPainter {
 				s * LABEL_BOX_RATIO, false, s);
 		final boolean right = alignable && element.align == CRTSignElement.TextAlign.RIGHT;
 		final String code = content.code == null ? "" : content.code;
-		final FontType fontType = numberFontType(code);
+		final FontType fontType = numberFontType(code, element.bold);
 		final float codeBase = metrics.padTop + label.zhBase - label.zhAscent
 				+ CRTSignTextMetrics.ascent(code, fontType, false, codeSize);
 		final InkTextLayout codeLayout = inkTextLayout(code, s, codeSize, fontType, false);
@@ -1338,8 +1489,8 @@ public final class CRTSignLayoutPainter {
 			x += s + s * EXIT_INFO_ARROW_GAP_RATIO;
 		}
 
-		// 2) 出口编号（粗体大号，垂直居中）
-		final FontType numberFont = textFontType(true);
+		// 2) 出口编号（粗体大号，垂直居中；数字按标准用 Frutiga 类数字字体）
+		final FontType numberFont = numberFontType(code, element.bold);
 		final float codeSize = s * EXIT_INFO_NUMBER_RATIO;
 		final float codeAscent = CRTSignTextMetrics.ascent(code, numberFont, false, codeSize);
 		final float codeDescent = CRTSignTextMetrics.descent(code, numberFont, false, codeSize);
@@ -1355,21 +1506,23 @@ public final class CRTSignLayoutPainter {
 		final String labelZh = exitInfoLabelZh(element);
 		final String labelEn = exitInfoLabelEn(element);
 		final FontType textFont = textFontType(false);
+		final FontType textEnFont = latinFontType(false);
 		final float labelZhSize = s * EXIT_INFO_LABEL_ZH_RATIO;
-		final float labelEnSize = s * EXIT_INFO_LABEL_EN_RATIO;
+		final float labelEnSize = labelZhSize * standardEnToZhRatio(textFont, textEnFont);
 		final float labelZhW = CRTSignTextMetrics.advance(labelZh, textFont, false, labelZhSize);
-		final float labelEnW = CRTSignTextMetrics.advance(labelEn, textFont, false, labelEnSize);
+		final float labelEnW = CRTSignTextMetrics.advance(labelEn, textEnFont, false, labelEnSize);
 		final float labelZhAscent = CRTSignTextMetrics.ascent(labelZh, textFont, false, labelZhSize);
 		final float labelZhDescent = CRTSignTextMetrics.descent(labelZh, textFont, false, labelZhSize);
-		final float labelEnAscent = CRTSignTextMetrics.ascent(labelEn, textFont, false, labelEnSize);
-		final float labelEnDescent = CRTSignTextMetrics.descent(labelEn, textFont, false, labelEnSize);
-		final float labelGap = s * EXIT_INFO_LINE_GAP_RATIO;
+		final float labelEnAscent = CRTSignTextMetrics.ascent(labelEn, textEnFont, false, labelEnSize);
+		final float labelEnDescent = CRTSignTextMetrics.descent(labelEn, textEnFont, false, labelEnSize);
+		final float labelGap = standardZhEnGap(textFont, labelZhSize);
 		final float labelBlock = labelZhAscent + labelZhDescent + labelGap + labelEnAscent + labelEnDescent;
 		final float labelTop = metrics.padTop + Math.max(0.0F, (s - labelBlock) / 2.0F);
 		final float labelZhBase = labelTop + labelZhAscent;
 		final float labelEnBase = labelZhBase + labelZhDescent + labelGap + labelEnAscent;
 		metrics.label = new CRTSignLayoutFrame.BilingualLabel(labelZhSize, labelEnSize, labelZhW, labelEnW,
 				Math.max(labelZhW, labelEnW), labelZhBase, labelEnBase, labelZhAscent, labelZhDescent, textFont);
+		metrics.label.enFontType = textEnFont;
 		metrics.labelX = x;
 		metrics.labelAlignRight = false;
 		x += Math.max(labelZhW, labelEnW);
@@ -1378,10 +1531,11 @@ public final class CRTSignLayoutPainter {
 		String destZh = content.destZh;
 		String destEn = content.destEn;
 		float destZhSize = s * EXIT_INFO_DEST_ZH_RATIO;
-		float destEnSize = s * EXIT_INFO_DEST_EN_RATIO;
+		// 标准 表一：英文高 = 中文高 / 2（英文目的地随之按中文字号推导）
+		float destEnSize = destZhSize * standardEnToZhRatio(textFont, textEnFont);
 		final float destMaxWidth = Math.max(0.0F, s * EXIT_INFO_DEST_MAX_RATIO);
 		float destZhW = CRTSignTextMetrics.advance(destZh, textFont, false, destZhSize);
-		float destEnW = CRTSignTextMetrics.advance(destEn, textFont, false, destEnSize);
+		float destEnW = CRTSignTextMetrics.advance(destEn, textEnFont, false, destEnSize);
 		final float widestDest = Math.max(destZhW, destEnW);
 		if (destMaxWidth > 0.0F && widestDest > destMaxWidth) {
 			// 中英两行共用一个缩放比例，保证两行的字号关系不变
@@ -1389,31 +1543,31 @@ public final class CRTSignLayoutPainter {
 			destZhSize *= scale;
 			destEnSize *= scale;
 			destZhW = CRTSignTextMetrics.advance(destZh, textFont, false, destZhSize);
-			destEnW = CRTSignTextMetrics.advance(destEn, textFont, false, destEnSize);
+			destEnW = CRTSignTextMetrics.advance(destEn, textEnFont, false, destEnSize);
 		}
 		if (destMaxWidth > 0.0F && destZhW > destMaxWidth) {
 			destZh = ellipsize(destZh, textFont, destZhSize, destMaxWidth, false);
 			destZhW = CRTSignTextMetrics.advance(destZh, textFont, false, destZhSize);
 		}
 		if (destMaxWidth > 0.0F && destEnW > destMaxWidth) {
-			destEn = ellipsize(destEn, textFont, destEnSize, destMaxWidth, false);
-			destEnW = CRTSignTextMetrics.advance(destEn, textFont, false, destEnSize);
+			destEn = ellipsize(destEn, textEnFont, destEnSize, destMaxWidth, false);
+			destEnW = CRTSignTextMetrics.advance(destEn, textEnFont, false, destEnSize);
 		}
 		metrics.textZh = destZh;
 		metrics.textEn = destEn;
 		if (!destZh.isEmpty() || !destEn.isEmpty()) {
 			final float destZhAscent = CRTSignTextMetrics.ascent(destZh, textFont, false, destZhSize);
 			final float destZhDescent = CRTSignTextMetrics.descent(destZh, textFont, false, destZhSize);
-			final float destEnAscent = CRTSignTextMetrics.ascent(destEn, textFont, false, destEnSize);
-			final float destEnDescent = CRTSignTextMetrics.descent(destEn, textFont, false, destEnSize);
-			final float destGap = s * EXIT_INFO_LINE_GAP_RATIO;
+			final float destEnAscent = CRTSignTextMetrics.ascent(destEn, textEnFont, false, destEnSize);
+			final float destEnDescent = CRTSignTextMetrics.descent(destEn, textEnFont, false, destEnSize);
+			final float destGap = standardZhEnGap(textFont, destZhSize);
 			final float destBlock = destZhAscent + destZhDescent + destGap + destEnAscent + destEnDescent;
 			final float destTop = metrics.padTop + Math.max(0.0F, (s - destBlock) / 2.0F);
 			final float destZhBase = destTop + destZhAscent;
 			final float destEnBase = destZhBase + destZhDescent + destGap + destEnAscent;
 			x += s * EXIT_INFO_DEST_GAP_RATIO;
 			addExitInfoDestination(metrics, destZh, x, destZhBase, destZhSize, destZhW, textFont);
-			addExitInfoDestination(metrics, destEn, x, destEnBase, destEnSize, destEnW, textFont);
+			addExitInfoDestination(metrics, destEn, x, destEnBase, destEnSize, destEnW, textEnFont);
 			metrics.textW = Math.max(destZhW, destEnW);
 			x += metrics.textW;
 		}
@@ -1431,14 +1585,14 @@ public final class CRTSignLayoutPainter {
 			drawArrow(sink, metrics, originX, originY, color);
 		}
 		if (!isEmpty(metrics.code)) {
-			drawTextStart(sink, metrics.code, textFontType(true), metrics.codeSize,
+			drawTextStart(sink, metrics.code, metrics.fontType, metrics.codeSize,
 					originX + metrics.codeX, originY + metrics.codeBase, color, density);
 		}
 		final CRTSignLayoutFrame.BilingualLabel label = metrics.label;
 		if (label != null) {
 			drawTextStart(sink, exitInfoLabelZh(element), label.fontType, label.zhSize,
 					originX + metrics.labelX, originY + label.zhBase, color, density);
-			drawTextStart(sink, exitInfoLabelEn(element), label.fontType, label.enSize,
+			drawTextStart(sink, exitInfoLabelEn(element), label.enFontType, label.enSize,
 					originX + metrics.labelX, originY + label.enBase, color, density);
 		}
 		for (final CRTSignLayoutFrame.NumberEntry entry : metrics.numberEntries) {
@@ -1512,9 +1666,7 @@ public final class CRTSignLayoutPainter {
 			return metrics;
 		}
 		final java.util.List<CRTSignElement.LineItem> lines = content.lines.isEmpty() ? element.lines : content.lines;
-		final FontType numberFont = textFontType(true);
 		final FontType textFont = textFontType(false);
-		metrics.fontType = numberFont;
 		metrics.fontSize = s * ROUTE_INFO_NUMBER_RATIO;
 		final float barW = s * ROUTE_INFO_BAR_RATIO;
 		metrics.stripeW = barW;
@@ -1526,6 +1678,11 @@ public final class CRTSignLayoutPainter {
 			final String number = line == null || isEmpty(line.number) ? "1" : line.number;
 			final int colour = (line == null ? 0xFF9AA3AF : line.color) | 0xFF000000;
 			final float numberSize = s * ROUTE_INFO_NUMBER_RATIO;
+			// 标准：数字用 Frutiga 类数字字体（MC 端对应 Source Sans 3）
+			final FontType numberFont = numberFontType(number, element.bold);
+			if (i == 0) {
+				metrics.fontType = numberFont;
+			}
 			final float advance = CRTSignTextMetrics.advance(number, numberFont, false, numberSize);
 			final float ascent = CRTSignTextMetrics.ascent(number, numberFont, false, numberSize);
 			final float descent = CRTSignTextMetrics.descent(number, numberFont, false, numberSize);
@@ -1538,21 +1695,23 @@ public final class CRTSignLayoutPainter {
 		}
 		final String labelZh = routeInfoLabelZh(element);
 		final String labelEn = routeInfoLabelEn(element);
+		final FontType textEnFont = latinFontType(false);
 		final float zhSize = s * ROUTE_INFO_LABEL_ZH_RATIO;
-		final float enSize = s * ROUTE_INFO_LABEL_EN_RATIO;
+		final float enSize = zhSize * standardEnToZhRatio(textFont, textEnFont);
 		final float zhW = CRTSignTextMetrics.advance(labelZh, textFont, false, zhSize);
-		final float enW = CRTSignTextMetrics.advance(labelEn, textFont, false, enSize);
+		final float enW = CRTSignTextMetrics.advance(labelEn, textEnFont, false, enSize);
 		final float zhAscent = CRTSignTextMetrics.ascent(labelZh, textFont, false, zhSize);
 		final float zhDescent = CRTSignTextMetrics.descent(labelZh, textFont, false, zhSize);
-		final float enAscent = CRTSignTextMetrics.ascent(labelEn, textFont, false, enSize);
-		final float enDescent = CRTSignTextMetrics.descent(labelEn, textFont, false, enSize);
-		final float gap = s * ROUTE_INFO_LINE_GAP_RATIO;
+		final float enAscent = CRTSignTextMetrics.ascent(labelEn, textEnFont, false, enSize);
+		final float enDescent = CRTSignTextMetrics.descent(labelEn, textEnFont, false, enSize);
+		final float gap = standardZhEnGap(textFont, zhSize);
 		final float block = zhAscent + zhDescent + gap + enAscent + enDescent;
 		final float top = metrics.padTop + Math.max(0.0F, (s - block) / 2.0F);
 		final float zhBase = top + zhAscent;
 		final float enBase = zhBase + zhDescent + gap + enAscent;
 		metrics.label = new CRTSignLayoutFrame.BilingualLabel(zhSize, enSize, zhW, enW, Math.max(zhW, enW),
 				zhBase, enBase, zhAscent, zhDescent, textFont);
+		metrics.label.enFontType = textEnFont;
 		metrics.labelX = x;
 		metrics.labelAlignRight = false;
 		x += Math.max(zhW, enW);
@@ -1574,7 +1733,7 @@ public final class CRTSignLayoutPainter {
 		if (label != null) {
 			drawTextStart(sink, routeInfoLabelZh(element), label.fontType, label.zhSize,
 					originX + metrics.labelX, originY + label.zhBase, color, density);
-			drawTextStart(sink, routeInfoLabelEn(element), label.fontType, label.enSize,
+			drawTextStart(sink, routeInfoLabelEn(element), label.enFontType, label.enSize,
 					originX + metrics.labelX, originY + label.enBase, color, density);
 		}
 	}
@@ -1587,6 +1746,105 @@ public final class CRTSignLayoutPainter {
 	private static String routeInfoLabelEn(CRTSignElement element) {
 		final String en = safe(element.textEn);
 		return en.isEmpty() ? "Line" : en;
+	}
+
+	// ── bilingual-grid（「双层文字」，本 mod 扩展） ───────────────────
+	//
+	// 参考图：出口牌上的街道名称 —— 每组「中文一行 + 英文/拼音一行」，多组按 1~2 层排布、
+	// 列对齐（标准 1-1-6：街道名称中文 115pt、英文 76pt，中英间距 0.5a，组间距 1.5a）。
+	// 每层高 = 内容尺寸 / 层数；层内字号按标准 表一 的「中文高 + a/4 间距 + 英文墨区高」反推，
+	// 保证两层文字都能放进元素盒，且中英比例仍严格符合表一。
+
+	private static CRTSignLayoutFrame.Metrics bilingualGridMetrics(CRTSignElement element, float rowHeight) {
+		final CRTSignLayoutFrame.Metrics metrics = baseMetrics(element, rowHeight, EMPTY_CONTENT);
+		final float s = metrics.contentSize;
+		if (s <= 0.0F) {
+			metrics.width = metrics.padLeft + metrics.padRight;
+			return metrics;
+		}
+		final List<CRTSignElement.BilingualItem> items = new ArrayList<>();
+		for (final CRTSignElement.BilingualItem item : element.bilingualItems) {
+			if (item != null && (!isEmpty(item.zh) || !isEmpty(item.en))) {
+				items.add(item);
+			}
+		}
+		if (items.isEmpty()) {
+			metrics.width = metrics.padLeft + metrics.padRight + s * 0.5F;
+			return metrics;
+		}
+		final int rows = element.gridRows >= 2 ? 2 : 1;
+		final int columns = (items.size() + rows - 1) / rows;
+		final float layerHeight = s / rows;
+		final FontType fontType = textFontType(element.bold);
+		final FontType enFontType = latinFontType(element.bold);
+		final float enToZh = standardEnToZhRatio(fontType, enFontType);
+		final float zhInk = fontInkRatios(fontType)[0];
+		// 用**实际文字**测量「块高 / 中文字号」，取最占空间的一组；再按层高留白反推字号。
+		// （原先用「两路口 / Jiedaomingchen」的标称比例，遇到 街道名称 这类更高/更宽的字会溢出。）
+		float blockPerZh = 0.0F;
+		for (final CRTSignElement.BilingualItem item : items) {
+			final float zhAscent = textInkRatio(item.zh, fontType, true);
+			final float zhDescent = textInkRatio(item.zh, fontType, false);
+			final float enAscent = textInkRatio(item.en, enFontType, true);
+			final float enDescent = textInkRatio(item.en, enFontType, false);
+			final float itemBlock = (zhAscent + zhDescent) * 1.25F + (enAscent + enDescent) * enToZh;
+			blockPerZh = Math.max(blockPerZh, itemBlock);
+		}
+		if (blockPerZh <= 0.01F) {
+			blockPerZh = zhInk * 1.25F + fontEnInkRatio(enFontType) * enToZh;
+		}
+		final float zhSize = layerHeight * GRID_LAYER_FILL_RATIO / blockPerZh
+				* Math.max(0.4F, Math.min(2.0F, element.textScale));
+		final float enSize = zhSize * enToZh;
+		final float zhEnGap = 0.25F * zhInk * zhSize;
+		metrics.fontType = fontType;
+		metrics.fontSize = zhSize;
+		final float columnGap = s * GRID_COLUMN_GAP_RATIO;
+		final float[] columnWidth = new float[columns];
+		for (int i = 0; i < items.size(); i++) {
+			final CRTSignElement.BilingualItem item = items.get(i);
+			final float zhAdvance = CRTSignTextMetrics.advance(item.zh, fontType, false, zhSize);
+			final float enAdvance = CRTSignTextMetrics.advance(item.en, enFontType, false, enSize);
+			final int column = i % columns;
+			columnWidth[column] = Math.max(columnWidth[column], Math.max(zhAdvance, enAdvance));
+		}
+		final float[] columnX = new float[columns];
+		float cursor = metrics.padLeft;
+		for (int c = 0; c < columns; c++) {
+			columnX[c] = cursor;
+			cursor += columnWidth[c] + columnGap;
+		}
+		for (int i = 0; i < items.size(); i++) {
+			final CRTSignElement.BilingualItem item = items.get(i);
+			final int row = i / columns;
+			final int column = i % columns;
+			final float zhAscent = CRTSignTextMetrics.ascent(item.zh, fontType, false, zhSize);
+			final float zhDescent = CRTSignTextMetrics.descent(item.zh, fontType, false, zhSize);
+			final float enAscent = CRTSignTextMetrics.ascent(item.en, enFontType, false, enSize);
+			final float enDescent = CRTSignTextMetrics.descent(item.en, enFontType, false, enSize);
+			final float block = zhAscent + zhDescent + zhEnGap + enAscent + enDescent;
+			final float layerTop = metrics.padTop + row * layerHeight;
+			final float blockTop = layerTop + Math.max(0.0F, (layerHeight - block) / 2.0F);
+			final float zhBase = blockTop + zhAscent;
+			final float enBase = zhBase + zhDescent + zhEnGap + enAscent;
+			metrics.gridEntries.add(new CRTSignLayoutFrame.GridEntry(
+					item.zh, item.en, columnX[column], zhBase, enBase, zhSize, enSize, fontType, enFontType));
+		}
+		metrics.width = Math.max(1.0F, cursor - columnGap + metrics.padRight);
+		return metrics;
+	}
+
+	private static void drawBilingualGrid(JSDrawSink sink, CRTSignLayoutFrame.Metrics metrics, float originX, float originY,
+			int color, float density) {
+		if (metrics == null) {
+			return;
+		}
+		for (final CRTSignLayoutFrame.GridEntry entry : metrics.gridEntries) {
+			drawTextStart(sink, entry.zh, entry.fontType, entry.zhSize,
+					originX + entry.x, originY + entry.zhBase, color, density);
+			drawTextStart(sink, entry.en, entry.enFontType, entry.enSize,
+					originX + entry.x, originY + entry.enBase, color, density);
+		}
 	}
 
 	private static CRTSignLayoutFrame.Metrics spaceMetrics(CRTSignElement element, float rowHeight) {
@@ -2125,17 +2383,20 @@ public final class CRTSignLayoutPainter {
 	// 工具
 	// ═══════════════════════════════════════════════════════════════
 
-	/** 文本字体：常规 = Alibaba PuHuiTi；加粗 = Source Han Sans Bold（与 mod 既有用字一致）。 */
+	/** 中文行字体：常规 = Source Han Sans HW SC Regular；加粗 = Source Han Sans SC Bold。 */
 	private static FontType textFontType(boolean bold) {
-		return bold ? FontType.SOURCE_HAN : FontType.ALIBABA;
+		return bold ? FontType.SOURCE_HAN_BOLD : FontType.SOURCE_HAN_REGULAR;
 	}
 
-	/** 数字字体：纯数字/拉丁用 Source Sans 3，含 CJK 时回退中文字体（网页 FONT_NUM 栈的 MiSans 回退）。 */
-	private static FontType numberFontType(@Nullable String text) {
+	/**
+	 * 数字/拉丁字体：常规 = Source Sans 3 Regular，加粗 = Source Sans 3 SemiBold；
+	 * 文本里含 CJK（如「号线」）时回退中文字体（粗/常规对应）。
+	 */
+	private static FontType numberFontType(@Nullable String text, boolean bold) {
 		if (text != null && FontRenderUtils.containsCjk(text)) {
-			return FontType.ALIBABA;
+			return textFontType(bold);
 		}
-		return FontType.SOURCE_SANS_3;
+		return latinFontType(bold);
 	}
 
 	private static boolean isEmpty(@Nullable String value) {

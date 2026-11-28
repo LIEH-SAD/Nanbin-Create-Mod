@@ -37,14 +37,64 @@ public final class JSSignTextureBaker {
 
 	private static final Map<String, Baked> CACHE = new HashMap<>();
 	private static final Map<String, Long> FAILURES = new HashMap<>();
+	private static final Set<String> REPORTED_BAKE_WARNINGS = new HashSet<>();
+	private static final int MAX_REPORTED_BAKE_WARNINGS = 256;
 	private static final Map<Identifier, NativeImage> IMAGE_CACHE = new HashMap<>();
 	/** 贴图缓存代际：资源重载 +1，用于让外部派生的重着色缓存失效。 */
 	private static int imageVersion = 0;
 	private static final Set<Identifier> MISSING_IMAGES = new HashSet<>();
 	private static final Map<Identifier, Long> PENDING_DESTROY = new HashMap<>();
 	private static int textureCounter = 0;
+	/** GPU texture edge limit cache (-1 = not queried; 0 = GL context not ready). */
+	private static volatile int maxTextureSizeCache = -1;
+	/** Keep CPU canvas allocation bounded even when no GL context is available. */
+	private static final int MAX_CANVAS_DIMENSION = 8192;
+	private static final long MAX_CANVAS_PIXELS = 16L * 1024L * 1024L;
 
 	private JSSignTextureBaker() {
+	}
+
+	/** Return the active GPU's GL_MAX_TEXTURE_SIZE, or 0 until a render context is available. */
+	public static int getMaxTextureSize() {
+		final int cached = maxTextureSizeCache;
+		if (cached > 0) {
+			return cached;
+		}
+		try {
+			final int size = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MAX_TEXTURE_SIZE);
+			if (size > 0) {
+				maxTextureSizeCache = size;
+				InitClient.LOGGER.info("GPU max texture size = {} px; CRT sign bakes will be clamped", size);
+				return size;
+			}
+		} catch (Throwable ignored) {
+			// Called before the render context is ready or from a non-render thread; retry next time.
+		}
+		return 0;
+	}
+
+	/** Limit density before allocating the canvas, including caller-specified pxPerUnit values. */
+	private static void warnOnce(String kind, String signKey, String message, Object... args) {
+		final String key = kind + ':' + signKey;
+		synchronized (REPORTED_BAKE_WARNINGS) {
+			if (REPORTED_BAKE_WARNINGS.size() >= MAX_REPORTED_BAKE_WARNINGS || !REPORTED_BAKE_WARNINGS.add(key)) {
+				return;
+			}
+		}
+		InitClient.LOGGER.warn(message, args);
+	}
+
+	public static float clampDensity(float width, float height, float density) {
+		if (!Float.isFinite(width) || !Float.isFinite(height) || width <= 0.0F || height <= 0.0F
+				|| !Float.isFinite(density) || density <= 0.0F) {
+			return 0.0F;
+		}
+		final int gpuLimit = getMaxTextureSize();
+		final double edgeLimit = gpuLimit > 0 ? Math.min(gpuLimit - 1.0D, MAX_CANVAS_DIMENSION) : MAX_CANVAS_DIMENSION;
+		final double dimensionLimit = edgeLimit - 0.5D;
+		double safeDensity = Math.min(density, Math.min(dimensionLimit / width, dimensionLimit / height));
+		safeDensity = Math.min(safeDensity, Math.sqrt(MAX_CANVAS_PIXELS / ((double) width * height)));
+		return safeDensity >= 0.0001D && Double.isFinite(safeDensity) ? (float) safeDensity : 0.0F;
 	}
 
 	public static final class Baked {
@@ -143,7 +193,13 @@ public final class JSSignTextureBaker {
 			density = autoDensity;
 		}
 
-		final Canvas canvas = new Canvas(Math.max(1, Math.round(width * density)), Math.max(1, Math.round(height * density)), originX, originY, density);
+		final float safeDensity = clampDensity(width, height, density);
+		if (safeDensity <= 0.0F) {
+			warnOnce("invalid-size", signKey, "Skipping CRT texture bake for {} because its dimensions/density are outside safe limits ({}x{} @ {}).", signKey, width, height, density);
+			FAILURES.put(signKey, now);
+			return cached;
+		}
+		final Canvas canvas = new Canvas(Math.max(1, Math.round(width * safeDensity)), Math.max(1, Math.round(height * safeDensity)), originX, originY, safeDensity);
 		final CanvasSink sink = new CanvasSink(canvas);
 		JSDrawSink.begin(sink);
 		try {
@@ -156,10 +212,14 @@ public final class JSSignTextureBaker {
 
 		if (!sink.complete) {
 			// 有元素取不到像素（例如资源包里没有这个贴图）：继续用上一张烘焙结果，或让上层回退
+			warnOnce("incomplete", signKey, "CRT texture bake for {} was incomplete (missing texture pixels); keeping prior result if available", signKey);
 			FAILURES.put(signKey, now);
 			return cached;
 		}
 		FAILURES.remove(signKey);
+		if (canvas.isEmpty()) {
+			warnOnce("empty", signKey, "CRT texture bake for {} produced a fully transparent canvas ({}x{} px)", signKey, canvas.getWidth(), canvas.getHeight());
+		}
 
 		// 尺寸没变时复用同一张纹理，只重新上传像素，避免每秒新建纹理
 		if (cached != null && cached.image.getWidth() == canvas.getWidth() && cached.image.getHeight() == canvas.getHeight()) {
@@ -616,6 +676,15 @@ public final class JSSignTextureBaker {
 			final int b = Math.min(255, Math.round(((((abgr >>> 16) & 0xFF) * sa) + (((destination >>> 16) & 0xFF) * da)) / outAlpha));
 			final int a = Math.min(255, Math.round(outAlpha * 255.0F));
 			pixels[index] = (a << 24) | (b << 16) | (g << 8) | r;
+		}
+
+		private boolean isEmpty() {
+			for (final int pixel : pixels) {
+				if ((pixel >>> 24) != 0) {
+					return false;
+				}
+			}
+			return true;
 		}
 
 		private int getWidth() {

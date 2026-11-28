@@ -25,6 +25,7 @@ public final class Init {
     public static boolean IS_TEST_VERSION = false;   //未发布版本特殊标记
     public static final String DESIGNED_MTR_VERSION = Keys.MOD_VERSION;
     public static final String FINAL_VERSION = VERSION + "." + VERSION_DATA + "+MTR" + DESIGNED_MTR_VERSION;
+    public static final String CRT_LAYOUT_BUILD = "2026-11-28-mtr4-render-diagnostics";
 
     public static void init() {
         LOGGER.info("Hello Nanbin!");

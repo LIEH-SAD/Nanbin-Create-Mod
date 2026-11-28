@@ -8,9 +8,8 @@ function create(ctx, state, pids) {
 }
 function render(ctx, state, pids) {
     //定义类
-    let firstColText1 = "本次列车：|This Train:";
-    let secondColText1 = "开往：|To: ";
-    let thirdColText1 = "下次列车：|Next Train:";
+    let firstColText1 = "本次列车终点站|The Train Terminal";
+    let thirdColText1 = "下次列车终点站|Next Train Terminal";
     let min_zh = "分钟";
     let min_en = "Min";
     let whiteColor = 0xFFFFFF;
@@ -23,6 +22,7 @@ function render(ctx, state, pids) {
     let dest1 = next != null ? next.destination() : "";
     let ftime = first != null ? Math.ceil((first.arrivalTime() - Date.now()) / 60000) : -1;
     let stime = next != null ? Math.ceil((next.arrivalTime() - Date.now()) / 60000) : -1;
+    let TextArrivalTime = "到达时间|Arrival Time";
 
     //判断逻辑
     let reftime = ""
@@ -63,89 +63,145 @@ function render(ctx, state, pids) {
 
     //文字渲染
     Text.create("Title")
-        .text("重庆轨道交通集团")
+        .text("重庆捷龙轨道交通广告")
         .color(0xFFFFFF)
-        .pos(0.376 * w, 0.03 * h)
-        .size(0.68 * w, 0.14 * h)
+        .pos(0.376 * w, 0.02 * h)
+        .size(0.68 * w, 0.09 * h)
         .scale(0.7)
         .font(FONT_CJK)
         .centerAlign()
         .stretchXY()
         .draw(ctx);
 
+    Text.create("To")
+        .text(TextUtil.cycleString("开往|To"))
+        .color(0xFFFFFF)
+        .pos(0.865 * w, 0.08 * h)
+        .size(0.26 * w, 0.04 * h)
+        .scaleXY()
+        .font(FONT_CJK)
+        .centerAlign()
+        .draw(ctx);
+
     Text.create("End Stop")
         .text(TextUtil.cycleString(dest0))
         .color(0xFFFFFF)
-        .pos(132, 3)
-        .scale(0.5)
+        .pos(0.865 * w, 0.12 * h)
+        .size(0.26 * w, 0.04 * h)
+        .scaleXY()
         .font(FONT_CJK)
-        .rightAlign()
+        .centerAlign()
         .draw(ctx);
 
-    Text.create("Clock")
-        .text(PIDSUtil.formatTime(MinecraftClient.worldDayTime(), true))
-        .color(0xFFFFFF)
-        .pos(132, 66)
-        .scale(0.6)
-        .font(FONT_CJK)
-        .rightAlign()
-        .draw(ctx);
-
+// ------------------------------------ 此处开始为第一信息
     Text.create("firstColText1")
         .text(TextUtil.cycleString(firstColText1))
         .color(whiteColor)
-        .pos(104, 18)
-        .scale(0.45)
+        .pos(0.865 * w, 0.235 * h)
+        .size(0.26 * w, 0.05 * h)
+        .scaleXY()
         .font(FONT_CJK)
+        .centerAlign()
         .draw(ctx);
 
+    //TODO
     Text.create("secondColText1")
-        .text(TextUtil.cycleString(secondColText1 + dest0))
+        .text(TextUtil.cycleString(dest0))
         .color(whiteColor)
-        .pos(104, 24)
-        .size(35, 18)
-        .scale(0.4)
+        .pos(0.865 * w, 0.286 * h)
+        .size(0.26 * w, 0.04 * h)
+        .scaleXY()
         .font(FONT_CJK)
+        .centerAlign()
+        .draw(ctx);
+
+    Text.create("arrivalTime1")
+        .text(TextUtil.cycleString(TextArrivalTime))
+        .color(whiteColor)
+        .pos(0.865 * w, 0.385 * h)
+        .size(0.26 * w, 0.04 * h)
+        .scaleXY()
+        .font(FONT_CJK)
+        .centerAlign()
         .draw(ctx);
 
     if (ftime >= 0) {
         Text.create("ftime")
         .text(TextUtil.cycleString(reftime))
         .color(whiteColor)
-        .pos(104, 33)
-        .size(35, 18)
-        .scale(0.8)
+        .pos(0.865 * w, 0.436 * h)
+        .size(0.26 * w, 0.08 * h)
+        .scaleXY()
+        .centerAlign()
         .font(FONT_CJK)
         .draw(ctx);
     }
-
+// ------------------------------------ 此处开始为第二信息
     Text.create("thirdColText1")
         .text(TextUtil.cycleString(thirdColText1))
         .color(whiteColor)
-        .pos(104, 47)
-        .scale(0.45)
+        .pos(0.865 * w, 0.612 * h)
+        .size(0.26 * w, 0.05 * h)
+        .scaleXY()
+        .centerAlign()
         .font(FONT_CJK)
         .draw(ctx);
 
+    //TODO
     Text.create("fourthColText1")
-        .text(TextUtil.cycleString(secondColText1 + dest1))
+        .text(TextUtil.cycleString(dest1))
         .color(whiteColor)
-        .pos(104, 53)
-        .size(35, 18)
-        .scale(0.4)
+        .pos(0.865 * w, 0.66 * h)
+        .size(0.26 * w, 0.04 * h)
+        .scaleXY()
+        .centerAlign()
         .font(FONT_CJK)
+        .centerAlign()
+        .draw(ctx);
+
+    Text.create("arrivalTime2")
+        .text(TextUtil.cycleString(TextArrivalTime))
+        .color(whiteColor)
+        .pos(0.865 * w, 0.713 * h)
+        .size(0.26 * w, 0.04 * h)
+        .scaleXY()
+        .font(FONT_CJK)
+        .centerAlign()
         .draw(ctx);
 
     if (stime >= 0) {
         Text.create("stime")
         .text(TextUtil.cycleString(restime))
         .color(whiteColor)
-        .pos(104, 58)
-        .size(35, 18)
-        .scale(0.8)
+        .pos(0.865 * w, 0.754 * h)
+        .size(0.26 * w, 0.07 * h)
+        .scaleXY()
+        .centerAlign()
         .font(FONT_CJK)
         .draw(ctx);
     }
+
+//-----------------------------------------------此次开始为附加信息
+    Text.create("Date")
+        .text(TextUtil.cycleString(dateText()))
+        .color(0xFFFFFF)
+        .pos(0.865 * w, 0.87 * h)
+        .size(0.26 * w, 0.04 * h)
+        .scaleXY()
+        .centerAlign()
+        .font(FONT_CJK)
+        .draw(ctx);
+
+    Text.create("Clock")
+        .text(PIDSUtil.formatTime(MinecraftClient.worldDayTime(), true))
+        .color(0xFFFFFF)
+        .pos(0.865 * w, 0.92 * h)
+        .size(0.26 * w, 0.05 * h)
+        .scaleXY()
+        .font(FONT_CJK)
+        .centerAlign()
+        .draw(ctx);
+
 
     //屏幕下方滚动条
     Text.create("customMsg")
@@ -153,11 +209,35 @@ function render(ctx, state, pids) {
         .pos(0.03 * w, 0.90 * h)
         .color(0xFFFFFF)
         .scale(0.6)
-        .size(0.89 * w, 0.06 * h)
+        .size(1.1 * w, 0.06 * h)
         .marquee()
         .font(FONT_CJK)
         .draw(ctx);
+
+//------------------------------------------------即将到站的提示页
+/*
+let TimeSet = first.arrivalTime() - Date.now() / 60000;
+    if(TimeSet <= 2, TimeSet >= 1.8){
+        //-----覆盖原页面！！！！
+        Texture.create("Background1")
+            .texture("nanbin:pids/image/bg1.png")
+            .size(pids.width, pids.height)
+            .draw(ctx);
+    }
+*/
+
 }
 function dispose(ctx, state, pids) {
     print("Goodbye World ^^;");
+}
+function dateText() {
+    let now = new Date();
+    let months = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+    let monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let weeks = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    let weeksEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    let month = now.getMonth();
+    let day = now.getDate();
+    let week = now.getDay();
+    return months[month] + day + "日 " + weeks[week] + "|" + day + " " + monthsEn[month] + " " + weeksEn[week];
 }

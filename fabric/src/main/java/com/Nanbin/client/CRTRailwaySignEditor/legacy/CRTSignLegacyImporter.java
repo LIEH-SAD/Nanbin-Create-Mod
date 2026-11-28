@@ -2,13 +2,13 @@ package com.Nanbin.client.CRTRailwaySignEditor.legacy;
 
 import com.Nanbin.client.JavaScriptSupport.JSSignConfig;
 import com.Nanbin.client.JavaScriptSupport.JSSignEngine;
-import com.Nanbin.client.Render.RenderCRTRailwaySign;
 import com.Nanbin.signage.crt.CRTSignElement;
 import com.Nanbin.signage.crt.CRTSignElementType;
 import com.Nanbin.signage.crt.CRTSignLayout;
 import org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 /**
  * 旧存档（MTR 格子 signIds + selectedIds）→ 新自由布局 {@link CRTSignLayout} 的一次性转换。
@@ -17,7 +17,9 @@ import javax.annotation.Nullable;
  * 渲染端仍然在"没有布局"时走旧的格子渲染，所以不打开编辑器也不会改变外观。</p>
  *
  * <p>规则：每格 256px（一个设计格）；空白格跳过（不生成 space 占位，避免预览区出现默认空白占位）；已知的文本/线路/出口标志转成对应元素类型
- * 并带上 MTR 数据绑定；其余（箭头、设施图标等）转成 icon 元素，值直接存 signs.json 的标志 id。</p>
+ * 并带上 MTR 数据绑定；「图标 + 文字」标志（{@code customText} 非空）拆成
+ * 图标元素 + 双语文字元素（见 {@link CRTSignWithText}）；其余（箭头、设施图标等）转成 icon 元素，
+ * 值直接存 signs.json 的标志 id。</p>
  */
 public final class CRTSignLegacyImporter {
 
@@ -52,23 +54,24 @@ public final class CRTSignLegacyImporter {
 		}
 
 		for (int i = 0; i < cellCount; i++) {
-			final String signId = signIds[i];
-			final CRTSignElement element = convertCell(signId, selection, routeNumber, i, cellCount);
-			if (element != null) {
-				row.elements.add(element);
-			}
+			convertCellInto(row.elements, signIds[i], selection, routeNumber, i, cellCount);
 		}
 		return layout;
 	}
 
-	@Nullable
-	private static CRTSignElement convertCell(@Nullable String signId, LongAVLTreeSet selectedIds, @Nullable java.util.function.LongFunction<String> routeNumber, int cell, int cellCount) {
+	/**
+	 * 把一格旧的 signId 转成元素并追加到 {@code out}。
+	 *
+	 * <p>可能产生 1 个元素，也可能产生 2 个：「图标 + 文字」标志（signs.json / crt_signs.json
+	 * 里 customText 非空的项）会拆成 ICON + BILINGUAL_TEXT，见 {@link CRTSignWithText}。</p>
+	 */
+	private static void convertCellInto(List<CRTSignElement> out, @Nullable String signId, LongAVLTreeSet selectedIds, @Nullable java.util.function.LongFunction<String> routeNumber, int cell, int cellCount) {
 		if (signId == null || signId.isEmpty()) {
 			// 空白格：不再生成 space 占位元素（编辑器预览区不出现默认空白占位，内容按实际元素顺延）
-			return null;
+			return;
 		}
 
-		if (RenderCRTRailwaySign.isRouteNumberV2(signId)) {
+		if (isRouteNumberV2(signId)) {
 			final CRTSignElement element = new CRTSignElement(CRTSignElementType.NUMBER_LINE);
 			element.align = signId.endsWith("_flipped") ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT;
 			element.binding = CRTSignElement.DataBinding.ROUTE_LINES;
@@ -76,7 +79,8 @@ public final class CRTSignLegacyImporter {
 			if (element.bindingIds.isEmpty()) {
 				element.binding = CRTSignElement.DataBinding.NONE;
 			}
-			return element;
+			out.add(element);
+			return;
 		}
 
 		if (signId.startsWith("crt_route_number")) {
@@ -87,7 +91,8 @@ public final class CRTSignLegacyImporter {
 				element.binding = CRTSignElement.DataBinding.NONE;
 				element.text = "1";
 			}
-			return element;
+			out.add(element);
+			return;
 		}
 
 		if (signId.startsWith("crt_station_name")) {
@@ -97,7 +102,8 @@ public final class CRTSignLegacyImporter {
 			if (element.bindingIds.isEmpty()) {
 				element.binding = CRTSignElement.DataBinding.NONE;
 			}
-			return element;
+			out.add(element);
+			return;
 		}
 
 		if (signId.startsWith("nanbin_custom_text")) {
@@ -106,7 +112,16 @@ public final class CRTSignLegacyImporter {
 			final String[] parts = customText.isEmpty() ? new String[0] : customText.split("\\|", -1);
 			element.textZh = parts.length > 0 ? parts[0] : "";
 			element.textEn = parts.length > 1 ? parts[1] : "";
-			return element;
+			out.add(element);
+			return;
+		}
+
+		// 「图标 + 文字」牌：文字是标志内容的一部分，必须一起转成元素，否则编辑器里会丢字。
+		// 放在 crt_exit_ 分支之前，避免 crt_exit_up_with_text 之类被误判成数据绑定的出口元素。
+		final java.util.List<CRTSignElement> textSign = CRTSignWithText.expand(signId);
+		if (textSign != null) {
+			out.addAll(textSign);
+			return;
 		}
 
 		if (signId.startsWith("crt_exit_")) {
@@ -117,7 +132,8 @@ public final class CRTSignLegacyImporter {
 				element.binding = CRTSignElement.DataBinding.NONE;
 			}
 			element.align = signId.contains("_flipped") ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT;
-			return element;
+			out.add(element);
+			return;
 		}
 
 		// 其它一律当作图标（值存 signs.json 标志 id，渲染端直接取其贴图）
@@ -128,6 +144,16 @@ public final class CRTSignLegacyImporter {
 			// 旧箭头标志的翻转/方向已包含在贴图里，无需旋转
 			icon.rotation = 0;
 		}
-		return icon;
+		out.add(icon);
+	}
+
+	/**
+	 * 是否 MTR 4.0 的「线路名 V2」格子（{@code crt_route_name} / {@code crt_route_name_flipped}）。
+	 *
+	 * <p>目标侧 {@code RenderCRTRailwaySign.isRouteNumberV2} 目前是 private（MTR3 旧实现），这里按同一判断内联；
+	 * 等渲染包（P4）移植 MTR4 版 {@code RenderCRTRailwaySign} 后可改回调用。</p>
+	 */
+	private static boolean isRouteNumberV2(@Nullable String signId) {
+		return "crt_route_name".equals(signId) || "crt_route_name_flipped".equals(signId);
 	}
 }

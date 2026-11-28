@@ -84,11 +84,11 @@ public final class CRTEditorFont {
 	}
 
 	private static FontType primaryType(boolean bold) {
-		return bold ? FontType.SOURCE_HAN : FontType.ALIBABA;
+		return bold ? FontType.SOURCE_HAN_BOLD : FontType.SOURCE_HAN_REGULAR;
 	}
 
 	private static FontType secondaryType(boolean bold) {
-		return bold ? FontType.ALIBABA : FontType.SOURCE_HAN;
+		return bold ? FontType.SOURCE_HAN_REGULAR : FontType.SOURCE_HAN_BOLD;
 	}
 
 	/** 逻辑字号（GUI 像素）。 */

@@ -71,14 +71,20 @@ public final class ClientPacketHelper {
                 routeNumberGetter = color -> "";
                 savedLayoutJson = "";
             }
+            final String[] signIds = entity.getSignIds();
             final boolean hasSavedLayout = savedLayoutJson != null && !savedLayoutJson.isEmpty();
             com.Nanbin.signage.crt.CRTSignLayout layout = hasSavedLayout ? com.Nanbin.signage.crt.CRTSignLayout.fromJson(savedLayoutJson) : null;
             if (layout == null) {
-                layout = CRTSignLegacyImporter.convert(entity.getSignIds(), entity.getSelectedIds(), routeNumberGetter);
+                layout = CRTSignLegacyImporter.convert(signIds, entity.getSelectedIds(), routeNumberGetter);
             }
+            // Geometry is determined by the sign block; repair stale saved width/row-height values.
+            final boolean geometryFixed = layout.normalizeGeometry(signIds == null ? 0 : signIds.length);
             final CRTSignDataResolver data = new CRTSignDataResolver(routeNumberGetter, findStationForSelection(blockPos));
             final String baselineJson = hasSavedLayout ? savedLayoutJson : layout.toJson();
             final CRTSignEditorHost host = new CRTSignEditorHostImpl(blockPos, baselineJson);
+            if (geometryFixed && hasSavedLayout) {
+                host.save(layout);
+            }
             final CRTSignEditorScreen screen = new CRTSignEditorScreen(null, blockPos, layout, data, host);
             openScreen(screen, screenExtension -> screenExtension instanceof CRTSignEditorScreen);
             return;
@@ -119,9 +125,14 @@ public final class ClientPacketHelper {
         if (layout == null) {
             layout = CRTSignLegacyImporter.convert(cells, selectedIds, routeNumberGetter);
         }
+        // Wall-sign geometry uses the total number of layout cells across the full run.
+        final boolean geometryFixed = layout.normalizeGeometry(cells.length);
         final CRTSignDataResolver data = new CRTSignDataResolver(routeNumberGetter, findStationForSelection(start));
         final String baselineJson = hasSavedLayout ? savedLayoutJson : layout.toJson();
         final CRTSignEditorHost host = new CRTSignEditorHostImpl(start, baselineJson);
+        if (geometryFixed && hasSavedLayout) {
+            host.save(layout);
+        }
         final CRTSignEditorScreen screen = new CRTSignEditorScreen(null, start, layout, data, host);
         openScreen(screen, screenExtension -> screenExtension instanceof CRTSignEditorScreen);
     }

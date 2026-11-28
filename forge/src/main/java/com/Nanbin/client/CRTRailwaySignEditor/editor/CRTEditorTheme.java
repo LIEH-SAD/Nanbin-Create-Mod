@@ -147,9 +147,9 @@ public final class CRTEditorTheme {
 
 	/** 左右栏宽度（网页 --panel-width: 260px）。 */
 	public static final int PANEL_WIDTH = 260;
-	/** 圆角（网页 --radius: 8px）。 */
-	public static final int RADIUS = 8;
-	public static final int RADIUS_SMALL = 6;
+	/** 圆角：按编辑器图标版样式使用直角。 */
+	public static final int RADIUS = 0;
+	public static final int RADIUS_SMALL = 0;
 	public static final int PADDING = 12;
 	public static final int PADDING_LARGE = 16;
 	public static final int GAP = 8;

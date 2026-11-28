@@ -13,6 +13,10 @@ public final class CRTSignRenderer {
 	}
 
 	public static NativeImage render(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, Font rawFont, int fontSize, Font circleRawFont, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground) {
+		return render(stationName, stationColor, routeColor, routeNumber, platformNumber, aspect, rawFont, rawFont, fontSize, circleRawFont, topBarEnd, textEnd, middleBarStart, middleBarEnd, middleBarWidth, bottomBarStart, latinFontRatio, gapRatio, verticalBias, extraOffsetRatio, textMarginDefault, textMarginMedium, textMarginShort, circleCenterYOffset, circleRadiusHRatio, circleRadiusWRatio, strokeHRatio, circleFontRatio, invertedCircle, whiteBackground);
+	}
+
+	public static NativeImage render(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, Font rawFont, Font latinRawFont, int fontSize, Font circleRawFont, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground) {
 		try {
 			final float resolutionScale = FontRenderUtils.getResolutionScale();
 			final int H = FontRenderUtils.getTextureHeight();
@@ -59,7 +63,7 @@ public final class CRTSignRenderer {
 				final int scaledFontSize = Math.round(fontSize * resolutionScale);
 				final int scaledLatinFontSize = Math.max(Math.round(fontSize * latinFontRatio * resolutionScale), Math.round(8 * resolutionScale));
 				final Font cjkFont = rawFont.deriveFont(Font.PLAIN, (float) scaledFontSize);
-				final Font latinFont = rawFont.deriveFont(Font.PLAIN, (float) scaledLatinFontSize);
+				final Font latinFont = (latinRawFont == null ? rawFont : latinRawFont).deriveFont(Font.PLAIN, (float) scaledLatinFontSize);
 
 				final int cjkW = hasCjk ? FontRenderUtils.getStringWidth(cjkLine.toString(), cjkFont) : 0;
 				final int latinW = hasLatin ? FontRenderUtils.getStringWidth(latinLine.toString(), latinFont) : 0;

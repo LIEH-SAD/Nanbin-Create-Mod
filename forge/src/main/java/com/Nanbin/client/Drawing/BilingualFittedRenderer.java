@@ -25,7 +25,11 @@ public final class BilingualFittedRenderer {
 	 * @param maxWidth max width in pixels for wrapping the Latin line (up to 2 lines)
 	 */
 	public static NativeImage render(String text, Font rawFont, int fontSize, float latinFontRatio, int maxWidth, Color textColor) {
-		return render(text, rawFont, fontSize, latinFontRatio, maxWidth, textColor, 0.04F);
+		return render(text, rawFont, rawFont, fontSize, latinFontRatio, maxWidth, textColor, 0.04F);
+	}
+
+	public static NativeImage render(String text, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, int maxWidth, Color textColor) {
+		return render(text, rawFont, latinRawFont, fontSize, latinFontRatio, maxWidth, textColor, 0.04F);
 	}
 
 	/**
@@ -35,12 +39,16 @@ public final class BilingualFittedRenderer {
 	 * @param gapRatio gap between CJK and Latin lines, as a ratio of fontSize (0 = tightly packed)
 	 */
 	public static NativeImage render(String text, Font rawFont, int fontSize, float latinFontRatio, int maxWidth, Color textColor, float gapRatio) {
+		return render(text, rawFont, rawFont, fontSize, latinFontRatio, maxWidth, textColor, gapRatio);
+	}
+
+	public static NativeImage render(String text, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, int maxWidth, Color textColor, float gapRatio) {
 		try {
 			final float resolutionScale = FontRenderUtils.getResolutionScale();
 			final int cjkFontSize = Math.max(1, Math.round(fontSize * resolutionScale));
 			final int latinFontSize = Math.max(1, Math.round(fontSize * latinFontRatio * resolutionScale));
 			final Font cjkFont = rawFont.deriveFont(Font.PLAIN, (float) cjkFontSize);
-			final Font latinFont = rawFont.deriveFont(Font.PLAIN, (float) latinFontSize);
+			final Font latinFont = (latinRawFont == null ? rawFont : latinRawFont).deriveFont(Font.PLAIN, (float) latinFontSize);
 
 			final String[] segments = text.split("\\|", -1);
 			final StringBuilder cjkBuilder = new StringBuilder();

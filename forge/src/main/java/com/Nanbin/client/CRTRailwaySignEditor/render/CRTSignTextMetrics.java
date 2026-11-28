@@ -32,7 +32,7 @@ import com.Nanbin.client.Drawing.CustomFontTextureCache;
  * 保证「测量器自洽」（见 docs/WEB_EDITOR_SPEC.extract.md §1 的 Java 移植提醒）。</p>
  *
  * <p>字体来自 {@link CustomFontTextureCache} 已加载的三个 TTF/OTF
- * （Alibaba PuHuiTi / Source Han Sans SC Bold / Source Sans 3），字体加载失败时退化为
+ * （Source Han Sans HW SC Regular / SC Bold / Source Sans 3 Regular 与 SemiBold），字体加载失败时退化为
  * 0.75em / 0.2em / -0.05em / 0.85em 的近似值，保证渲染不会因为缺字体而崩溃。</p>
  */
 public final class CRTSignTextMetrics {

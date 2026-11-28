@@ -18,6 +18,8 @@ public final class InitClient {
     public static final Logger LOGGER = LogManager.getLogger("Nanbin Create Mod");
 
     public static void init() {
+        LOGGER.info("Nanbin {} | MTR {} | CRT whole-sign layout rendering enabled (build {})",
+                Init.FINAL_VERSION, Init.DESIGNED_MTR_VERSION, Init.CRT_LAYOUT_BUILD);
         initRendering();
         initMenuAndRenderLayers();
     }

@@ -30,6 +30,13 @@ public final class PSDCRTStationSignRenderer {
 			int lineColor, int textColor, float groupWidth, float bandHeight,
 			Font rawFont, Font circleNumberFont, int fontSize, int prevFontSize, int badgeFontSize,
 			float latinFontRatio, float gapRatio, boolean reverse) {
+		return render(stationName, prevStationName, nextStationName, routeNumber, stationNumber, lineColor, textColor, groupWidth, bandHeight, rawFont, rawFont, circleNumberFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
+	}
+
+	public static NativeImage render(String stationName, String prevStationName, String nextStationName, String routeNumber, String stationNumber,
+			int lineColor, int textColor, float groupWidth, float bandHeight,
+			Font rawFont, Font latinRawFont, Font circleNumberFont, int fontSize, int prevFontSize, int badgeFontSize,
+			float latinFontRatio, float gapRatio, boolean reverse) {
 		try {
 			// 纹理高按 MTR 精细度缩放，封顶 768px：站牌在 res7 下也不会生成巨型纹理。
 			final int H = Math.min(FontRenderUtils.getTextureHeight(), 768);
@@ -73,7 +80,7 @@ public final class PSDCRTStationSignRenderer {
 			final int nameZoneBottom = badgeTop - Math.round(H * NAME_BADGE_GAP_RATIO);
 			final int nameZoneH = Math.max(1, nameZoneBottom - nameZoneTop);
 			final int nameZoneW = Math.round(W * NAME_ZONE_WIDTH_RATIO);
-			final CRTStationInfoBandRenderer.TextBlock mainText = CRTStationInfoBandRenderer.buildTextBlock(stationName, rawFont, fontSize, latinFontRatio, gapRatio, textAwt, resolutionScale, nameZoneW, false, false);
+			final CRTStationInfoBandRenderer.TextBlock mainText = CRTStationInfoBandRenderer.buildTextBlock(stationName, rawFont, latinRawFont, fontSize, latinFontRatio, gapRatio, textAwt, resolutionScale, nameZoneW, false, false);
 			if (mainText.height > 0) {
 				final float scale = Math.min(1.0F, Math.min((float) nameZoneW / mainText.width, (float) nameZoneH / mainText.height));
 				final int drawW = Math.max(1, Math.round(mainText.width * scale));
@@ -106,9 +113,9 @@ public final class PSDCRTStationSignRenderer {
 			final int sideNameH = Math.max(1, H - Math.round(H * NAME_BOTTOM_MARGIN_RATIO) - sideNameTop);
 			final int prevAnchorX = mx(leftBarX0, reverse, W);
 			final int nextAnchorX = mx(tipX, reverse, W);
-			drawSideName(g, prevStationName, rawFont, prevFontSize, latinFontRatio, nonTravelAwt, resolutionScale,
+			drawSideName(g, prevStationName, rawFont, latinRawFont, prevFontSize, latinFontRatio, nonTravelAwt, resolutionScale,
 					sideNameTop, sideNameH, leftBarX1 - leftBarX0, prevAnchorX, !reverse);
-			drawSideName(g, nextStationName, rawFont, prevFontSize, latinFontRatio, lineAwt, resolutionScale,
+			drawSideName(g, nextStationName, rawFont, latinRawFont, prevFontSize, latinFontRatio, lineAwt, resolutionScale,
 					sideNameTop, sideNameH, tipX - rightBarX0, nextAnchorX, reverse);
 
 			g.dispose();
@@ -119,13 +126,13 @@ public final class PSDCRTStationSignRenderer {
 		}
 	}
 
-	private static void drawSideName(Graphics2D g, String text, Font rawFont, int fontSize, float latinFontRatio, Color color,
+	private static void drawSideName(Graphics2D g, String text, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, Color color,
 			float resolutionScale, int zoneTop, int zoneH, int zoneW, int anchorX, boolean leftAlign) {
 		if (text == null || text.isEmpty()) {
 			return;
 		}
 		final int width = Math.max(1, zoneW);
-		final CRTStationInfoBandRenderer.TextBlock block = CRTStationInfoBandRenderer.buildTextBlock(text, rawFont, fontSize, latinFontRatio, 0F, color, resolutionScale, width, leftAlign, !leftAlign);
+		final CRTStationInfoBandRenderer.TextBlock block = CRTStationInfoBandRenderer.buildTextBlock(text, rawFont, latinRawFont, fontSize, latinFontRatio, 0F, color, resolutionScale, width, leftAlign, !leftAlign);
 		if (block.height <= 0) {
 			return;
 		}

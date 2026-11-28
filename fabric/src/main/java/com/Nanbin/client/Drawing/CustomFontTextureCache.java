@@ -4,11 +4,15 @@ import org.mtr.mapping.holder.Identifier;
 import org.mtr.mapping.holder.MinecraftClient;
 import org.mtr.mapping.holder.NativeImage;
 import org.mtr.mapping.holder.NativeImageBackedTexture;
+import org.mtr.mapping.mapper.ResourceManagerHelper;
 import org.mtr.mod.client.DynamicTextureCache;
 
 import javax.annotation.Nullable;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
 import java.util.List;
@@ -20,16 +24,59 @@ public class CustomFontTextureCache {
 	public static final CustomFontTextureCache instance = new CustomFontTextureCache();
 
 	public enum FontType {
-		ALIBABA("Alibaba PuHuiTi", "/assets/nanbin/font/alibabapuhuiti_regular.ttf"),
-		SOURCE_HAN("Source Han Sans SC Bold", "/assets/nanbin/font/sourcehansanssc_bold.otf"),
-		SOURCE_SANS_3("Source Sans 3", "/assets/nanbin/font/sourcesans3_bold.otf");
+		SOURCE_HAN_REGULAR("Source Han Sans HW SC Regular", "font/sourcehansanshwsc_regular.otf"),
+		SOURCE_HAN_BOLD("Source Han Sans SC Bold", "font/sourcehansanssc_bold.otf"),
+		SOURCE_SANS_REGULAR("Source Sans 3 Regular", "font/sourcesans3_regular.ttf"),
+		SOURCE_SANS_SEMIBOLD("Source Sans 3 SemiBold", "font/sourcesans3_semibold.ttf"),
+		// Legacy aliases retained for source compatibility with older MTR4 drawing call sites.
+		ALIBABA(SOURCE_HAN_REGULAR),
+		SOURCE_HAN(SOURCE_HAN_BOLD),
+		SOURCE_SANS_3(SOURCE_SANS_SEMIBOLD);
 
 		public final String displayName;
+		public final String resourcePath;
 		public final String path;
+		private final FontType canonical;
 
-		FontType(String displayName, String path) {
+		FontType(String displayName, String resourcePath) {
 			this.displayName = displayName;
-			this.path = path;
+			this.resourcePath = resourcePath;
+			this.path = "/assets/nanbin/" + resourcePath;
+			this.canonical = this;
+		}
+
+		FontType(FontType canonical) {
+			this.displayName = canonical.displayName;
+			this.resourcePath = canonical.resourcePath;
+			this.path = canonical.path;
+			this.canonical = canonical;
+		}
+
+		public FontType canonical() {
+			return canonical;
+		}
+
+		public org.mtr.mapping.holder.Identifier resourceId() {
+			return new org.mtr.mapping.holder.Identifier("nanbin", resourcePath);
+		}
+
+		public boolean isBoldWeight() {
+			return canonical == SOURCE_HAN_BOLD || canonical == SOURCE_SANS_SEMIBOLD;
+		}
+
+		public boolean isCjkFont() {
+			return canonical == SOURCE_HAN_REGULAR || canonical == SOURCE_HAN_BOLD;
+		}
+
+		public static FontType forText(@Nullable String text, boolean bold) {
+			if (text != null && !text.isEmpty() && FontRenderUtils.containsCjk(text)) {
+				return bold ? SOURCE_HAN_BOLD : SOURCE_HAN_REGULAR;
+			}
+			return bold ? SOURCE_SANS_SEMIBOLD : SOURCE_SANS_REGULAR;
+		}
+
+		public static FontType resolve(@Nullable FontType requested, @Nullable String text) {
+			return forText(text, requested != null && requested.isBoldWeight());
 		}
 	}
 
@@ -143,14 +190,18 @@ public class CustomFontTextureCache {
 			return cached;
 		}
 
-		final Font rawFont = getRawFont(fontType);
+		final boolean boldWeight = fontType != null && fontType.isBoldWeight();
+		final FontType cjkFontType = boldWeight ? FontType.SOURCE_HAN_BOLD : FontType.SOURCE_HAN_REGULAR;
+		final FontType latinFontType = boldWeight ? FontType.SOURCE_SANS_SEMIBOLD : FontType.SOURCE_SANS_REGULAR;
+		final Font rawFont = getRawFont(cjkFontType);
+		final Font latinRawFont = getRawFont(latinFontType);
 
 		// 字体加载失败或渲染失败时不缓存
 		if (rawFont == null) {
 			return new FittedTextTexture(DynamicTextureCache.instance.getStationName(text, 1.0F).identifier, 0, 0);
 		}
 
-		final NativeImage nativeImage = BilingualFittedRenderer.render(displayText, rawFont, fontSize, latinFontRatio, maxWidth, textColor, gapRatio);
+		final NativeImage nativeImage = BilingualFittedRenderer.render(displayText, rawFont, latinRawFont, fontSize, latinFontRatio, maxWidth, textColor, gapRatio);
 		if (nativeImage == null) {
 			return new FittedTextTexture(DynamicTextureCache.instance.getStationName(text, 1.0F).identifier, 0, 0);
 		}
@@ -206,10 +257,11 @@ public class CustomFontTextureCache {
 
 		final Identifier id;
 		final Font rawFont = getRawFont(fontType);
+		final Font latinRawFont = getRawFont(fontType != null && fontType.isBoldWeight() ? FontType.SOURCE_SANS_SEMIBOLD : FontType.SOURCE_SANS_REGULAR);
 		if (rawFont == null) {
 			id = DynamicTextureCache.instance.getStationName(stationName, bandWidth / bandHeight).identifier;
 		} else {
-			final NativeImage nativeImage = CRTStationInfoBandRenderer.render(displayText, prevText, nextText, lineColor, flip, bandWidth, bandHeight, rawFont, fontSize, latinFontRatio, gapRatio, textColor, rectColor, rectLeft, rectLength, rectHeight, rightGap, margin, prevFontSize, prevMaxWidth, prevMaxHeight);
+			final NativeImage nativeImage = CRTStationInfoBandRenderer.render(displayText, prevText, nextText, lineColor, flip, bandWidth, bandHeight, rawFont, latinRawFont, fontSize, latinFontRatio, gapRatio, textColor, rectColor, rectLeft, rectLength, rectHeight, rightGap, margin, prevFontSize, prevMaxWidth, prevMaxHeight);
 			if (nativeImage == null) {
 				id = DynamicTextureCache.instance.getStationName(stationName, bandWidth / bandHeight).identifier;
 			} else {
@@ -376,27 +428,54 @@ public class CustomFontTextureCache {
 	}
 
 	private Font getRawFont(FontType fontType) {
-		Font rawFont = rawFonts.get(fontType);
+		if (fontType == null) return null;
+		final FontType canonical = fontType.canonical();
+		Font rawFont = rawFonts.get(canonical);
 		if (rawFont == null) {
-			rawFont = loadFont(fontType);
-			if (rawFont != null) {
-				rawFonts.put(fontType, rawFont);
-			}
+			rawFont = loadFont(canonical);
+			rawFonts.put(canonical, rawFont);
 		}
 		return rawFont;
 	}
 
 	private Font loadFont(FontType fontType) {
-		try (InputStream is = getClass().getResourceAsStream(fontType.path)) {
-			if (is == null) {
-				LOGGER.error("Font file not found: {} ({})", fontType.path, fontType.displayName);
-				return null;
+		// Resource packs take precedence and are read through MTR's resource helper.
+		try {
+			final byte[][] holder = new byte[1][];
+			ResourceManagerHelper.readResource(fontType.resourceId(), stream -> {
+				try {
+					// Java 8 compatible read (1.16.5 is compiled with Java 8).
+					final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+					final byte[] chunk = new byte[8192];
+					int read;
+					while ((read = stream.read(chunk)) > 0) {
+						buffer.write(chunk, 0, read);
+					}
+					holder[0] = buffer.toByteArray();
+				} catch (IOException ignored) {
+				}
+			});
+			if (holder[0] != null && holder[0].length > 0) {
+				final Font font = Font.createFont(Font.TRUETYPE_FONT, new ByteArrayInputStream(holder[0]));
+				LOGGER.info("Font [{}] loaded from resource pack: {}", fontType.name(), fontType.resourceId());
+				return font;
 			}
-			return Font.createFont(Font.TRUETYPE_FONT, is);
+		} catch (Throwable t) {
+			LOGGER.warn("Font [{}] resource-pack load failed: {}", fontType.name(), t.toString());
+		}
+		// Bundled classpath fallback.
+		try (InputStream is = getClass().getResourceAsStream(fontType.path)) {
+			if (is != null) {
+				return Font.createFont(Font.TRUETYPE_FONT, is);
+			}
+			LOGGER.error("Font file not found: {} ({})", fontType.path, fontType.displayName);
 		} catch (Exception e) {
 			LOGGER.error("Failed to load font [{}] from {}", fontType.name(), fontType.path, e);
-			return null;
 		}
+		// Last-resort fallback: never return null, preserving readable text.
+		final Font fallback = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+		LOGGER.error("Font [{}] unavailable; using system logical font '{}'", fontType.name(), fallback.getFamily());
+		return fallback;
 	}
 
 	private Identifier registerTexture(NativeImage nativeImage, String prefix) {

@@ -5,6 +5,7 @@ import com.Nanbin.client.ClientData.NanbinClientConfig;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutFrame;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutPainter;
 import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignRegistry;
+import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignWithText;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTJsLayoutBake;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutPreview;
 import com.Nanbin.client.JavaScriptSupport.JSSignConfig;
@@ -102,10 +103,6 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			"arrow_left_up", "arrow_right_up", "arrow_right_down", "arrow_left_down",
 			"arrow_ahead_left", "arrow_ahead_right", "arrow_back_left", "arrow_back_right"
 	};
-	/** 方向图标显示字符（MC 字体可能缺字时退化为文字标签）。 */
-	private static final String[] DIRECTION_GLYPHS = {
-			"↑", "↓", "←", "→", "↖", "↗", "↘", "↙", "⇠", "⇢", "↺", "↻"
-	};
 	/** 20 个服务设施图标 id（与网页 js/icons.js 一致）。 */
 	private static final String[] SERVICE_ICONS = {
 			"accessible", "accessible_elevator_platform", "accessible_passage", "accessible_ramp",
@@ -113,10 +110,18 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			"exit_right", "metro", "monorail", "no_entry", "nursing", "restroom",
 			"stairs", "tickets", "train", "waiting"
 	};
-	/** 服务图标显示字符（缩略图占位，图标选择网格里也会用贴图，由渲染层负责最终显示）。 */
-	private static final String[] SERVICE_GLYPHS = {
-			"♿", "♿", "♿", "♿", "♿", "✓", "铁", "↕", "出", "←", "→", "地", "单", "⊘", "婴", "卫", "梯", "票", "车", "候"
+	/**
+	 * 八向箭头的分段按钮图标（顺序与 {@link #arrowDirectionIndex} 一致）。
+	 * 用 GUI 图片图标替代 {@code ←↖↑} 等字形，避免字体缺字。
+	 */
+	private static final CRTEditorIcons.Icon[] ARROW_SEGMENT_ICONS = {
+			CRTEditorIcons.Icon.ARROW_LEFT, CRTEditorIcons.Icon.ARROW_LEFT_UP,
+			CRTEditorIcons.Icon.ARROW_UP, CRTEditorIcons.Icon.ARROW_RIGHT_UP,
+			CRTEditorIcons.Icon.ARROW_RIGHT, CRTEditorIcons.Icon.ARROW_RIGHT_DOWN,
+			CRTEditorIcons.Icon.ARROW_DOWN, CRTEditorIcons.Icon.ARROW_LEFT_DOWN
 	};
+	/** 八向分段按钮的等长占位标签（图标模式下不绘制文字，只用于命中/分段计算）。 */
+	private static final String[] ARROW_SEGMENT_LABELS = {"", "", "", "", "", "", "", ""};
 
 	/** 右栏三种模式（与网页 panelMode 一致）。 */
 	private enum RightMode {
@@ -311,8 +316,9 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			this.h = h;
 		}
 
+		/** 删除按钮（预设卡片右上角，16×16 图片图标）。 */
 		private Rect deleteRect(int screenY) {
-			return new Rect(x + w - 18, screenY + 4, 12, 12);
+			return new Rect(x + w - 22, screenY + 4, 16, 16);
 		}
 	}
 
@@ -344,6 +350,14 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 	/** 图标选择器缩略图烘焙行高（图标是正方形，画到小格子里）。 */
 	private static final float ICON_THUMB_ROW_HEIGHT = 32.0F;
 	private static final long THUMB_BAKE_RETRY_MS = 1000L;
+
+	/**
+	 * 英文字号 / 内容尺寸的近似值，仅用于画布未就绪时的宽度估算（命中测试 / 兜底几何）。
+	 *
+	 * <p>渲染端按重庆标准「英文 cap 高 = 中文字高 / 2」动态推导，PuHuiTi 实测结果为 0.4133；
+	 * 这里同步该比例，保证兜底几何与正式布局宽度一致。</p>
+	 */
+	private static final float EN_APPROX_RATIO = 0.4133F;
 
 	/** 一张缩略图烘焙结果及其失败退避时间。 */
 	private static final class ThumbnailEntry {
@@ -393,6 +407,9 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		this.layout = layout == null ? CRTSignLayout.createBlank(8) : layout;
 		this.data = data == null ? CRTSignDataContext.EMPTY : data;
 		this.host = host;
+		// 牌面几何（牌宽 / 行高 / 宽度模式）由方块牌面决定，编辑器内不可手改；
+		// 正常情况下 ClientPacketHelper 打开前已归一，这里再兜一次，兼容外部直接构造。
+		this.layout.normalizeGeometry(this.host == null ? 0 : this.host.getSignCells());
 		this.cacheKey = "crt_editor:" + this.signPos.toShortString();
 		// 配置屏幕里的「深色模式」开关（默认浅色）
 		CRTEditorTheme.applyDarkMode(NanbinClientConfig.isDarkMode());
@@ -481,18 +498,18 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		}
 	}
 
-	/** 左栏卡片/分类标题（内容坐标；渲染时加左栏滚动偏移）。 */
+	/**
+	 * 左栏元素卡片（内容坐标；渲染时加左栏滚动偏移）。
+	 *
+	 * <p>纯图标卡片：只有「缩略图 + 名称 tooltip」，没有名称文字、没有字符图标、没有分类标题。
+	 * {@link #label} 只在 tooltip 里出现（可本地化、可裁剪）。</p>
+	 */
 	private static final class PaletteItem {
-		private final boolean header;
 		private final String label;
 		@Nullable
 		private final CRTSignElementType type;
 		@Nullable
 		private final String iconId;
-		@Nullable
-		private final String glyph;
-		@Nullable
-		private final String subLabel;
 		/** 卡片缩略图用的示例元素（真实渲染，添加到画布时深拷贝）。 */
 		@Nullable
 		private CRTSignElement prototype;
@@ -501,14 +518,10 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		private int w;
 		private int h;
 
-		private PaletteItem(boolean header, String label, @Nullable CRTSignElementType type, @Nullable String iconId,
-				@Nullable String glyph, @Nullable String subLabel) {
-			this.header = header;
+		private PaletteItem(String label, @Nullable CRTSignElementType type, @Nullable String iconId) {
 			this.label = label;
 			this.type = type;
 			this.iconId = iconId;
-			this.glyph = glyph;
-			this.subLabel = subLabel;
 		}
 	}
 
@@ -581,7 +594,7 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 	private static final int TOOLBAR_MOVE_RIGHT = 1;
 	private static final int TOOLBAR_COPY = 2;
 	private static final int TOOLBAR_DELETE = 3;
-	private static final int TOOLBAR_BUTTON_SIZE = 15;
+	private static final int TOOLBAR_BUTTON_SIZE = 16;
 	private static final int TOOLBAR_GAP = 2;
 	private static final int TOOLBAR_PADDING = 2;
 	/** 内边距拖拽：8 个 GUI 像素 = 0.05 行高比例（网页 §6.7）。 */
@@ -842,59 +855,69 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 	private void rebuildTopBar() {
 		topWidgets.clear();
 		int right = getWidthMapped() - 4;
-		final CRTEditorWidgets.Button close = addTopButton(right, 38, tr("gui.nanbin.crt_editor.close"), CRTEditorWidgets.ButtonStyle.SECONDARY, this::onClose2);
-		right = close.x - 4;
-		final CRTEditorWidgets.Button redo = addTopButton(right, 34, tr("gui.nanbin.crt_editor.redo"), CRTEditorWidgets.ButtonStyle.TOOL, this::redo);
+		final CRTEditorWidgets.Button close = addTopIconButton(right, CRTEditorIcons.Icon.CLOSE, this::onClose2);
+		close.tooltip = tr("gui.nanbin.crt_editor.close");
+		right = close.x - 3;
+		final CRTEditorWidgets.Button redo = addTopIconButton(right, CRTEditorIcons.Icon.REDO, this::redo);
 		redo.enabled = history.canRedo();
-		right = redo.x - 4;
-		final CRTEditorWidgets.Button undo = addTopButton(right, 34, tr("gui.nanbin.crt_editor.undo"), CRTEditorWidgets.ButtonStyle.TOOL, this::undo);
+		redo.tooltip = tr("gui.nanbin.crt_editor.redo");
+		right = redo.x - 3;
+		final CRTEditorWidgets.Button undo = addTopIconButton(right, CRTEditorIcons.Icon.UNDO, this::undo);
 		undo.enabled = history.canUndo();
+		undo.tooltip = tr("gui.nanbin.crt_editor.undo");
 
-		// 侧栏折叠按钮移到面板标题栏右侧（与网页的面板头图标按钮一致），顶栏只留编辑动作
+		// 侧栏折叠按钮移到面板标题栏右侧，顶栏只留编辑动作
 		final int headerY = TOP_BAR_HEIGHT + (PANEL_HEADER_HEIGHT - 16) / 2;
 		if (leftCollapsed) {
-			final CRTEditorWidgets.Button expandLeft = new CRTEditorWidgets.Button(14, 16, "›", CRTEditorWidgets.ButtonStyle.ICON, () -> {
-				leftCollapsed = false;
-				updateLayout();
-				widgetsDirty = true;
-			});
-			expandLeft.setBounds(2, headerY, 14);
+			final CRTEditorWidgets.Button expandLeft = new CRTEditorWidgets.Button(16, 16, null,
+					CRTEditorWidgets.ButtonStyle.ICON, () -> {
+						leftCollapsed = false;
+						updateLayout();
+						widgetsDirty = true;
+					}).setIcon(CRTEditorIcons.Icon.CHEVRON_RIGHT);
+			expandLeft.setBounds(2, headerY, 16);
 			expandLeft.tooltip = tr("gui.nanbin.crt_editor.toggle_elements");
 			topWidgets.add(expandLeft);
 		} else if (leftHeaderRect.w > 30) {
-			final CRTEditorWidgets.Button collapseLeft = new CRTEditorWidgets.Button(14, 16, "‹", CRTEditorWidgets.ButtonStyle.ICON, () -> {
-				leftCollapsed = true;
-				updateLayout();
-				widgetsDirty = true;
-			});
-			collapseLeft.setBounds(leftHeaderRect.x + leftHeaderRect.w - 18, headerY, 14);
+			final CRTEditorWidgets.Button collapseLeft = new CRTEditorWidgets.Button(16, 16, null,
+					CRTEditorWidgets.ButtonStyle.ICON, () -> {
+						leftCollapsed = true;
+						updateLayout();
+						widgetsDirty = true;
+					}).setIcon(CRTEditorIcons.Icon.CHEVRON_LEFT);
+			collapseLeft.setBounds(leftHeaderRect.x + leftHeaderRect.w - 20, headerY, 16);
 			collapseLeft.tooltip = tr("gui.nanbin.crt_editor.toggle_elements");
 			topWidgets.add(collapseLeft);
 		}
 		if (rightCollapsed) {
-			final CRTEditorWidgets.Button expandRight = new CRTEditorWidgets.Button(14, 16, "‹", CRTEditorWidgets.ButtonStyle.ICON, () -> {
-				rightCollapsed = false;
-				updateLayout();
-				widgetsDirty = true;
-			});
-			expandRight.setBounds(getWidthMapped() - 16, headerY, 14);
+			final CRTEditorWidgets.Button expandRight = new CRTEditorWidgets.Button(16, 16, null,
+					CRTEditorWidgets.ButtonStyle.ICON, () -> {
+						rightCollapsed = false;
+						updateLayout();
+						widgetsDirty = true;
+					}).setIcon(CRTEditorIcons.Icon.CHEVRON_LEFT);
+			expandRight.setBounds(getWidthMapped() - 18, headerY, 16);
 			expandRight.tooltip = tr("gui.nanbin.crt_editor.toggle_props");
 			topWidgets.add(expandRight);
 		} else if (rightHeaderRect.w > 30) {
-			final CRTEditorWidgets.Button collapseRight = new CRTEditorWidgets.Button(14, 16, "›", CRTEditorWidgets.ButtonStyle.ICON, () -> {
-				rightCollapsed = true;
-				updateLayout();
-				widgetsDirty = true;
-			});
-			collapseRight.setBounds(rightHeaderRect.x + rightHeaderRect.w - 18, headerY, 14);
+			final CRTEditorWidgets.Button collapseRight = new CRTEditorWidgets.Button(16, 16, null,
+					CRTEditorWidgets.ButtonStyle.ICON, () -> {
+						rightCollapsed = true;
+						updateLayout();
+						widgetsDirty = true;
+					}).setIcon(CRTEditorIcons.Icon.CHEVRON_RIGHT);
+			collapseRight.setBounds(rightHeaderRect.x + rightHeaderRect.w - 20, headerY, 16);
 			collapseRight.tooltip = tr("gui.nanbin.crt_editor.toggle_props");
 			topWidgets.add(collapseRight);
 		}
 	}
 
-	private CRTEditorWidgets.Button addTopButton(int rightEdge, int width, String label, CRTEditorWidgets.ButtonStyle style, Runnable action) {
-		final CRTEditorWidgets.Button button = new CRTEditorWidgets.Button(width, 18, label, style, action);
-		button.setBounds(rightEdge - width, (TOP_BAR_HEIGHT - 18) / 2, width);
+	/** Fixed-size icon action for the top bar. */
+	private CRTEditorWidgets.Button addTopIconButton(int rightEdge, CRTEditorIcons.Icon icon, Runnable action) {
+		final int size = 18;
+		final CRTEditorWidgets.Button button = new CRTEditorWidgets.Button(size, size, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, action).setIcon(icon);
+		button.setBounds(rightEdge - size, (TOP_BAR_HEIGHT - size) / 2, size);
 		topWidgets.add(button);
 		return button;
 	}
@@ -904,33 +927,39 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 	private void rebuildCenterWidgets() {
 		centerWidgets.clear();
 		final int y = centerToolbarRect.y + 5;
+		final int button = 24;
+		final int gap = 2;
 		int x = centerToolbarRect.x + 6;
 		final boolean hasElements = layout.elementCount() > 0;
 		final boolean hasSelection = !selection.isEmpty();
 
-		final CRTEditorWidgets.Button selectAll = new CRTEditorWidgets.Button(40, 18, tr("gui.nanbin.crt_editor.select_all"), CRTEditorWidgets.ButtonStyle.TOOL, this::selectAll);
-		selectAll.setBounds(x, y, 40);
+		final CRTEditorWidgets.Button selectAll = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, this::selectAll).setIcon(CRTEditorIcons.Icon.SELECT_ALL);
+		selectAll.setBounds(x, y, button);
 		selectAll.enabled = hasElements;
 		selectAll.tooltip = tr("gui.nanbin.crt_editor.select_all.tip");
 		centerWidgets.add(selectAll);
-		x += 43;
+		x += button + gap;
 
-		final CRTEditorWidgets.Button copy = new CRTEditorWidgets.Button(38, 18, tr("gui.nanbin.crt_editor.copy"), CRTEditorWidgets.ButtonStyle.TOOL, () -> copySelection(false));
-		copy.setBounds(x, y, 38);
+		final CRTEditorWidgets.Button copy = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, () -> copySelection(false)).setIcon(CRTEditorIcons.Icon.COPY);
+		copy.setBounds(x, y, button);
 		copy.enabled = hasSelection;
 		copy.tooltip = tr("gui.nanbin.crt_editor.copy.tip");
 		centerWidgets.add(copy);
-		x += 41;
+		x += button + gap;
 
-		final CRTEditorWidgets.Button cut = new CRTEditorWidgets.Button(38, 18, tr("gui.nanbin.crt_editor.cut"), CRTEditorWidgets.ButtonStyle.TOOL, () -> copySelection(true));
-		cut.setBounds(x, y, 38);
+		final CRTEditorWidgets.Button cut = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, () -> copySelection(true)).setIcon(CRTEditorIcons.Icon.CUT);
+		cut.setBounds(x, y, button);
 		cut.enabled = hasSelection;
 		cut.tooltip = tr("gui.nanbin.crt_editor.cut.tip");
 		centerWidgets.add(cut);
-		x += 41;
+		x += button + gap;
 
-		final CRTEditorWidgets.Button paste = new CRTEditorWidgets.Button(38, 18, tr("gui.nanbin.crt_editor.paste"), CRTEditorWidgets.ButtonStyle.TOOL, this::pasteClipboard);
-		paste.setBounds(x, y, 38);
+		final CRTEditorWidgets.Button paste = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, this::pasteClipboard).setIcon(CRTEditorIcons.Icon.PASTE);
+		paste.setBounds(x, y, button);
 		paste.enabled = clipboardJson != null;
 		paste.tooltip = tr("gui.nanbin.crt_editor.paste.tip");
 		centerWidgets.add(paste);
@@ -938,64 +967,63 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		// 底栏第一行：整牌级四按钮（复制整牌 / 粘贴整牌 / 清空整牌 / 撤销）
 		final int boardRowY = centerBottomRect.y + 4;
 		int boardX = centerBottomRect.x + 8;
-		final CRTEditorWidgets.Button copyBoard = new CRTEditorWidgets.Button(54, 18, tr("gui.nanbin.crt_editor.board.copy"), CRTEditorWidgets.ButtonStyle.TOOL, this::copyBoardAction);
-		copyBoard.setBounds(boardX, boardRowY, 54);
+		final CRTEditorWidgets.Button copyBoard = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, this::copyBoardAction).setIcon(CRTEditorIcons.Icon.BOARD_COPY);
+		copyBoard.setBounds(boardX, boardRowY, button);
 		copyBoard.tooltip = tr("gui.nanbin.crt_editor.board.copy.tip");
 		centerWidgets.add(copyBoard);
-		boardX += 57;
-		final CRTEditorWidgets.Button pasteBoard = new CRTEditorWidgets.Button(54, 18, tr("gui.nanbin.crt_editor.board.paste"), CRTEditorWidgets.ButtonStyle.TOOL, this::pasteBoardAction);
-		pasteBoard.setBounds(boardX, boardRowY, 54);
+		boardX += button + gap;
+		final CRTEditorWidgets.Button pasteBoard = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, this::pasteBoardAction).setIcon(CRTEditorIcons.Icon.BOARD_PASTE);
+		pasteBoard.setBounds(boardX, boardRowY, button);
 		pasteBoard.enabled = boardClipboardJson != null;
 		pasteBoard.tooltip = tr("gui.nanbin.crt_editor.board.paste.tip");
 		centerWidgets.add(pasteBoard);
-		boardX += 57;
-		final CRTEditorWidgets.Button clearBoard = new CRTEditorWidgets.Button(54, 18, tr("gui.nanbin.crt_editor.board.clear"), CRTEditorWidgets.ButtonStyle.TOOL, this::clearSignAction);
-		clearBoard.setBounds(boardX, boardRowY, 54);
+		boardX += button + gap;
+		final CRTEditorWidgets.Button clearBoard = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, this::clearSignAction).setIcon(CRTEditorIcons.Icon.BOARD_CLEAR);
+		clearBoard.setBounds(boardX, boardRowY, button);
 		clearBoard.enabled = layout.elementCount() > 0;
 		clearBoard.tooltip = tr("gui.nanbin.crt_editor.board.clear.tip");
 		centerWidgets.add(clearBoard);
-		boardX += 57;
-		final CRTEditorWidgets.Button undoBoard = new CRTEditorWidgets.Button(40, 18, tr("gui.nanbin.crt_editor.board.undo"), CRTEditorWidgets.ButtonStyle.TOOL, this::undo);
-		undoBoard.setBounds(boardX, boardRowY, 40);
+		boardX += button + gap;
+		final CRTEditorWidgets.Button undoBoard = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, this::undo).setIcon(CRTEditorIcons.Icon.UNDO);
+		undoBoard.setBounds(boardX, boardRowY, button);
 		undoBoard.enabled = history.canUndo();
 		undoBoard.tooltip = tr("gui.nanbin.crt_editor.board.undo.tip");
 		centerWidgets.add(undoBoard);
 
 		// 底栏第二行：添加行（左）+ 缩放（右）
 		final int bottomY = centerBottomRect.y + 26;
-		final CRTEditorWidgets.Button addRow = new CRTEditorWidgets.Button(96, 18, tr("gui.nanbin.crt_editor.add_row"), CRTEditorWidgets.ButtonStyle.DASHED, this::addRowAction);
-		addRow.setBounds(centerBottomRect.x + 8, bottomY, 96);
+		final CRTEditorWidgets.Button addRow = new CRTEditorWidgets.Button(button, 18, null,
+				CRTEditorWidgets.ButtonStyle.DASHED, this::addRowAction).setIcon(CRTEditorIcons.Icon.ADD_ROW);
+		addRow.setBounds(centerBottomRect.x + 8, bottomY, button);
 		addRow.tooltip = tr("gui.nanbin.crt_editor.add_row.tip");
 		centerWidgets.add(addRow);
 
 		int zoomRight = centerBottomRect.x + centerBottomRect.w - 6;
-		final CRTEditorWidgets.Button zoomBadge = new CRTEditorWidgets.Button(46, 16, Math.round(canvasZoom * 100.0F) + "%", CRTEditorWidgets.ButtonStyle.TOOL, this::resetCanvasZoom);
+		final int zoomSize = 18;
+		final CRTEditorWidgets.Button zoomBadge = new CRTEditorWidgets.Button(46, zoomSize,
+				Math.round(canvasZoom * 100.0F) + "%", CRTEditorWidgets.ButtonStyle.TOOL, this::resetCanvasZoom);
 		zoomBadge.setBounds(zoomRight - 46, bottomY, 46);
 		zoomBadge.tooltip = tr("gui.nanbin.crt_editor.zoom.tip");
 		centerWidgets.add(zoomBadge);
-		zoomRight -= 49;
-		final CRTEditorWidgets.Button zoomIn = new CRTEditorWidgets.Button(16, 16, "+", CRTEditorWidgets.ButtonStyle.TOOL, () -> changeCanvasZoom(1.15F));
-		zoomIn.setBounds(zoomRight - 16, bottomY, 16);
+		zoomRight -= 46 + 3;
+		final CRTEditorWidgets.Button zoomIn = new CRTEditorWidgets.Button(zoomSize, zoomSize, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, () -> changeCanvasZoom(1.15F)).setIcon(CRTEditorIcons.Icon.ZOOM_IN);
+		zoomIn.setBounds(zoomRight - zoomSize, bottomY, zoomSize);
+		zoomIn.tooltip = tr("gui.nanbin.crt_editor.zoom.in");
 		centerWidgets.add(zoomIn);
-		zoomRight -= 18;
-		final CRTEditorWidgets.Button zoomOut = new CRTEditorWidgets.Button(16, 16, "−", CRTEditorWidgets.ButtonStyle.TOOL, () -> changeCanvasZoom(1.0F / 1.15F));
-		zoomOut.setBounds(zoomRight - 16, bottomY, 16);
+		zoomRight -= zoomSize + 2;
+		final CRTEditorWidgets.Button zoomOut = new CRTEditorWidgets.Button(zoomSize, zoomSize, null,
+				CRTEditorWidgets.ButtonStyle.TOOL, () -> changeCanvasZoom(1.0F / 1.15F)).setIcon(CRTEditorIcons.Icon.ZOOM_OUT);
+		zoomOut.setBounds(zoomRight - zoomSize, bottomY, zoomSize);
+		zoomOut.tooltip = tr("gui.nanbin.crt_editor.zoom.out");
 		centerWidgets.add(zoomOut);
 	}
 
 	// ================================================================ 左栏元素卡片（内容坐标）
-
-	private void addPaletteHeader(String label, int x, int y) {
-		final PaletteItem item = new PaletteItem(true, label, null, null, null, null);
-		item.x = x;
-		item.y = y;
-		item.w = Math.max(1, leftPanelRect.w - CRTEditorWidgets.PANEL_PADDING * 2);
-		item.h = PALETTE_HEADER_HEIGHT;
-		paletteItems.add(item);
-	}
-
-	/** 左栏分类标题高度（1.15× 字号，比正文行高略高）。 */
-	private static final int PALETTE_HEADER_HEIGHT = 13;
 
 	private void rebuildPalette() {
 		paletteItems.clear();
@@ -1051,65 +1079,69 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		rebuildPalette();
 	}
 
-	/** 「元素」页签：分类卡片（真实渲染缩略图）。 */
+	/**
+	 * 「元素」页签。
+	 *
+	 * <p><b>纯图标面板</b>：不再绘制元素名称、字符图标，也不再绘制分类标题
+	 * （方向指示 / 标识与文字 / 图标与间隔…）。每张卡片只显示真实烘焙的元素缩略图，
+	 * 名称只放在 tooltip 里（tooltip 文本可本地化、可裁剪），
+	 * 因此任何语言下左栏的卡片位置和尺寸都完全一致。</p>
+	 */
 	private void buildElementsTab(int contentW) {
 		final int x0 = 0;
 		int y = 0;
+		final int gap = 3;
+		/** 组与组之间的留白（替代原来的分类标题高度）。 */
+		final int groupGap = 8;
 
 		// ── 方向指示（12 个图标，4 列） ──
-		addPaletteHeader(tr("gui.nanbin.crt_editor.category.direction"), x0, y);
-		y += PALETTE_HEADER_HEIGHT + 4;
-		final int directionGap = 3;
-		final int directionWidth = (contentW - directionGap * 3) / 4;
+		final int directionWidth = (contentW - gap * 3) / 4;
 		final int directionHeight = 30;
 		for (int i = 0; i < DIRECTION_ICONS.length; i++) {
-			final PaletteItem item = new PaletteItem(false, directionName(DIRECTION_ICONS[i]), CRTSignElementType.ICON,
-					DIRECTION_ICONS[i], DIRECTION_GLYPHS[i], null);
-			item.x = x0 + (i % 4) * (directionWidth + directionGap);
-			item.y = y + (i / 4) * (directionHeight + directionGap);
+			final PaletteItem item = new PaletteItem(directionName(DIRECTION_ICONS[i]), CRTSignElementType.ICON,
+					DIRECTION_ICONS[i]);
+			item.x = x0 + (i % 4) * (directionWidth + gap);
+			item.y = y + (i / 4) * (directionHeight + gap);
 			item.w = directionWidth;
 			item.h = directionHeight;
 			paletteItems.add(item);
 		}
-		y += 3 * (directionHeight + directionGap) + 6;
+		y += 3 * (directionHeight + gap) + groupGap;
 
-		// ── 标识与文字 ──
-		addPaletteHeader(tr("gui.nanbin.crt_editor.category.signs"), x0, y);
-		y += PALETTE_HEADER_HEIGHT + 4;
+		// ── 标识与文字（2 列，纯缩略图） ──
 		final CRTSignElementType[] textTypes = {
 				CRTSignElementType.NUMBER_LINE, CRTSignElementType.TEXT_LINE, CRTSignElementType.BIG_NUMBER,
 				CRTSignElementType.ENTRANCE, CRTSignElementType.EXIT, CRTSignElementType.EXIT_INFO,
 				CRTSignElementType.ROUTE_INFO,
-				CRTSignElementType.BILINGUAL_TEXT, CRTSignElementType.SMALL_BILINGUAL_TEXT
+				CRTSignElementType.BILINGUAL_TEXT, CRTSignElementType.SMALL_BILINGUAL_TEXT,
+				CRTSignElementType.BILINGUAL_GRID
 		};
-		final int cardWidth = (contentW - directionGap) / 2;
-		final int cardHeight = 36;
+		final int cardWidth = (contentW - gap) / 2;
+		final int cardHeight = 34;
 		for (int i = 0; i < textTypes.length; i++) {
-			final PaletteItem item = new PaletteItem(false, elementTypeName(textTypes[i]), textTypes[i], null, null, null);
-			item.x = x0 + (i % 2) * (cardWidth + directionGap);
-			item.y = y + (i / 2) * (cardHeight + directionGap);
+			final PaletteItem item = new PaletteItem(elementTypeName(textTypes[i]), textTypes[i], null);
+			item.x = x0 + (i % 2) * (cardWidth + gap);
+			item.y = y + (i / 2) * (cardHeight + gap);
 			item.w = cardWidth;
 			item.h = cardHeight;
 			paletteItems.add(item);
 		}
-		y += ((textTypes.length + 1) / 2) * (cardHeight + directionGap) + 6;
+		y += ((textTypes.length + 1) / 2) * (cardHeight + gap) + groupGap;
 
 		// ── 图标与间隔 ──
-		addPaletteHeader(tr("gui.nanbin.crt_editor.category.misc"), x0, y);
-		y += PALETTE_HEADER_HEIGHT + 4;
-		final PaletteItem iconItem = new PaletteItem(false, tr("gui.nanbin.crt_editor.element.icon"), CRTSignElementType.ICON, "elevator", "↕", null);
+		final PaletteItem iconItem = new PaletteItem(tr("gui.nanbin.crt_editor.element.icon"), CRTSignElementType.ICON, "elevator");
 		iconItem.x = x0;
 		iconItem.y = y;
 		iconItem.w = cardWidth;
 		iconItem.h = cardHeight;
 		paletteItems.add(iconItem);
-		final PaletteItem spaceItem = new PaletteItem(false, tr("gui.nanbin.crt_editor.element.space"), CRTSignElementType.SPACE, null, null, null);
-		spaceItem.x = x0 + cardWidth + directionGap;
+		final PaletteItem spaceItem = new PaletteItem(tr("gui.nanbin.crt_editor.element.space"), CRTSignElementType.SPACE, null);
+		spaceItem.x = x0 + cardWidth + gap;
 		spaceItem.y = y;
 		spaceItem.w = cardWidth;
 		spaceItem.h = cardHeight;
 		paletteItems.add(spaceItem);
-		y += cardHeight + 8;
+		y += cardHeight + groupGap;
 
 		// ── CRT 预设：仅显示当前资源包里真实存在的“图标+文字”牌（crt_signs.json 被清空时自动隐藏） ──
 		final java.util.List<CRTPresetCatalog.Entry> crtPresets = new java.util.ArrayList<>();
@@ -1118,22 +1150,20 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 				crtPresets.add(entry);
 			}
 		}
-		final int presetWidth = (contentW - directionGap) / 2;
+		final int presetWidth = (contentW - gap) / 2;
 		final int presetHeight = 40;
 		if (!crtPresets.isEmpty()) {
-			addPaletteHeader(tr("gui.nanbin.crt_editor.category.crt_presets"), x0, y);
-			y += PALETTE_HEADER_HEIGHT + 4;
 			for (int i = 0; i < crtPresets.size(); i++) {
 				final CRTPresetCatalog.Entry preset = crtPresets.get(i);
-				final PaletteItem presetItem = new PaletteItem(false, crtPresetLabel(preset), CRTSignElementType.ICON,
-						preset.signId, null, null);
-				presetItem.x = x0 + (i % 2) * (presetWidth + directionGap);
-				presetItem.y = y + (i / 2) * (presetHeight + directionGap);
+				final PaletteItem presetItem = new PaletteItem(crtPresetLabel(preset), CRTSignElementType.ICON,
+						preset.signId);
+				presetItem.x = x0 + (i % 2) * (presetWidth + gap);
+				presetItem.y = y + (i / 2) * (presetHeight + gap);
 				presetItem.w = presetWidth;
 				presetItem.h = presetHeight;
 				paletteItems.add(presetItem);
 			}
-			y += ((crtPresets.size() + 1) / 2) * (presetHeight + directionGap) + 6;
+			y += ((crtPresets.size() + 1) / 2) * (presetHeight + gap) + groupGap;
 		}
 
 		// ── 追加包标志：从 assets/<namespace>/crt_signs/*.json 或旧 crt_signs.json 加载、
@@ -1149,21 +1179,19 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			}
 		}
 		if (!extraSignIds.isEmpty()) {
-			addPaletteHeader(tr("gui.nanbin.crt_editor.category.addon_signs"), x0, y);
-			y += PALETTE_HEADER_HEIGHT + 4;
 			for (int i = 0; i < extraSignIds.size(); i++) {
 				final String signId = extraSignIds.get(i);
-				final PaletteItem addonItem = new PaletteItem(false, CRTSignRegistry.getSignLabel(signId),
-						CRTSignElementType.ICON, signId, null, null);
-				addonItem.x = x0 + (i % 2) * (presetWidth + directionGap);
-				addonItem.y = y + (i / 2) * (presetHeight + directionGap);
+				final PaletteItem addonItem = new PaletteItem(CRTSignRegistry.getSignLabel(signId),
+						CRTSignElementType.ICON, signId);
+				addonItem.x = x0 + (i % 2) * (presetWidth + gap);
+				addonItem.y = y + (i / 2) * (presetHeight + gap);
 				addonItem.w = presetWidth;
 				addonItem.h = presetHeight;
 				paletteItems.add(addonItem);
 			}
-			y += ((extraSignIds.size() + 1) / 2) * (presetHeight + directionGap) + 6;
+			y += ((extraSignIds.size() + 1) / 2) * (presetHeight + gap) + groupGap;
 		}
-		leftContentHeight = LEFT_TAB_AREA + y;
+		leftContentHeight = LEFT_TAB_AREA + Math.max(0, y - groupGap);
 
 		// 每张卡片准备一个示例元素，用真实渲染烘焙缩略图（添加时深拷贝）
 		for (final PaletteItem item : paletteItems) {
@@ -1199,7 +1227,7 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 
 	/** 给左栏卡片准备示例元素（方向图标/服务图标/各元素类型各一份）。 */
 	private static void assignPalettePrototype(PaletteItem item) {
-		if (item.header || item.type == null || item.type == CRTSignElementType.SPACE) {
+		if (item.type == null || item.type == CRTSignElementType.SPACE) {
 			return;
 		}
 		final CRTSignElement prototype = new CRTSignElement(item.type);
@@ -1431,7 +1459,7 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 	}
 
 	private void renderPresetTab(CRTEditorWidgets.Ctx c) {
-		enableScissor(leftBodyRect.x, leftBodyRect.y + LEFT_TAB_AREA,
+		enableScissorRect(leftBodyRect.x, leftBodyRect.y + LEFT_TAB_AREA,
 				leftBodyRect.x + leftBodyRect.w - SCROLLBAR_WIDTH - 1, leftBodyRect.y + leftBodyRect.h);
 		if (presetCards.isEmpty()) {
 			final int centerX = leftPanelRect.x + leftPanelRect.w / 2 - SCROLLBAR_WIDTH / 2;
@@ -1454,40 +1482,39 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			c.fillRoundBordered(card.x, screenY, card.w, card.h, CRTEditorWidgets.RADIUS,
 					hover ? CRTEditorTheme.CARD_BG_HOVER : CRTEditorTheme.CARD_BG, deleteHover || hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.BORDER);
 			// 名称 + 元素数量
-			c.textClipped(card.preset.name, card.x + 6, screenY + 5, card.w - 28, hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT);
+			c.textClipped(card.preset.name, card.x + 6, screenY + 5, card.w - 40, hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT);
 			c.scaledTextClipped(tr("gui.nanbin.crt_editor.preset.count", card.preset.elements.size()),
 					card.x + 6, screenY + card.h - 13, card.w - 20, CRTEditorWidgets.FONT_SCALE_HINT, CRTEditorTheme.TEXT_DIM);
-			// 元素类型小色块（最多 6 个，看得出预设大概是什么）
-			final int chipY = screenY + 17;
+			// 元素类型小色块（最多 6 个，只看颜色和数量；不再打中文单字缩写）
+			final int chipY = screenY + 20;
 			int chipX = card.x + 6;
 			final int chipLimit = Math.min(6, card.preset.elements.size());
 			for (int i = 0; i < chipLimit; i++) {
 				final CRTSignElement element = card.preset.elements.get(i);
-				c.fillRoundBordered(chipX, chipY, 13, 13, 2.0F, elementChipColor(element), CRTEditorTheme.BORDER_SOFT);
-				c.textCentered(elementChipGlyph(element), chipX + 7, chipY + 2, chipColor(elementChipColor(element)));
-				chipX += 15;
+				c.fillRoundBordered(chipX, chipY, 10, 10, 0.0F, elementChipColor(element), CRTEditorTheme.BORDER_SOFT);
+				chipX += 12;
 			}
 			if (chipLimit > 0) {
 				chipX += 2;
 			}
 			if (card.preset.elements.size() > chipLimit) {
-				c.scaledTextClipped("…", chipX, chipY + 3, card.w - (chipX - card.x) - 20,
+				c.scaledTextClipped("…", chipX, chipY + 2, card.w - (chipX - card.x) - 20,
 						CRTEditorWidgets.FONT_SCALE_HINT, CRTEditorTheme.TEXT_DIM);
 			}
-			// 删除圆钮（右上角）
+			// 删除按钮（右上角，图片图标）
 			final Rect deleteRect = card.deleteRect(screenY);
-			c.fillRoundBordered(deleteRect.x, deleteRect.y, deleteRect.w, deleteRect.h, 3.0F,
+			c.fillRoundBordered(deleteRect.x, deleteRect.y, deleteRect.w, deleteRect.h, 0.0F,
 					armed || deleteHover ? 0xFFFEE2E2 : CRTEditorTheme.CONTROL_BG,
 					armed || deleteHover ? CRTEditorTheme.DANGER : CRTEditorTheme.BORDER);
-			c.textCentered("✕", deleteRect.x + deleteRect.w / 2, deleteRect.y + (deleteRect.h - CRTEditorWidgets.FONT_HEIGHT) / 2 + 1,
-					armed || deleteHover ? CRTEditorTheme.DANGER : CRTEditorTheme.TEXT_DIM);
+			CRTEditorIcons.drawIn(c, CRTEditorIcons.Icon.CLOSE, deleteRect.x, deleteRect.y, deleteRect.w, deleteRect.h,
+					armed || deleteHover ? CRTEditorIcons.State.DANGER : CRTEditorIcons.State.NORMAL);
 			if (deleteHover) {
 				c.setTooltip(tr("gui.nanbin.crt_editor.preset.delete_tip", card.preset.name));
 			} else if (hover) {
 				c.setTooltip(tr("gui.nanbin.crt_editor.preset.insert_tip"));
 			}
 		}
-		disableScissor();
+		disableScissorRect();
 	}
 
 	/** 预设卡片里的小色块底色（元素背景色或类型代表色）。 */
@@ -1521,53 +1548,12 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		}
 	}
 
-	private static int chipColor(int background) {
-		return ((background >> 24) & 0xFF) < 0x80 ? CRTEditorTheme.TEXT : contrastColor(background);
-	}
-
-	/** 预设卡片色块里的单字提示（类型缩写）。 */
-	private static String elementChipGlyph(CRTSignElement element) {
-		if (element == null) {
-			return "";
-		}
-		switch (element.type) {
-			case NUMBER_LINE:
-				return "线";
-			case TEXT_LINE:
-				return "文";
-			case BIG_NUMBER:
-				return "大";
-			case BILINGUAL_TEXT:
-				return "双";
-			case SMALL_BILINGUAL_TEXT:
-				return "小";
-			case ENTRANCE:
-				return "入";
-			case EXIT:
-				return "出";
-			case EXIT_INFO:
-				return "讯";
-			case ROUTE_INFO:
-				return "线";
-			case ICON:
-				return "图";
-			case ARROW:
-				return "箭";
-			case SPACE:
-			default:
-				return "空";
-		}
-	}
-
 	@Nullable
 	private PaletteItem paletteItemAt(double mouseX, double mouseY) {
 		if (leftPanelRect.w <= 0 || !leftBodyRect.contains(mouseX, mouseY)) {
 			return null;
 		}
 		for (final PaletteItem item : paletteItems) {
-			if (item.header) {
-				continue;
-			}
 			final int screenX = paletteScreenX(item);
 			final int screenY = paletteScreenY(item);
 			if (mouseX >= screenX && mouseX < screenX + item.w && mouseY >= screenY && mouseY < screenY + item.h) {
@@ -1585,7 +1571,7 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			renderPresetTab(c);
 			return;
 		}
-		enableScissor(leftBodyRect.x, leftBodyRect.y + LEFT_TAB_AREA,
+		enableScissorRect(leftBodyRect.x, leftBodyRect.y + LEFT_TAB_AREA,
 				leftBodyRect.x + leftBodyRect.w - SCROLLBAR_WIDTH - 1, leftBodyRect.y + leftBodyRect.h);
 		final int mouseX = lastMouseX;
 		final int mouseY = lastMouseY;
@@ -1593,13 +1579,6 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			final int screenX = paletteScreenX(item);
 			final int screenY = paletteScreenY(item);
 			if (screenY + item.h < leftBodyRect.y + LEFT_TAB_AREA || screenY > leftBodyRect.y + leftBodyRect.h) {
-				continue;
-			}
-			if (item.header) {
-				// 分组标题：1.15×（网页 .palette-category-title 12px），后接一条 1px 延伸横线
-				c.scaledTextClipped(item.label, screenX, screenY, item.w, CRTEditorWidgets.FONT_SCALE_GROUP, CRTEditorTheme.TEXT_DIM);
-				c.fill(screenX + c.scaledTextWidth(item.label, CRTEditorWidgets.FONT_SCALE_GROUP) + 6, screenY + 6,
-						leftPanelRect.x + leftPanelRect.w - CRTEditorWidgets.PANEL_PADDING, screenY + 7, CRTEditorTheme.BORDER_SOFT);
 				continue;
 			}
 			final boolean hover = mouseX >= screenX && mouseX < screenX + item.w && mouseY >= screenY && mouseY < screenY + item.h;
@@ -1610,31 +1589,21 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			if (dragging) {
 				c.fillRound(screenX + 1, screenY + 1, item.w - 2, item.h - 2, CRTEditorWidgets.RADIUS - 1, 0xFFDCE1E8);
 			}
-			if (item.type == CRTSignElementType.ICON && item.glyph != null && item.subLabel == null) {
-				// 方向图标小卡：整格显示真实图标缩略图（烘焙失败时退回字符）
-				if (!drawPaletteBakedThumb(c, item, screenX + 4, screenY + 3, item.w - 8, item.h - 6)) {
-					final float scale = 1.5F;
-					final int glyphWidth = c.scaledTextWidth(item.glyph, scale);
-					final int glyphHeight = Math.round(CRTEditorWidgets.FONT_HEIGHT * scale);
-					c.scaledText(item.glyph, screenX + (item.w - glyphWidth) / 2, screenY + (item.h - glyphHeight) / 2 + 1, scale,
-							hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT);
-				}
-			} else {
-				final int thumbX = screenX + 4;
-				final int thumbY = screenY + 3;
-				final int thumbW = item.w - 8;
-				final int thumbH = item.h - 15;
-				if (!drawPaletteBakedThumb(c, item, thumbX, thumbY, thumbW, thumbH)) {
-					drawPaletteThumbnailFallback(c, item, thumbX, thumbY, thumbW, thumbH);
-				}
-				c.textCenteredClipped(item.label, screenX + item.w / 2, screenY + item.h - CRTEditorWidgets.LINE_HEIGHT - 1, item.w - 5,
-						hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.TEXT_DIM);
+			// 纯图标面板：卡片里只画真实烘焙的元素缩略图，不画名称文字、不画字符图标
+			final int thumbX = screenX + 3;
+			final int thumbY = screenY + 3;
+			final int thumbW = Math.max(1, item.w - 6);
+			final int thumbH = Math.max(1, item.h - 6);
+			drawThumbBackdrop(c, thumbX, thumbY, thumbW, thumbH, item.prototype);
+			if (!drawPaletteBakedThumb(c, item, thumbX, thumbY, thumbW, thumbH)) {
+				drawPaletteThumbnailFallback(c, item, thumbX, thumbY, thumbW, thumbH);
 			}
 			if (hover) {
+				// 名称只放 tooltip：文本可本地化、可裁剪，任何语言都不影响卡片布局
 				c.setTooltip(tr("gui.nanbin.crt_editor.card.tip", item.label));
 			}
 		}
-		disableScissor();
+		disableScissorRect();
 	}
 
 	// ================================================================ 缩略图烘焙（真实元素渲染）
@@ -1719,64 +1688,117 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		return "pal:" + (item.type == null ? "?" : item.type.id) + (item.iconId == null ? "" : ":" + item.iconId);
 	}
 
-	/** 左栏卡片缩略图回退：烘焙不可用时的简化示意图（网页 .card-icon 的手绘近似）。 */
+	/**
+	 * 缩略图底板：按元素自身颜色选深 / 浅中性底，保证深色模式与浅色模式下都看得清。
+	 *
+	 * <p>左栏卡片底色与右栏图标卡底色都跟随主题（浅色 #FAFBFC / 深色 #2A313C），
+	 * 而元素烘焙缩略图是透明底：黑字/黑图标在深色卡片上会糊成一片，白字/浅色元素在浅色卡片上也会消失。
+	 * 这里先画一块与内容明暗相反的底板再叠缩略图，透明区域也由底板兜底。</p>
+	 */
+	private static void drawThumbBackdrop(CRTEditorWidgets.Ctx c, int x, int y, int w, int h, @Nullable CRTSignElement prototype) {
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		final int contentColor;
+		if (prototype == null) {
+			contentColor = 0xFF1F2733;
+		} else if (prototype.backgroundColor != null) {
+			contentColor = prototype.backgroundColor;
+		} else {
+			contentColor = prototype.color;
+		}
+		final boolean lightContent = isLightColor(contentColor);
+		// 浅色内容 → 深底板；深色内容 → 浅底板
+		c.fill(x, y, x + w, y + h, lightContent ? 0xFF39424F : 0xFFE9ECF1);
+		c.border(x, y, x + w, y + h, lightContent ? 0xFF5A6472 : 0xFFA9B2BE);
+	}
+
+	/** 颜色是否偏亮（决定缩略图底板取深色还是浅色）。 */
+	private static boolean isLightColor(int color) {
+		final int r = (color >> 16) & 0xFF;
+		final int g = (color >> 8) & 0xFF;
+		final int b = color & 0xFF;
+		return r * 299 + g * 587 + b * 114 > 128 * 1000;
+	}
+
+	/**
+	 * 左栏卡片缩略图回退：烘焙不可用（首帧 / 资源缺失）时的示意图。
+	 *
+	 * <p>只画几何色块与阿拉伯数字，<b>不画任何名称文字</b>：
+	 * 数字在各语言下一致，而「线路 / 出入口 / 图标」等标签在其它语言里缺字或长度不同，
+	 * 一律用灰色条示意文字位置即可，避免回退图也跟着变成语言相关的。</p>
+	 */
 	private void drawPaletteThumbnailFallback(CRTEditorWidgets.Ctx c, PaletteItem item, int x, int y, int w, int h) {
 		if (item.type == null) {
 			return;
 		}
 		final int centerY = y + h / 2;
+		final int bar = CRTEditorTheme.BORDER;
+		final int right = x + w - 2;
 		switch (item.type) {
 			case NUMBER_LINE:
-				c.fillRound(x + 2, centerY - 6, 9, 12, 2.0F, 0xFFFCD600);
-				c.textCenteredClipped("3", x + 6, centerY - 4, 9, 0xFF1F2733);
-				c.textClipped(tr("gui.nanbin.crt_editor.thumb.line"), x + 14, centerY - 4, w - 14, CRTEditorTheme.TEXT_DIM);
+				c.fill(x + 2, centerY - 6, x + 11, centerY + 6, 0xFFFCD600);
+				c.textCenteredClipped("3", x + 7, centerY - 4, 9, 0xFF1F2733);
+				c.fill(x + 14, centerY - 4, Math.max(x + 15, right - 6), centerY - 1, bar);
+				c.fill(x + 14, centerY + 1, Math.max(x + 15, right - 14), centerY + 3, bar);
 				break;
 			case TEXT_LINE:
-				c.fillRound(x + 2, centerY - 6, 20, 12, 2.0F, 0xFFF2A900);
-				c.textCenteredClipped(tr("gui.nanbin.crt_editor.thumb.loop"), x + 12, centerY - 4, 19, 0xFF1F2733);
+				c.fill(x + 2, centerY - 6, x + 7, centerY + 6, 0xFFF2A900);
+				c.fill(x + 10, centerY - 4, Math.max(x + 12, right - 6), centerY - 1, bar);
+				c.fill(x + 10, centerY + 1, Math.max(x + 12, right - 16), centerY + 3, bar);
 				break;
 			case BIG_NUMBER:
 				c.scaledText("4", x + w / 2 - 4, centerY - 7, 1.4F, CRTEditorTheme.TEXT);
 				break;
 			case BILINGUAL_TEXT:
-				c.textCenteredClipped(tr("gui.nanbin.crt_editor.thumb.station_zh"), x + w / 2, centerY - 7, w - 4, CRTEditorTheme.TEXT);
-				c.textCenteredClipped("Station", x + w / 2, centerY + 2, w - 4, CRTEditorTheme.TEXT_DIM);
-				break;
-			case SMALL_BILINGUAL_TEXT:
-				c.textCenteredClipped(tr("gui.nanbin.crt_editor.thumb.station_zh"), x + w / 2, centerY - 3, w - 4, CRTEditorTheme.TEXT);
-				c.textCenteredClipped("Station", x + w / 2, centerY + 4, w - 4, CRTEditorTheme.TEXT_DIM);
-				break;
-			case ENTRANCE:
-				c.fillRound(x + 2, centerY - 6, 13, 12, 2.0F, 0xFF2563EB);
-				c.textCenteredClipped("C", x + 8, centerY - 4, 13, 0xFFFFFFFF);
-				c.textClipped(tr("gui.nanbin.crt_editor.thumb.entrance"), x + 18, centerY - 4, w - 18, CRTEditorTheme.TEXT_DIM);
-				break;
-			case EXIT:
-				c.fillRound(x + 2, centerY - 6, 12, 12, 2.0F, 0xFFF7D917);
-				c.textCenteredClipped("1", x + 8, centerY - 4, 12, 0xFF1F2733);
-				c.textClipped(tr("gui.nanbin.crt_editor.thumb.exit"), x + 17, centerY - 4, w - 17, CRTEditorTheme.TEXT_DIM);
-				break;
-						case ROUTE_INFO: {
-				// 白底线路信息条：红条 1 + 蓝条 3 + 号线 / Line（真实缩略图烘焙不可用时的示意）
-				c.fillRound(x + 1, centerY - 7, w - 2, 14, 2.0F, 0xFFFFFFFF);
-				c.fillRound(x + 3, centerY - 6, 4, 12, 1.0F, 0xFFEE3C3E);
-				c.textClipped("1", x + 8, centerY - 4, 10, 0xFF221F1F);
-				c.fillRound(x + 20, centerY - 6, 4, 12, 1.0F, 0xFF0066B1);
-				c.textClipped("3", x + 25, centerY - 4, 10, 0xFF221F1F);
-				c.textClipped(tr("gui.nanbin.crt_editor.thumb.route_info"), x + 38, centerY - 4, Math.max(8, w - 40), 0xFF221F1F);
+			case SMALL_BILINGUAL_TEXT: {
+				final int lineHeight = item.type == CRTSignElementType.BILINGUAL_TEXT ? 3 : 2;
+				final int half = Math.max(6, (w - 8) / 2);
+				c.fill(x + (w - half) / 2, centerY - 7, x + (w + half) / 2, centerY - 7 + lineHeight, CRTEditorTheme.TEXT_DIM);
+				c.fill(x + (w - half + 4) / 2, centerY + 2, x + (w + half - 4) / 2, centerY + 2 + lineHeight, bar);
 				break;
 			}
-case EXIT_INFO:
-				// 黄底信息条：↑ + 1/2 + 出口 / Exit（真实缩略图烘焙不可用时的示意）
-				c.fillRound(x + 1, centerY - 7, w - 2, 14, 2.0F, 0xFFF7D917);
-				c.textClipped("↑", x + 3, centerY - 4, 8, 0xFF1F2733);
-				c.textClipped("1/2", x + 12, centerY - 5, 22, 0xFF1F2733);
-				c.textClipped(tr("gui.nanbin.crt_editor.thumb.exit_info"), x + 32, centerY - 4, Math.max(8, w - 34), 0xFF1F2733);
+			case ENTRANCE:
+				c.fill(x + 2, centerY - 6, x + 15, centerY + 6, 0xFF2563EB);
+				c.textCenteredClipped("C", x + 8, centerY - 4, 12, 0xFFFFFFFF);
+				c.fill(x + 18, centerY - 4, Math.max(x + 19, right - 6), centerY + 3, bar);
+				break;
+			case EXIT:
+				c.fill(x + 2, centerY - 6, x + 14, centerY + 6, 0xFFF7D917);
+				c.textCenteredClipped("1", x + 8, centerY - 4, 11, 0xFF1F2733);
+				c.fill(x + 17, centerY - 4, Math.max(x + 18, right - 6), centerY + 3, bar);
+				break;
+			case ROUTE_INFO:
+				c.fill(x + 1, centerY - 7, right, centerY + 7, 0xFFFFFFFF);
+				c.fill(x + 3, centerY - 6, x + 7, centerY + 6, 0xFFEE3C3E);
+				c.fill(x + 19, centerY - 6, x + 23, centerY + 6, 0xFF0066B1);
+				c.fill(x + 27, centerY - 4, Math.max(x + 28, right - 6), centerY + 3, 0xFF221F1F);
+				break;
+			case EXIT_INFO:
+				c.fill(x + 1, centerY - 7, right, centerY + 7, 0xFFF7D917);
+				CRTEditorIcons.draw(c, CRTEditorIcons.Icon.ARROW_UP, x + 3, centerY - 8, CRTEditorIcons.State.NORMAL);
+				c.fill(x + 21, centerY - 4, Math.max(x + 22, right - 6), centerY + 3, 0xFF221F1F);
 				break;
 			case ICON:
-				c.fillRound(x + 2, centerY - 6, 12, 12, 2.0F, CRTEditorTheme.SURFACE_SOFT);
-				c.textClipped(tr("gui.nanbin.crt_editor.thumb.icon"), x + 17, centerY - 4, w - 17, CRTEditorTheme.TEXT_DIM);
+				// 通用「图标」占位：方框 + 中间小方块（不出现任何文字）
+				c.border(x + 2, centerY - 6, x + 16, centerY + 6, CRTEditorTheme.BORDER);
+				c.fill(x + 6, centerY - 2, x + 12, centerY + 4, CRTEditorTheme.TEXT_DIM);
+				c.fill(x + 19, centerY - 4, Math.max(x + 20, right - 6), centerY + 3, bar);
 				break;
+			case BILINGUAL_GRID: {
+				// 双层文字：两行、每行「中文条 + 英文条」示意（数字/色块不随语言变化）
+				final int zhH = 3;
+				final int enH = 2;
+				final int rowGap = 3;
+				final int top = centerY - 8;
+				final int half = Math.max(8, (w - 10) / 2);
+				for (int row = 0; row < 2; row++) {
+					final int rowTop = top + row * (zhH + enH + rowGap + 3);
+					c.fill(x + (w - half) / 2, rowTop, x + (w + half) / 2, rowTop + zhH, CRTEditorTheme.TEXT_DIM);
+					c.fill(x + (w - half + 6) / 2, rowTop + zhH + 1, x + (w + half - 6) / 2, rowTop + zhH + 1 + enH, bar);
+				}
+				break;
+			}
 			case SPACE:
 			default:
 				c.dashedRect(x + 3, y + 1, x + w - 3, y + h - 1, 0xFFB6C0CC);
@@ -2094,29 +2116,57 @@ case EXIT_INFO:
 			toast(tr("gui.nanbin.crt_editor.js.locked_edit"), true);
 			return;
 		}
-		final CRTSignElement element = createPaletteElement(item);
+		final List<CRTSignElement> elements = createPaletteElements(item);
 		final CRTSignLayout.Row targetRow = targetRowForAdd();
 		pushHistory(null);
 		if (targetRow != null) {
-			targetRow.elements.add(element);
+			targetRow.elements.addAll(elements);
 		}
-		setSelection(Collections.singletonList(element.id), element.id);
-		anchorId = element.id;
+		selectNewElements(elements);
 		markEdited(true);
 		saveNow();
-		toast(tr("gui.nanbin.crt_editor.toast.added", elementTypeName(item.type)));
+		toast(tr("gui.nanbin.crt_editor.toast.added", item.label));
 	}
 
 	/** 视图层：从卡片示例元素深拷贝新元素（保留类型默认值）。 */
-	private static CRTSignElement createPaletteElement(PaletteItem item) {
+	/**
+	 * 调色板卡片 → 要添加的元素（可能是 1 个，也可能是 2 个）。
+	 *
+	 * <p>「图标 + 文字」标志（signs.json / crt_signs.json 里 customText 非空的项）会展开成
+	 * ICON + BILINGUAL_TEXT 两个元素：新版编辑器的 ICON 元素只画贴图，
+	 * 若只加图标，标志自带的文字会丢失。</p>
+	 */
+	private static List<CRTSignElement> createPaletteElements(PaletteItem item) {
+		if (item.type == CRTSignElementType.ICON && item.iconId != null) {
+			final List<CRTSignElement> expanded = CRTSignWithText.expand(item.iconId);
+			if (expanded != null) {
+				return expanded;
+			}
+		}
+		final List<CRTSignElement> elements = new ArrayList<>(1);
 		if (item.prototype != null) {
-			return item.prototype.copy();
+			elements.add(item.prototype.copy());
+		} else {
+			final CRTSignElement element = new CRTSignElement(item.type);
+			if (item.iconId != null) {
+				element.icon = item.iconId;
+			}
+			elements.add(element);
 		}
-		final CRTSignElement element = new CRTSignElement(item.type);
-		if (item.iconId != null) {
-			element.icon = item.iconId;
+		return elements;
+	}
+
+	/** 选中刚添加的元素（多元素时主选中为第一个），方便一次性拖动/调整。 */
+	private void selectNewElements(List<CRTSignElement> elements) {
+		if (elements.isEmpty()) {
+			return;
 		}
-		return element;
+		final List<String> ids = new ArrayList<>(elements.size());
+		for (final CRTSignElement element : elements) {
+			ids.add(element.id);
+		}
+		setSelection(ids, elements.get(0).id);
+		anchorId = elements.get(0).id;
 	}
 
 	@Nullable
@@ -2133,16 +2183,18 @@ case EXIT_INFO:
 		if (item.type == null) {
 			return;
 		}
-		final CRTSignElement element = createPaletteElement(item);
+		final List<CRTSignElement> elements = createPaletteElements(item);
 		pushHistory(null);
-		final int lane = laneOf(element);
+		final int lane = laneOf(elements.get(0));
 		final int arrayIndex = visualGapToArrayIndex(row, visualGap, lane, Collections.<String>emptyList());
-		row.elements.add(CRTEditorWidgets.clamp(arrayIndex, 0, row.elements.size()), element);
-		setSelection(Collections.singletonList(element.id), element.id);
-		anchorId = element.id;
+		final int insertAt = CRTEditorWidgets.clamp(arrayIndex, 0, row.elements.size());
+		for (int i = 0; i < elements.size(); i++) {
+			row.elements.add(CRTEditorWidgets.clamp(insertAt + i, 0, row.elements.size()), elements.get(i));
+		}
+		selectNewElements(elements);
 		markEdited(true);
 		saveNow();
-		toast(tr("gui.nanbin.crt_editor.toast.added", elementTypeName(item.type)));
+		toast(tr("gui.nanbin.crt_editor.toast.added", item.label));
 	}
 
 	private void deleteSelection() {
@@ -2389,8 +2441,19 @@ case EXIT_INFO:
 
 	// ================================================================ 行操作
 
+	/** 最大行数：整牌设计高度固定一个格（{@link CRTSignLayout#GRID_SIZE}），行高最小 32px，故最多 8 行。 */
+	private static final int MAX_ROWS = CRTSignLayout.GRID_SIZE / CRTSignLayout.MIN_ROW_HEIGHT;
+
 	private void addRowAction() {
-		editDiscrete(null, () -> layout.addRow(layout.rows.size()));
+		if (layout.rows.size() >= MAX_ROWS) {
+			toast(tr("gui.nanbin.crt_editor.row.max", MAX_ROWS), true);
+			return;
+		}
+		editDiscrete(null, () -> {
+			layout.addRow(layout.rows.size());
+			// 行高 = 整牌高度 ÷ 行数：加行后每行变矮，文字/图标随之等比缩小（比例恒定）
+			layout.rowHeight = CRTSignLayout.canonicalRowHeight(layout.rows.size());
+		});
 		toast(tr("gui.nanbin.crt_editor.toast.row_added"));
 	}
 
@@ -2417,7 +2480,11 @@ case EXIT_INFO:
 			return;
 		}
 		armedDeleteRowId = null;
-		editDiscrete(null, () -> layout.deleteRow(row.id));
+		editDiscrete(null, () -> {
+			layout.deleteRow(row.id);
+			// 删行后每行变高，文字/图标同步放大（比例恒定）
+			layout.rowHeight = CRTSignLayout.canonicalRowHeight(layout.rows.size());
+		});
 		toast(tr("gui.nanbin.crt_editor.toast.row_deleted"));
 	}
 
@@ -2468,6 +2535,8 @@ case EXIT_INFO:
 		clearSelection();
 		pushHistory(null);
 		layout = pasted;
+		// 粘贴进来的牌面几何同样要被当前方块牌面纠正（行高 / 牌宽不可手改）
+		layout.normalizeGeometry(resolvePreviewSignCells());
 		breakHistoryGroup();
 		normalizeSelection();
 		markEdited(true);
@@ -2483,7 +2552,11 @@ case EXIT_INFO:
 			return;
 		}
 		armedClear = null;
-		editDiscrete(null, layout::clearElements);
+		editDiscrete(null, () -> {
+			layout.clearElements();
+			// 清空后只剩一行：行高回到整牌高度（文字/图标按新行高重新换算）
+			layout.rowHeight = CRTSignLayout.canonicalRowHeight(layout.rows.size());
+		});
 		clearSelection();
 		toast(tr("gui.nanbin.crt_editor.toast.sign_cleared"));
 	}
@@ -2733,6 +2806,8 @@ case EXIT_INFO:
 				return tr("gui.nanbin.crt_editor.element.exit_info");
 			case ROUTE_INFO:
 				return tr("gui.nanbin.crt_editor.element.route_info");
+			case BILINGUAL_GRID:
+				return tr("gui.nanbin.crt_editor.element.bilingual_grid");
 			case SPACE:
 				return tr("gui.nanbin.crt_editor.element.space");
 			case ICON:
@@ -2830,7 +2905,17 @@ case EXIT_INFO:
 			case EXIT_INFO:
 				return element.code;
 			case ICON:
-				return iconGlyphFor(element.icon);
+				// 图标元素在画布上画的是烘焙贴图，不画文字（图标名由 tooltip 负责）
+				return "";
+			case BILINGUAL_GRID: {
+				// 双层文字：画布线框里显示第一组中文，避免文字过密
+				for (final CRTSignElement.BilingualItem item : element.bilingualItems) {
+					if (item != null && item.zh != null && !item.zh.isEmpty()) {
+						return item.zh;
+					}
+				}
+				return "";
+			}
 			case SPACE:
 			default:
 				return "";
@@ -2856,46 +2941,6 @@ case EXIT_INFO:
 			case LEFT:
 			default:
 				return "←";
-		}
-	}
-
-	private static String iconGlyphFor(String iconId) {
-		switch (iconId) {
-			case "elevator":
-				return "↕";
-			case "stairs":
-				return "梯";
-			case "restroom":
-			case "accessible_restroom":
-				return "卫";
-			case "tickets":
-				return "票";
-			case "train":
-				return "车";
-			case "metro":
-			case "monorail":
-				return "轨";
-			case "exit":
-			case "exit_left":
-			case "exit_right":
-				return "出";
-			case "waiting":
-				return "候";
-			case "nursing":
-				return "婴";
-			case "china_railway":
-				return "铁";
-			case "no_entry":
-				return "⊘";
-			default:
-				if (iconId != null && iconId.startsWith("arrow_")) {
-					for (int i = 0; i < DIRECTION_ICONS.length; i++) {
-						if (DIRECTION_ICONS[i].equals(iconId)) {
-							return DIRECTION_GLYPHS[i];
-						}
-					}
-				}
-				return "▣";
 		}
 	}
 
@@ -2934,7 +2979,8 @@ case EXIT_INFO:
 		}
 		final RightMode mode = rightMode();
 		if (mode != RightMode.SETTINGS) {
-			final CRTEditorWidgets.Button back = new CRTEditorWidgets.Button(16, 16, "‹", CRTEditorWidgets.ButtonStyle.ICON, this::clearSelection);
+			final CRTEditorWidgets.Button back = new CRTEditorWidgets.Button(16, 16, null,
+					CRTEditorWidgets.ButtonStyle.ICON, this::clearSelection).setIcon(CRTEditorIcons.Icon.CHEVRON_LEFT);
 			back.setBounds(rightPanelRect.x + 4, rightHeaderRect.y + 4, 16);
 			back.tooltip = tr("gui.nanbin.crt_editor.back_to_settings");
 			rightHeaderWidgets.add(back);
@@ -3056,76 +3102,16 @@ case EXIT_INFO:
 		rfBeginSection();
 		rfSectionTitle(tr("gui.nanbin.crt_editor.settings.title"));
 
+		// ── 牌面尺寸：由方块牌面自动决定，不提供编辑入口 ──
+		// 宽度 = 格数 × 256px、行高 = 256px ÷ 行数；文字/图标/内边距由渲染层按行高等比换算，
+		// 因此加行/删行后比例恒定（这也是不能手改行高的根本原因：改了就与方块牌面长宽比不一致）。
+		final int signCells = resolvePreviewSignCells();
+		rfLabel(tr("gui.nanbin.crt_editor.settings.geometry_locked"));
+		rfValueLabel(tr("gui.nanbin.crt_editor.settings.width_units_value", signCells, layout.width), CRTEditorTheme.TEXT);
 		rfLabel(tr("gui.nanbin.crt_editor.settings.row_height"));
-		final CRTEditorWidgets.Stepper rowHeight = CRTEditorWidgets.Stepper.integer(CRTSignLayout.MIN_ROW_HEIGHT, CRTSignLayout.MAX_ROW_HEIGHT, 4,
-				() -> layout.rowHeight, value -> {
-					if (value == layout.rowHeight) {
-						return;
-					}
-					editDiscrete(null, () -> {
-						final int oldHeight = Math.max(1, layout.rowHeight);
-						final int oldWidth = Math.max(1, layout.width);
-						layout.rowHeight = value;
-						if (layout.aspectLocked) {
-							layout.width = Math.max(CRTSignLayout.MIN_WIDTH, Math.round(oldWidth * (float) value / oldHeight));
-						}
-					});
-				});
-		rowHeight.setSuffix("px");
-		rfAdd(rowHeight);
+		rfValueLabel(tr("gui.nanbin.crt_editor.settings.row_height_value", layout.rowHeight, layout.rows.size()), CRTEditorTheme.TEXT);
 		rfValueLabel(tr("gui.nanbin.crt_editor.settings.row_count", layout.rows.size()), CRTEditorTheme.TEXT_DIM);
-
-		rfLabel(tr("gui.nanbin.crt_editor.settings.width_mode"));
-		rfAdd(new CRTEditorWidgets.Segmented(
-				new String[]{tr("gui.nanbin.crt_editor.settings.width_fixed"), tr("gui.nanbin.crt_editor.settings.width_dynamic")},
-				() -> layout.widthMode == CRTSignLayout.WidthMode.FIXED ? 0 : 1,
-				index -> editDiscrete(null, () -> layout.widthMode = index == 0 ? CRTSignLayout.WidthMode.FIXED : CRTSignLayout.WidthMode.DYNAMIC)));
-		if (layout.widthMode == CRTSignLayout.WidthMode.FIXED) {
-			rfLabel(tr("gui.nanbin.crt_editor.settings.width_units"));
-			final int currentUnits = Math.max(1, Math.min(15, Math.round(layout.width / (float) CRTSignLayout.GRID_SIZE)));
-			final CRTEditorWidgets.Dropdown units = new CRTEditorWidgets.Dropdown(
-					() -> String.valueOf(Math.max(1, Math.min(15, Math.round(layout.width / (float) CRTSignLayout.GRID_SIZE)))),
-					id -> {
-						try {
-							final int selected = Integer.parseInt(id);
-							if (selected * CRTSignLayout.GRID_SIZE != layout.width) {
-								editDiscrete(null, () -> {
-									layout.width = selected * CRTSignLayout.GRID_SIZE;
-									layout.aspectLocked = false;
-								});
-							}
-						} catch (NumberFormatException ignored) {
-						}
-					});
-			for (int i = 1; i <= 15; i++) {
-				units.addOption(String.valueOf(i), tr("gui.nanbin.crt_editor.settings.width_units_value", i, i * CRTSignLayout.GRID_SIZE));
-			}
-			units.h = CRTEditorWidgets.CONTROL_HEIGHT;
-			rfAdd(units);
-			rfHint(tr("gui.nanbin.crt_editor.settings.width_units_hint", CRTSignLayout.GRID_SIZE));
-
-			rfLabel(tr("gui.nanbin.crt_editor.settings.width_px"));
-			rfAdd(CRTEditorWidgets.Stepper.integer(CRTSignLayout.MIN_WIDTH, CRTSignLayout.MAX_WIDTH, 16, () -> layout.width, value -> {
-				if (value == layout.width) {
-					return;
-				}
-				editDiscrete(null, () -> {
-					final int oldWidth = Math.max(1, layout.width);
-					final int oldHeight = Math.max(1, layout.rowHeight);
-					layout.width = value;
-					if (layout.aspectLocked) {
-						layout.rowHeight = CRTEditorWidgets.clamp(Math.round(oldHeight * (float) value / oldWidth),
-								CRTSignLayout.MIN_ROW_HEIGHT, CRTSignLayout.MAX_ROW_HEIGHT);
-					}
-				});
-			}));
-		} else {
-			rfHint(tr("gui.nanbin.crt_editor.settings.width_dynamic_hint", Math.max(1, Math.round(signContentW))));
-		}
-
-		rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.settings.aspect_lock"),
-				() -> layout.aspectLocked,
-				value -> editDiscrete(null, () -> layout.aspectLocked = value)));
+		rfHint(tr("gui.nanbin.crt_editor.settings.geometry_hint"));
 
 		rfLabel(tr("gui.nanbin.crt_editor.settings.background"));
 		rfAdd(createColorPicker("settings.bg", () -> layout.backgroundColor,
@@ -3269,6 +3255,8 @@ case EXIT_INFO:
 		clearSelection();
 		pushHistory(null);
 		layout = imported;
+		// 导入的项目 JSON 也要按当前方块牌面归一几何（牌宽 / 行高不可手改）
+		layout.normalizeGeometry(resolvePreviewSignCells());
 		breakHistoryGroup();
 		markEdited(true);
 		saveNow();
@@ -3318,6 +3306,8 @@ case EXIT_INFO:
 				final CRTEditorWidgets.TextField text = new CRTEditorWidgets.TextField(() -> element.text, value -> editContinuous(element.id + ":text", () -> element.text = value));
 				text.setPlaceholder(tr("gui.nanbin.crt_editor.placeholder.big_number")).setMaxLength(24);
 				rfAdd(text);
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				break;
 			}
 			case TEXT_LINE: {
@@ -3334,12 +3324,16 @@ case EXIT_INFO:
 				rfLabel(tr("gui.nanbin.crt_editor.field.content_align"));
 				rfAdd(new CRTEditorWidgets.Segmented(leftRightLabels(), () -> element.align == CRTSignElement.TextAlign.RIGHT ? 1 : 0,
 						index -> editDiscrete(null, () -> element.align = index == 1 ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT)));
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				break;
 			}
 			case NUMBER_LINE: {
 				rfLabel(tr("gui.nanbin.crt_editor.field.content_align"));
 				rfAdd(new CRTEditorWidgets.Segmented(leftRightLabels(), () -> element.align == CRTSignElement.TextAlign.RIGHT ? 1 : 0,
 						index -> editDiscrete(null, () -> element.align = index == 1 ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT)));
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				for (int i = 0; i < element.lines.size(); i++) {
 					final int lineIndex = i;
 					final CRTSignElement.LineItem line = element.lines.get(i);
@@ -3355,8 +3349,8 @@ case EXIT_INFO:
 					color.setBounds(rfX + 50, rowY, Math.max(60, rfW - 50 - 20 - CRTEditorWidgets.GAP));
 					color.h = color.getHeight();
 					rightWidgets.add(color);
-					final CRTEditorWidgets.Button remove = new CRTEditorWidgets.Button(18, 16, "✕", CRTEditorWidgets.ButtonStyle.ICON,
-							() -> editDiscrete(null, () -> element.lines.remove(lineIndex)));
+					final CRTEditorWidgets.Button remove = new CRTEditorWidgets.Button(18, 16, null, CRTEditorWidgets.ButtonStyle.ICON,
+							() -> editDiscrete(null, () -> element.lines.remove(lineIndex))).setIcon(CRTEditorIcons.Icon.CLOSE);
 					remove.setBounds(rfX + rfW - 18, rowY, 18);
 					remove.tooltip = tr("gui.nanbin.crt_editor.field.remove_line");
 					rightWidgets.add(remove);
@@ -3381,6 +3375,8 @@ case EXIT_INFO:
 					rfAdd(new CRTEditorWidgets.Segmented(leftRightLabels(), () -> element.align == CRTSignElement.TextAlign.RIGHT ? 1 : 0,
 							index -> editDiscrete(null, () -> element.align = index == 1 ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT)));
 				}
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				break;
 			}
 			case SPACE: {
@@ -3401,14 +3397,60 @@ case EXIT_INFO:
 						value -> editContinuous(element.id + ":textEn", () -> element.textEn = value));
 				routeLabelEn.setPlaceholder("Line").setMaxLength(24);
 				rfAdd(routeLabelEn);
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
+				break;
+			}
+			case BILINGUAL_GRID: {
+				// 层数：出口牌街道名称标准做法是双层（层内中文上 / 英文下）
+				rfLabel(tr("gui.nanbin.crt_editor.field.grid_rows"));
+				rfAdd(new CRTEditorWidgets.Segmented(
+						new String[]{tr("gui.nanbin.crt_editor.field.grid_single"), tr("gui.nanbin.crt_editor.field.grid_double")},
+						() -> element.gridRows >= 2 ? 1 : 0,
+						index -> editDiscrete(null, () -> element.gridRows = index == 1 ? 2 : 1)));
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
+				rfLabel(tr("gui.nanbin.crt_editor.field.text_scale"));
+				rfAdd(new CRTEditorWidgets.Slider(0.4, 2.0, 0.05, 2, 40, () -> element.textScale,
+						value -> editContinuous(element.id + ":textScale", () -> element.textScale = (float) value)));
+				for (int i = 0; i < element.bilingualItems.size(); i++) {
+					final int itemIndex = i;
+					final CRTSignElement.BilingualItem item = element.bilingualItems.get(i);
+					rfLabel(tr("gui.nanbin.crt_editor.field.item_n", i + 1));
+					final int rowY = rfY;
+					final int fieldW = Math.max(40, (rfW - 18 - CRTEditorWidgets.GAP * 2) / 2);
+					final CRTEditorWidgets.TextField zh = new CRTEditorWidgets.TextField(() -> item.zh,
+							value -> editContinuous(element.id + ":grid" + itemIndex + ":zh", () -> item.zh = value));
+					zh.setPlaceholder(tr("gui.nanbin.crt_editor.placeholder.item_zh")).setMaxLength(16);
+					zh.setBounds(rfX, rowY, fieldW);
+					rightWidgets.add(zh);
+					final CRTEditorWidgets.TextField en = new CRTEditorWidgets.TextField(() -> item.en,
+							value -> editContinuous(element.id + ":grid" + itemIndex + ":en", () -> item.en = value));
+					en.setPlaceholder(tr("gui.nanbin.crt_editor.placeholder.item_en")).setMaxLength(32);
+					en.setBounds(rfX + fieldW + CRTEditorWidgets.GAP, rowY, fieldW);
+					rightWidgets.add(en);
+					final CRTEditorWidgets.Button remove = new CRTEditorWidgets.Button(18, 16, null,
+							CRTEditorWidgets.ButtonStyle.ICON,
+							() -> editDiscrete(null, () -> element.bilingualItems.remove(itemIndex)))
+							.setIcon(CRTEditorIcons.Icon.CLOSE);
+					remove.setBounds(rfX + rfW - 18, rowY, 18);
+					remove.tooltip = tr("gui.nanbin.crt_editor.field.remove_item");
+					rightWidgets.add(remove);
+					rfY += 16 + CRTEditorWidgets.GAP;
+				}
+				final CRTEditorWidgets.Button addItem = new CRTEditorWidgets.Button(0, 16,
+						tr("gui.nanbin.crt_editor.field.add_item"), CRTEditorWidgets.ButtonStyle.DASHED,
+						() -> editDiscrete(null, () -> element.bilingualItems.add(new CRTSignElement.BilingualItem())));
+				rfAdd(addItem);
 				break;
 			}
 			case EXIT_INFO: {
 				// 箭头：方向复用 ARROW 的八向分段按钮，另加显示开关（关闭后编号/标签/目的地左移）
 				rfLabel(tr("gui.nanbin.crt_editor.field.direction"));
-				rfAdd(new CRTEditorWidgets.Segmented(new String[]{"←", "↖", "↑", "↗", "→", "↘", "↓", "↙"},
+				rfAdd(new CRTEditorWidgets.Segmented(ARROW_SEGMENT_LABELS,
 						() -> arrowDirectionIndex(element.arrowDirection),
-						index -> editDiscrete(null, () -> element.arrowDirection = arrowDirectionFromIndex(index))));
+						index -> editDiscrete(null, () -> element.arrowDirection = arrowDirectionFromIndex(index)))
+						.setIcons(ARROW_SEGMENT_ICONS));
 				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.show_arrow"), () -> element.showArrow,
 						value -> editDiscrete(null, () -> element.showArrow = value)));
 				// 出口多选：追加进 bindingIds（去重），旁边的按钮清空
@@ -3440,6 +3482,9 @@ case EXIT_INFO:
 						value -> editContinuous(element.id + ":textEn", () -> element.textEn = value));
 				labelEn.setPlaceholder("Exit").setMaxLength(24);
 				rfAdd(labelEn);
+				// 出口编号大字是否粗体（默认粗体；取消后编号用常规数字）
+				rfAdd(new CRTEditorWidgets.Checkbox(tr("gui.nanbin.crt_editor.field.bold"), () -> element.bold,
+						value -> editDiscrete(null, () -> element.bold = value)));
 				rfHint(tr("gui.nanbin.crt_editor.field.exit_info_dest_hint"));
 				break;
 			}
@@ -3464,8 +3509,9 @@ case EXIT_INFO:
 			}
 			case ARROW: {
 				rfLabel(tr("gui.nanbin.crt_editor.field.direction"));
-				rfAdd(new CRTEditorWidgets.Segmented(new String[]{"←", "↖", "↑", "↗", "→", "↘", "↓", "↙"},
-						() -> arrowDirectionIndex(element.arrowDirection), index -> editDiscrete(null, () -> element.arrowDirection = arrowDirectionFromIndex(index))));
+				rfAdd(new CRTEditorWidgets.Segmented(ARROW_SEGMENT_LABELS,
+						() -> arrowDirectionIndex(element.arrowDirection), index -> editDiscrete(null, () -> element.arrowDirection = arrowDirectionFromIndex(index)))
+						.setIcons(ARROW_SEGMENT_ICONS));
 				rfLabel(tr("gui.nanbin.crt_editor.field.thickness"));
 				rfAdd(new CRTEditorWidgets.Slider(0.05, 0.95, 0.05, 2, 40, () -> element.thicknessRatio,
 						value -> editContinuous(element.id + ":thickness", () -> element.thicknessRatio = (float) value)));
@@ -3616,6 +3662,12 @@ case EXIT_INFO:
 		rfGap(4);
 	}
 
+	/**
+	 * 图标选择网格（右栏）。
+	 *
+	 * <p>卡片只画真实烘焙的图标缩略图（与牌面同源），不再写文字/字符图标；
+	 * 名字放 tooltip（用稳定的 iconId，跨语言不会缺字）。</p>
+	 */
 	private void rfAddIconGrid(CRTSignElement element) {
 		final int columns = 4;
 		final int gap = 3;
@@ -3623,9 +3675,8 @@ case EXIT_INFO:
 		final int cardHeight = 30;
 		int row = 0;
 		for (int i = 0; i < SERVICE_ICONS.length; i++) {
-			final String iconId = SERVICE_ICONS[i];
-			final String glyph = SERVICE_GLYPHS[i];
-			addIconCard(element, iconId, glyph, glyph, rfX + (i % columns) * (cardWidth + gap), rfY + row * (cardHeight + gap), cardWidth, cardHeight);
+			addIconCard(element, SERVICE_ICONS[i], rfX + (i % columns) * (cardWidth + gap),
+					rfY + row * (cardHeight + gap), cardWidth, cardHeight);
 			if (i % columns == columns - 1) {
 				row++;
 			}
@@ -3634,8 +3685,7 @@ case EXIT_INFO:
 			row++;
 		}
 		for (int i = 0; i < DIRECTION_ICONS.length; i++) {
-			final String iconId = DIRECTION_ICONS[i];
-			addIconCard(element, iconId, DIRECTION_GLYPHS[i], DIRECTION_GLYPHS[i], rfX + (i % columns) * (cardWidth + gap),
+			addIconCard(element, DIRECTION_ICONS[i], rfX + (i % columns) * (cardWidth + gap),
 					rfY + row * (cardHeight + gap), cardWidth, cardHeight);
 			if (i % columns == columns - 1) {
 				row++;
@@ -3644,25 +3694,24 @@ case EXIT_INFO:
 		rfY += row * (cardHeight + gap) + 2;
 	}
 
-	private void addIconCard(CRTSignElement element, String iconId, String glyph, String label, int x, int y, int w, int h) {
+	private void addIconCard(CRTSignElement element, String iconId, int x, int y, int w, int h) {
 		final String cacheKey = "icon:" + iconId;
 		final CRTEditorWidgets.Card.Thumb thumb = (c, thumbX, thumbY, thumbW, thumbH) -> {
+			// 缩略图底板：深色 / 浅色主题下都能看清图标或元素内容
+			drawThumbBackdrop(c, thumbX, thumbY, thumbW, thumbH, element);
 			// 图标选择器：用真实烘焙的元素缩略图（与牌面渲染同一套贴图映射）
 			final JSSignTextureBaker.Baked baked = elementThumbnail(
 					thumbnailPrototype(cacheKey, CRTSignElementType.ICON, iconId), ICON_THUMB_ROW_HEIGHT, cacheKey);
 			if (drawBakedTexture(c, baked, thumbX, thumbY, thumbW, thumbH)) {
 				return;
 			}
-			final float scale = Math.max(0.75F, Math.min(2.0F, thumbH / 12.0F));
-			final int glyphWidth = c.scaledTextWidth(glyph, scale);
-			final int glyphHeight = Math.round(CRTEditorWidgets.FONT_HEIGHT * scale);
-			c.scaledText(glyph, thumbX + (thumbW - glyphWidth) / 2, thumbY + (thumbH - glyphHeight) / 2 + 1, scale,
-					CRTEditorTheme.TEXT);
+			// 烘焙不可用：画中性虚线占位，不出现任何文字/汉字字形
+			c.dashedRect(thumbX + 2, thumbY + 2, thumbX + thumbW - 2, thumbY + thumbH - 2, CRTEditorTheme.BORDER);
 		};
-		final CRTEditorWidgets.Card card = new CRTEditorWidgets.Card(w, h, label, glyph, thumb,
+		final CRTEditorWidgets.Card card = new CRTEditorWidgets.Card(w, h, "", null, thumb,
 				() -> editDiscrete(null, () -> element.icon = iconId));
 		card.selected = iconId.equals(element.icon);
-		card.tooltip = label + " (" + iconId + ")";
+		card.tooltip = iconId;
 		card.setBounds(x, y, w);
 		rightWidgets.add(card);
 	}
@@ -4022,7 +4071,8 @@ case EXIT_INFO:
 
 	private void renderTopBarContent(CRTEditorWidgets.Ctx c) {
 		final int width = getWidthMapped();
-		c.scaledTextClipped(tr("gui.nanbin.crt_editor.title"), 10, 7, Math.max(40, width - 300), CRTEditorWidgets.FONT_SCALE_TITLE, CRTEditorTheme.TEXT);
+		final String title = tr("gui.nanbin.crt_editor.title");
+		c.scaledTextClipped(title, 10, 7, Math.max(40, width - 300), CRTEditorWidgets.FONT_SCALE_TITLE, CRTEditorTheme.TEXT);
 		int minX = width - 8;
 		for (final CRTEditorWidgets.Widget widget : topWidgets) {
 			// 只统计顶栏内的动作按钮；面板头部的折叠按钮也放在 topWidgets 里，不能参与定位
@@ -4031,7 +4081,14 @@ case EXIT_INFO:
 			}
 		}
 		final String status = layoutDirty ? tr("gui.nanbin.crt_editor.status.unsaved") : tr("gui.nanbin.crt_editor.status.saved");
-		c.scaledTextRight(status, minX - 6, 9, CRTEditorWidgets.FONT_SCALE_HINT, layoutDirty ? 0xFFE08A00 : CRTEditorTheme.TEXT_DIM);
+		// 状态文字与标题之间留出安全距离：语言很长时宁可裁掉状态文字，也不和标题叠字
+		final int titleRight = 10 + c.scaledTextWidth(title, CRTEditorWidgets.FONT_SCALE_TITLE);
+		final int statusRight = minX - 6;
+		final int statusMaxWidth = statusRight - titleRight - 10;
+		if (statusMaxWidth >= 32) {
+			c.scaledTextClipped(status, statusRight - Math.min(c.scaledTextWidth(status, CRTEditorWidgets.FONT_SCALE_HINT), statusMaxWidth),
+					9, statusMaxWidth, CRTEditorWidgets.FONT_SCALE_HINT, layoutDirty ? 0xFFE08A00 : CRTEditorTheme.TEXT_DIM);
+		}
 		for (final CRTEditorWidgets.Widget widget : topWidgets) {
 			widget.render(c);
 		}
@@ -4082,7 +4139,7 @@ case EXIT_INFO:
 		for (final CRTEditorWidgets.Widget widget : rightHeaderWidgets) {
 			widget.render(c);
 		}
-		enableScissor(rightBodyRect);
+		enableScissorRect(rightBodyRect);
 		for (final Section section : rightSections) {
 			if (section.y + section.h < rightBodyRect.y || section.y > rightBodyRect.y + rightBodyRect.h) {
 				continue;
@@ -4106,7 +4163,7 @@ case EXIT_INFO:
 			}
 			widget.render(c);
 		}
-		disableScissor();
+		disableScissorRect();
 		drawRightScrollbar(c);
 	}
 
@@ -4488,26 +4545,30 @@ case EXIT_INFO:
 				c.fillRound(button.rect.x, button.rect.y, button.rect.w, button.rect.h, 3.0F,
 						danger ? 0xFFFBE4E4 : CRTEditorTheme.ACCENT_SOFT);
 			}
-			final int color = !enabled ? 0xFFC8CFD8 : (hover ? (danger ? CRTEditorTheme.DANGER : CRTEditorTheme.ACCENT) : (danger ? 0xFFB91C1C : CRTEditorTheme.TEXT_DIM));
-			c.textCentered(toolbarActionGlyph(button.action), button.rect.x + button.rect.w / 2,
-					button.rect.y + (button.rect.h - CRTEditorWidgets.FONT_HEIGHT) / 2 + 1, color);
+			final CRTEditorIcons.State iconState = !enabled
+					? CRTEditorIcons.State.DISABLED
+					: (danger ? CRTEditorIcons.State.DANGER
+					: (hover ? CRTEditorIcons.State.ACTIVE : CRTEditorIcons.State.NORMAL));
+			CRTEditorIcons.drawIn(c, toolbarActionIcon(button.action), button.rect.x, button.rect.y,
+					button.rect.w, button.rect.h, iconState);
 			if (hover) {
 				c.setTooltip(toolbarActionTooltip(button.action));
 			}
 		}
 	}
 
-	private static String toolbarActionGlyph(int action) {
+	/** 浮动工具条的图片图标（替代原来的 ←→复✕ 字形，含汉字，不能跨语言）。 */
+	private static CRTEditorIcons.Icon toolbarActionIcon(int action) {
 		switch (action) {
 			case TOOLBAR_MOVE_LEFT:
-				return "←";
+				return CRTEditorIcons.Icon.MOVE_LEFT;
 			case TOOLBAR_MOVE_RIGHT:
-				return "→";
+				return CRTEditorIcons.Icon.MOVE_RIGHT;
 			case TOOLBAR_COPY:
-				return "复";
+				return CRTEditorIcons.Icon.COPY;
 			case TOOLBAR_DELETE:
 			default:
-				return "✕";
+				return CRTEditorIcons.Icon.DELETE;
 		}
 	}
 
@@ -4616,7 +4677,7 @@ case EXIT_INFO:
 		if (row.y + row.h < canvasViewportRect.y || row.y > canvasViewportRect.y + canvasViewportRect.h) {
 			return;
 		}
-		final int buttonSize = 14;
+		final int buttonSize = 16;
 		final int gap = 1;
 		final int totalWidth = buttonSize * 4 + gap * 3;
 		// 固定放在画布右侧 gutter：宽牌面时也不会盖住牌面内容
@@ -4628,10 +4689,10 @@ case EXIT_INFO:
 			rowChromeButtons.add(new RowChromeButton(rect, row.index, i));
 		}
 		if (layout.rows.size() > 1) {
-			final int handleX = canvasViewportRect.x + canvasViewportRect.w - CANVAS_RIGHT_GUTTER - 12;
+			final int handleX = canvasViewportRect.x + canvasViewportRect.w - CANVAS_RIGHT_GUTTER - 16;
 			int handleY = Math.round(row.y + row.h / 2.0F - 8);
 			handleY = CRTEditorWidgets.clamp(handleY, canvasViewportRect.y + 2, canvasViewportRect.y + canvasViewportRect.h - 16);
-			rowHandles.add(new RowHandle(new Rect(handleX, handleY, 12, 16), row.index));
+			rowHandles.add(new RowHandle(new Rect(handleX, handleY, 16, 16), row.index));
 		}
 	}
 
@@ -4667,7 +4728,7 @@ case EXIT_INFO:
 			case SMALL_BILINGUAL_TEXT: {
 				final float ratio = element.type == CRTSignElementType.SMALL_BILINGUAL_TEXT ? 0.75F : 1.0F;
 				final float zhWidth = approxTextWidth(element.textZh, size * 0.6325F * ratio);
-				final float enWidth = approxTextWidth(element.textEn, size * 0.35625F * ratio);
+				final float enWidth = approxTextWidth(element.textEn, size * EN_APPROX_RATIO * ratio);
 				return Math.max(zhWidth, enWidth) + paddingLeft + paddingRight;
 			}
 			case BIG_NUMBER:
@@ -4684,27 +4745,43 @@ case EXIT_INFO:
 			}
 			case TEXT_LINE: {
 				final float stripe = size * 0.3F;
-				final float label = approxTextWidth("Line", size * 0.35625F);
+				final float label = approxTextWidth("Line", size * EN_APPROX_RATIO);
 				final float text = approxTextWidth(element.text, size * 0.6325F);
 				return paddingLeft + stripe + size * 0.08F + text + size * 0.08F + label + paddingRight;
 			}
 			case ENTRANCE: {
 				final float code = approxTextWidth(element.code, size * 0.6325F);
-				final float label = approxTextWidth("出入口", size * 0.6325F) + size * 0.2F + approxTextWidth("Entrance", size * 0.35625F);
+				final float label = approxTextWidth("出入口", size * 0.6325F) + size * 0.2F + approxTextWidth("Entrance", size * EN_APPROX_RATIO);
 				return paddingLeft + code + size * 0.05F + label + paddingRight;
 			}
 			case EXIT: {
 				final float code = approxTextWidth(element.code, size * 0.6325F);
-				final float label = approxTextWidth("出口", size * 0.6325F) + size * 0.2F + approxTextWidth("Exit", size * 0.35625F);
+				final float label = approxTextWidth("出口", size * 0.6325F) + size * 0.2F + approxTextWidth("Exit", size * EN_APPROX_RATIO);
 				return paddingLeft + code + size * 0.05F + label + paddingRight;
 			}
-						case ROUTE_INFO:
+			case ROUTE_INFO:
 				try {
 					return CRTSignLayoutPainter.standaloneWidth(element, rowHeight, data);
 				} catch (Throwable ignored) {
 					return paddingLeft + approxTextWidth("1", size * 0.62F) + approxTextWidth("号线", size * 0.26F) + paddingRight;
 				}
-case EXIT_INFO:
+			case BILINGUAL_GRID:
+				// 双层文字：列宽取各组「中/英文字宽」最大值，直接用渲染端真实度量
+				try {
+					return CRTSignLayoutPainter.standaloneWidth(element, rowHeight, data);
+				} catch (Throwable ignored) {
+					float widest = 0.0F;
+					for (final CRTSignElement.BilingualItem item : element.bilingualItems) {
+						if (item == null) {
+							continue;
+						}
+						widest = Math.max(widest, Math.max(approxTextWidth(item.zh, size * 0.5F), approxTextWidth(item.en, size * 0.33F)));
+					}
+					final int rows = element.gridRows >= 2 ? 2 : 1;
+					final int columns = Math.max(1, (element.bilingualItems.size() + rows - 1) / rows);
+					return paddingLeft + widest * columns + size * 0.12F * Math.max(0, columns - 1) + paddingRight;
+				}
+			case EXIT_INFO:
 				// 出口信息条的宽度取决于 MTR 出口名称与目的地，直接用渲染端的真实度量（文本测量有缓存）
 				try {
 					return CRTSignLayoutPainter.standaloneWidth(element, rowHeight, data);
@@ -4818,13 +4895,13 @@ case EXIT_INFO:
 
 	/** JS 整牌样式画布：按脚本烘焙整张贴图绘制；元素编辑锁定（与旧 JS 编辑一致）。 */
 
-	/** 当前牌面实际格数：host 优先，未知时按布局宽/行高估算。 */
+	/** 当前牌面实际格数：host 优先，未知时按布局宽度（每格 {@link CRTSignLayout#GRID_SIZE} px）估算。 */
 	private int resolvePreviewSignCells() {
 		final int fromHost = host == null ? 0 : host.getSignCells();
 		if (fromHost > 0) {
 			return fromHost;
 		}
-		return Math.max(1, Math.round(layout.layoutWidth() / Math.max(1.0F, layout.rowHeight)));
+		return layout.signCells();
 	}
 
 	private void drawJsCanvas(CRTEditorWidgets.Ctx c) {
@@ -4860,7 +4937,7 @@ case EXIT_INFO:
 		final Direction previewFacing = host == null ? Direction.NORTH : host.getFacing();
 		final JSSignTextureBaker.Baked baked = CRTJsLayoutBake.bake(layout, data, cacheKey + ":facing:" + previewFacing.asRotation(),
 				layoutJson == null ? 0L : layoutJson.hashCode(), previewFacing, jsCells);
-		enableScissor(canvasViewportRect);
+		enableScissorRect(canvasViewportRect);
 		// 与世界渲染一致：先画整牌底色，再叠 JS 烘焙贴图（避免脚本背景之外的透明区域在预览里显示成灰色画布）
 		c.fill(Math.round(signScreenX), Math.round(signScreenY), Math.round(signScreenX + signScreenW),
 				Math.round(signScreenY + signScreenH), layout.backgroundColor | 0xFF000000);
@@ -4883,7 +4960,7 @@ case EXIT_INFO:
 		final int badgeY = canvasViewportRect.y + 6;
 		c.fillRound(badgeX, badgeY, badgeTextWidth + 12, 14, 4.0F, 0xFF1F2733);
 		c.text(badge, badgeX + 6, badgeY + 3, 0xFFFFFFFF);
-		disableScissor();
+		disableScissorRect();
 	}
 
 	private void drawCanvas(CRTEditorWidgets.Ctx c) {
@@ -4921,17 +4998,17 @@ case EXIT_INFO:
 		final float virtualHeight = availableHeight * canvasZoom;
 		final float virtualX = canvasViewportRect.x + (canvasViewportRect.w - CANVAS_RIGHT_GUTTER) / 2.0F + canvasScrollX - virtualWidth / 2.0F;
 		final float virtualY = canvasViewportRect.y + canvasViewportRect.h / 2.0F + canvasScrollY - virtualHeight / 2.0F;
-		enableScissor(canvasViewportRect);
+		enableScissorRect(canvasViewportRect);
 		previewTransform = CRTSignLayoutPreview.draw(c.graphics, virtualX, virtualY, virtualWidth, virtualHeight,
 				layout, data, cacheKey, selection.isEmpty() ? null : primaryId,
 				elementDragging || draggingPaletteItem != null ? -1 : hoverRowIndex, true);
-		disableScissor();
+		disableScissorRect();
 		if (previewTransform == null) {
 			drawCanvasFallback(c);
 			return;
 		}
 		syncCanvasFromTransform(previewTransform);
-		enableScissor(canvasViewportRect);
+		enableScissorRect(canvasViewportRect);
 		drawPlateChrome(c);
 		drawCanvasSelectionOverlays(c);
 		drawDropIndicators(c);
@@ -4940,7 +5017,7 @@ case EXIT_INFO:
 		if (layout.isBlank()) {
 			drawCanvasEmptyState(c);
 		}
-		disableScissor();
+		disableScissorRect();
 	}
 
 	/** 预览贴图之上的编辑器叠加层：多选框、hover 框、空白占位提示。 */
@@ -4987,7 +5064,7 @@ case EXIT_INFO:
 		if (canvasViewportRect.isEmpty() || canvasRows.isEmpty()) {
 			return;
 		}
-		enableScissor(canvasViewportRect);
+		enableScissorRect(canvasViewportRect);
 		final int signX = Math.round(signScreenX);
 		final int signY = Math.round(signScreenY);
 		final int signWidth = Math.max(1, Math.round(signScreenW));
@@ -5022,7 +5099,7 @@ case EXIT_INFO:
 		if (layout.isBlank()) {
 			drawCanvasEmptyState(c);
 		}
-		disableScissor();
+		disableScissorRect();
 	}
 
 	private void drawCanvasElement(CRTEditorWidgets.Ctx c, CanvasElement canvasElement) {
@@ -5133,33 +5210,63 @@ case EXIT_INFO:
 
 	private void drawRowChrome(CRTEditorWidgets.Ctx c) {
 		for (final RowHandle handle : rowHandles) {
-			c.fillRoundBordered(handle.rect.x, handle.rect.y, handle.rect.w, handle.rect.h, 4.0F, 0xFFFFFFFF, CRTEditorTheme.BORDER);
-			c.textCentered("≡", handle.rect.x + handle.rect.w / 2, handle.rect.y + (handle.rect.h - CRTEditorWidgets.FONT_HEIGHT) / 2 + 1, CRTEditorTheme.TEXT_DIM);
+			final boolean hover = handle.rect.contains(lastMouseX, lastMouseY);
+			c.fillRoundBordered(handle.rect.x, handle.rect.y, handle.rect.w, handle.rect.h, 4.0F, 0xFFFFFFFF,
+					hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.BORDER);
+			// 拖动排序手柄用图片图标（替代 ≡ 字形）
+			CRTEditorIcons.drawIn(c, CRTEditorIcons.Icon.DRAG_HANDLE, handle.rect.x, handle.rect.y,
+					handle.rect.w, handle.rect.h, CRTEditorIcons.state(true, hover, false));
+			if (hover) {
+				c.setTooltip(tr("gui.nanbin.crt_editor.drag.handle"));
+			}
 		}
 		for (final RowChromeButton button : rowChromeButtons) {
 			final boolean enabled = rowChromeEnabled(button);
 			final boolean hover = enabled && button.rect.contains(lastMouseX, lastMouseY);
 			final boolean danger = button.action == RowChromeButton.ACTION_DELETE && isRowArmed(button.rowIndex);
-			final int background = danger ? 0xFFFEE2E2 : (hover ? (button.action == RowChromeButton.ACTION_DELETE ? 0xFFFFF1F1 : CRTEditorTheme.ACCENT_SOFT) : 0xFFFFFFFF);
-			final int border = danger ? CRTEditorTheme.DANGER : (hover ? (button.action == RowChromeButton.ACTION_DELETE ? CRTEditorTheme.DANGER : CRTEditorTheme.ACCENT) : CRTEditorTheme.BORDER);
-			final int foreground = danger ? CRTEditorTheme.DANGER : (hover ? (button.action == RowChromeButton.ACTION_DELETE ? CRTEditorTheme.DANGER : CRTEditorTheme.ACCENT) : (enabled ? CRTEditorTheme.TEXT_DIM : 0xFFC8CFD8));
+			final boolean deleteAction = button.action == RowChromeButton.ACTION_DELETE;
+			final int background = danger ? 0xFFFEE2E2 : (hover ? (deleteAction ? 0xFFFFF1F1 : CRTEditorTheme.ACCENT_SOFT) : 0xFFFFFFFF);
+			final int border = danger ? CRTEditorTheme.DANGER : (hover ? (deleteAction ? CRTEditorTheme.DANGER : CRTEditorTheme.ACCENT) : CRTEditorTheme.BORDER);
 			c.fillRoundBordered(button.rect.x, button.rect.y, button.rect.w, button.rect.h, 4.0F, background, border);
-			c.textCentered(rowChromeLabel(button.action), button.rect.x + button.rect.w / 2,
-					button.rect.y + (button.rect.h - CRTEditorWidgets.FONT_HEIGHT) / 2 + 1, foreground);
+			// 行控件全部用图片图标：↑↓色✕ 里的「色」是汉字，换语言会失效
+			final CRTEditorIcons.State state = !enabled ? CRTEditorIcons.State.DISABLED
+					: (deleteAction && (hover || danger) ? CRTEditorIcons.State.DANGER
+					: (hover ? CRTEditorIcons.State.ACTIVE : CRTEditorIcons.State.NORMAL));
+			CRTEditorIcons.drawIn(c, rowChromeIcon(button.action), button.rect.x, button.rect.y,
+					button.rect.w, button.rect.h, state);
+			if (hover) {
+				c.setTooltip(rowChromeTooltip(button.action));
+			}
 		}
 	}
 
-	private static String rowChromeLabel(int action) {
+	/** 行控件的图片图标。 */
+	private static CRTEditorIcons.Icon rowChromeIcon(int action) {
 		switch (action) {
 			case RowChromeButton.ACTION_UP:
-				return "↑";
+				return CRTEditorIcons.Icon.ROW_UP;
 			case RowChromeButton.ACTION_DOWN:
-				return "↓";
+				return CRTEditorIcons.Icon.ROW_DOWN;
 			case RowChromeButton.ACTION_BG:
-				return "色";
+				return CRTEditorIcons.Icon.ROW_COLOR;
 			case RowChromeButton.ACTION_DELETE:
 			default:
-				return "✕";
+				return CRTEditorIcons.Icon.DELETE;
+		}
+	}
+
+	/** 行控件的 tooltip（可本地化；按钮本身不含文字，任何语言下宽度一致）。 */
+	private static String rowChromeTooltip(int action) {
+		switch (action) {
+			case RowChromeButton.ACTION_UP:
+				return tr("gui.nanbin.crt_editor.row.move_up");
+			case RowChromeButton.ACTION_DOWN:
+				return tr("gui.nanbin.crt_editor.row.move_down");
+			case RowChromeButton.ACTION_BG:
+				return tr("gui.nanbin.crt_editor.row.background");
+			case RowChromeButton.ACTION_DELETE:
+			default:
+				return tr("gui.nanbin.crt_editor.row.delete");
 		}
 	}
 
@@ -5944,11 +6051,11 @@ case EXIT_INFO:
 
 	// ================================================================ 裁剪
 
-	private void enableScissor(Rect rect) {
-		enableScissor(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
+	private void enableScissorRect(Rect rect) {
+		enableScissorRect(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
 	}
 
-	private void enableScissor(int x1, int y1, int x2, int y2) {
+	private void enableScissorRect(int x1, int y1, int x2, int y2) {
 		final MinecraftClient client = getClientMapped();
 		final double scale = client == null || client.data == null ? 1.0 : client.getWindow().getScaleFactor();
 		final int x = (int) (x1 * scale);
@@ -5960,7 +6067,7 @@ case EXIT_INFO:
 		}
 	}
 
-	private void disableScissor() {
+	private void disableScissorRect() {
 		RenderSystem.disableScissor();
 	}
 }

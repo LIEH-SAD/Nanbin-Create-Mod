@@ -197,8 +197,8 @@ public final class CRTSignLayoutFrame {
 		public final List<CRTSignElement.LineItem> lines = new ArrayList<>();
 
 		// ── 文本样式 ──
-		/** 组合标签/文本使用的字体（regular = Alibaba PuHuiTi，bold = Source Han Sans Bold，数字 = Source Sans 3）。 */
-		public FontType fontType = FontType.ALIBABA;
+		/** 组合标签/文本使用的字体（中文 regular = Source Han Sans HW SC Regular、bold = SC Bold；英文/数字 = Source Sans 3）。 */
+		public FontType fontType = FontType.SOURCE_HAN_REGULAR;
 		/** 大文本/编号字号（设计像素）。 */
 		public float fontSize;
 		/** 文本基线（相对元素盒顶部，设计像素）。 */
@@ -238,6 +238,40 @@ public final class CRTSignLayoutFrame {
 
 		// ── icon ──
 		public int iconRotation;
+
+		// ── bilingual-grid（双层文字，本 mod 扩展） ──
+		/** 每一组「中文行 + 英文行」的绘制信息（同一层里的条目共享字号）。 */
+		public final List<GridEntry> gridEntries = new ArrayList<>();
+	}
+
+	/** 「双层文字」里一组文字的绘制信息：坐标相对元素盒左上角。 */
+	public static final class GridEntry {
+		public final String zh;
+		public final String en;
+		/** 该组左缘 x。 */
+		public final float x;
+		/** 中文基线（相对元素盒顶部）。 */
+		public final float zhBase;
+		/** 英文基线（相对元素盒顶部）。 */
+		public final float enBase;
+		public final float zhSize;
+		public final float enSize;
+		/** 中文行字体（SOURCE_HAN_REGULAR / SOURCE_HAN_BOLD）。 */
+		public final FontType fontType;
+		/** 英文行字体（Source Sans 3 Regular / SemiBold，全项目英文/数字统一）。 */
+		public final FontType enFontType;
+
+		public GridEntry(String zh, String en, float x, float zhBase, float enBase, float zhSize, float enSize, FontType fontType, FontType enFontType) {
+			this.zh = zh;
+			this.en = en;
+			this.x = x;
+			this.zhBase = zhBase;
+			this.enBase = enBase;
+			this.zhSize = zhSize;
+			this.enSize = enSize;
+			this.fontType = fontType;
+			this.enFontType = enFontType;
+		}
 	}
 
 	/** 组合双语标签的度量（网页 bilingualMetrics 的返回值）。 */
@@ -255,8 +289,10 @@ public final class CRTSignLayoutFrame {
 		public final float zhAscent;
 		/** 中文墨区下伸（垂直居中/标签排版用）。 */
 		public final float zhDescent;
-		/** 标签字体（bold 时 = SOURCE_HAN）。 */
+		/** 中文行字体（常规 = SOURCE_HAN_REGULAR，加粗 = SOURCE_HAN_BOLD）。 */
 		public final FontType fontType;
+		/** 英文行字体（Source Sans 3 Regular / SemiBold，全项目英文/数字统一）。 */
+		public FontType enFontType = FontType.SOURCE_SANS_REGULAR;
 
 		public BilingualLabel(float zhSize, float enSize, float zhW, float enW, float width, float zhBase, float enBase, float zhAscent, float zhDescent, FontType fontType) {
 			this.zhSize = zhSize;

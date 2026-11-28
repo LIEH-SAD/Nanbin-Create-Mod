@@ -69,10 +69,11 @@ public final class CRTJsLayoutBake {
 			// 不能把设计像素（如 3584）直接当 JS 单位——烘焙器会按 176 px/单位出图，
 			// 3584 单位会生成 10 万像素宽的贴图，瞬间卡死/爆内存。
 			final float cellSize = 0.5F;
-			// 牌面实际格数优先（与世界渲染 plateWidth = cells × 0.5 完全一致）
+			// 牌面实际格数优先（与世界渲染 plateWidth = cells × 0.5 完全一致）；
+			// 拿不到格数时按布局宽 / 每格 256 设计像素估算（行高是「整牌高度 ÷ 行数」，不能参与估算）
 			final int cellCount = plateCells > 0
 					? Math.min(64, Math.max(1, plateCells))
-					: Math.min(64, Math.max(1, Math.round(layout.layoutWidth() / (float) Math.max(1, layout.rowHeight))));
+					: Math.min(64, Math.max(1, layout.signCells()));
 			final float width = cellCount * cellSize;
 			final String[] lineIds = new String[cellCount];
 			for (int i = 0; i < cellCount; i++) {
