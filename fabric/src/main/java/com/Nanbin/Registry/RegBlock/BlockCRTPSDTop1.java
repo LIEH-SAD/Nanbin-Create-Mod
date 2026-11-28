@@ -30,7 +30,8 @@ public class BlockCRTPSDTop1 extends BlockPSDTop implements BlockWithEntity {
     /** 父类会返回 MTR 的 psd_top 物品，这里改回本模组的吊板物品。 */
     @Override
     public Item asItem2() {
-        return Blocks.CRT_PSD_TOP_1.get().asItem();
+        // 不能写 Blocks.CRT_PSD_TOP_1.get().asItem()：那会回调本方法造成无限递归。
+        return new Item(Blocks.CRT_PSD_TOP_1_ITEM);
     }
 
     @Override

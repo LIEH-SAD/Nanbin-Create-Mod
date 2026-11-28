@@ -70,5 +70,6 @@ public final class Init {
         long duration = endTime - startTime;
         LOGGER.info("Nanbin Create Mod has successfully registered in {} ms.", duration);
         REGISTRY.init();
+        com.Nanbin.Registry.LateItemRegistration.apply();
     }
 }

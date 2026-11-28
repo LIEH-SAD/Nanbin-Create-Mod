@@ -75,9 +75,14 @@ public final class CRTSignLayoutPreview {
 		guiDrawing.finishDrawingRectangle();
 
 		// 牌面内容：与世界渲染同一套 bake 结果贴图（烘焙异常时退化为只显示底色，不让界面崩）
+		// 预览按“屏幕实际像素宽度”烘焙（画布 px × GUI Scale），文字/图标以最终尺寸栅格化，
+		// 避免 2048px 大图缩小到 ~190px 时又糊又闪（MTR3 编辑器是实时绘制，没有这一步缩小）。
 		JSSignTextureBaker.Baked baked = null;
 		try {
-			baked = CRTSignLayoutPainter.bakeFrame(frame, layout, data, cacheKey);
+			final float guiScale = (float) org.mtr.mapping.holder.MinecraftClient.getInstance().getWindow().getScaleFactor();
+			final float previewDensity = Math.max(0.02F, Math.min(1.0F,
+					drawWidth * Math.max(1.0F, guiScale) / Math.max(1.0F, frame.width)));
+			baked = CRTSignLayoutPainter.bakeFrame(frame, layout, data, cacheKey, previewDensity);
 		} catch (Throwable ignored) {
 		}
 		if (baked != null) {

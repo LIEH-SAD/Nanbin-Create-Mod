@@ -969,12 +969,25 @@ public final class CRTSignLayoutPainter {
 	@Nullable
 	static JSSignTextureBaker.Baked bakeFrame(@Nullable CRTSignLayoutFrame frame, @Nullable CRTSignLayout layout,
 			@Nullable CRTSignDataContext data, @Nullable String cacheKey) {
+		return bakeFrame(frame, layout, data, cacheKey, 0.0F);
+	}
+
+	/**
+	 * 指定烘焙密度的版本：编辑界面按「牌面在屏幕上的实际像素宽度」烘焙，文字/图标以最终
+	 * 显示尺寸栅格化，避免把 2048px 大图缩小 10 倍导致的模糊。
+	 *
+	 * @param densityOverride &gt; 0 时使用该密度；否则用默认 {@link #bakeDensity(float, float)}
+	 */
+	@Nullable
+	static JSSignTextureBaker.Baked bakeFrame(@Nullable CRTSignLayoutFrame frame, @Nullable CRTSignLayout layout,
+			@Nullable CRTSignDataContext data, @Nullable String cacheKey, float densityOverride) {
 		if (frame == null || frame.width <= 0.0F || frame.height <= 0.0F) {
 			return null;
 		}
-		final float density = bakeDensity(frame.width, frame.height);
+		final float density = densityOverride > 0.0F ? densityOverride : bakeDensity(frame.width, frame.height);
 		final long contentKey = layoutFingerprint(frame);
-		final String signKey = "crt_layout:" + (cacheKey == null ? "default" : cacheKey);
+		final String densitySuffix = densityOverride > 0.0F ? "@" + Math.round(density * 100.0F) : "";
+		final String signKey = "crt_layout:" + (cacheKey == null ? "default" : cacheKey) + densitySuffix;
 		final JSSignTextureBaker.Baked baked = JSSignTextureBaker.bake(signKey, contentKey, 0.0F, 0.0F, frame.width, frame.height, density, LAYOUT_BAKE_REFRESH_MS, () -> {
 			final JSDrawSink sink = JSDrawSink.current();
 			if (sink != null) {

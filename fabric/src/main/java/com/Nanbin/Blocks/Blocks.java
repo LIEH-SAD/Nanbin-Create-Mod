@@ -165,6 +165,8 @@ public class Blocks {
     public final static BlockRegistryObject CRT_PSD_DOOR_1;
     public final static BlockRegistryObject CRT_PSD_TOP_1;
     public final static BlockRegistryObject BUS_TICKET_PROCESSOR;
+    /** crt_psd_top_1 的方块物品：方块自身 asItem2() 需要它，避免回调方块导致递归。 */
+    public static org.mtr.mapping.mapper.BlockItemExtension CRT_PSD_TOP_1_ITEM;
     public final static BlockRegistryObject CRT_STATION_INFO_1;
     public final static BlockRegistryObject CRT_STATION_INFO_1_DOUBLE;
 
@@ -316,7 +318,10 @@ public class Blocks {
         CRT_PSD_GLASS_1 = REGISTRY.registerBlock(new Identifier(MOD_ID, "crt_psd_glass_1"), () -> new Block(new BlockCRTPSDGlass1()));
         CRT_PSD_GLASS_END_1 = REGISTRY.registerBlock(new Identifier(MOD_ID, "crt_psd_glass_end_1"), () -> new Block(new BlockCRTPSDGlassEnd1()));
         CRT_PSD_DOOR_1 = REGISTRY.registerBlock(new Identifier(MOD_ID, "crt_psd_door_1"), () -> new Block(new BlockCRTPSDDoor1()));
-        CRT_PSD_TOP_1 = REGISTRY.registerBlockWithBlockItem(new Identifier(MOD_ID, "crt_psd_top_1"), () -> new Block(new BlockCRTPSDTop1()), ItemsGroup.CRT);
+        CRT_PSD_TOP_1 = REGISTRY.registerBlockWithBlockItem(new Identifier(MOD_ID, "crt_psd_top_1"), () -> new Block(new BlockCRTPSDTop1()), (block, settings) -> {
+            CRT_PSD_TOP_1_ITEM = new org.mtr.mapping.mapper.BlockItemExtension(block, settings);
+            return CRT_PSD_TOP_1_ITEM;
+        }, ItemsGroup.CRT);
         BUS_TICKET_PROCESSOR = REGISTRY.registerBlockWithBlockItem(new Identifier(MOD_ID, "bus_ticket_processor"), () -> new Block(new BlockBusTicketProcessor()), ItemsGroup.CITY_BUILDING_BLOCKS);
         CRT_STATION_INFO_1 = REGISTRY.registerBlockWithBlockItem(new Identifier(MOD_ID, "crt_station_info_1"), () -> new Block(new BlockCRTStationInfo1(createDefaultBlockSettings(true))), ItemsGroup.CRT);
         CRT_STATION_INFO_1_DOUBLE = REGISTRY.registerBlockWithBlockItem(new Identifier(MOD_ID, "crt_station_info_1_double"), () -> new Block(new BlockCRTStationInfo1Double(createDefaultBlockSettings(true))), ItemsGroup.CRT);
