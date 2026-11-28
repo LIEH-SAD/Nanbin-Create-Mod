@@ -7,7 +7,7 @@ import org.mtr.mapping.holder.Identifier;
 import org.mtr.mapping.holder.Item;
 import org.mtr.mapping.registry.ItemRegistryObject;
 import org.mtr.mod.CreativeModeTabs;
-import org.mtr.mod.Init;
+import com.Nanbin.Init;
 
 import static com.Nanbin.Init.MOD_ID;
 
