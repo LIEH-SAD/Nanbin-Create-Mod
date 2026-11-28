@@ -19,7 +19,11 @@ dependencies {
     mappings "net.fabricmc:yarn:${buildTools.getYarnVersion()}:v2"
     modImplementation "net.fabricmc:fabric-loader:${buildTools.getFabricVersion()}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${buildTools.getFabricApiVersion()}"
-    modApi "com.terraformersmc:modmenu:${buildTools.getModMenuVersion()}"
+    modApi("com.terraformersmc:modmenu:${buildTools.getModMenuVersion()}") {
+        // Old ModMenu releases pull an extra fabric-loader jar into the dev classpath,
+        // which clashes with the loader Loom launches with ("duplicate fabric loader classes").
+        exclude(group: "net.fabricmc")
+    }
     modApi("ziyue.filters:filters-fabric:${buildTools.getFiltersVersion()}") {
         exclude(group: "net.fabricmc")
     }
