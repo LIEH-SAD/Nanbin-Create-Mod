@@ -27,7 +27,6 @@ public final class InitClient {
     public static void initRendering() {
         // Initialize MTR client-side packet registry (for C2S packet sending)
         Registry.setupClientPackets("packet");
-        Registry.initClient();
 
         Map<String, Runnable> ClientinitSteps = new LinkedHashMap<>();
 
@@ -36,6 +35,10 @@ public final class InitClient {
         ClientinitSteps.put("RouteMapOverride", InitClient::initRouteMapOverride);
 
         runClientInitSteps(ClientinitSteps);
+        // 渲染器/方块颜色都先登记到本模组的 CLIENT_REGISTRY 队列，最后再统一 init 注册。
+        // 不能提前 init：MTR 会在自己的初始化里 init 它自己的 RegistryClient，顺序不保证。
+        Registry.initClient();
+        LOGGER.info("Nanbin client registries initialized");
     }
 
     /** 每次启动游戏后按配置拉取线路图并覆盖；同时挂上每 tick 的自动恢复。 */
