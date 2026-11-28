@@ -1,7 +1,10 @@
 package com.Nanbin.mixin;
 
 import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignRegistry;
+import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutPainter;
+import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.JavaScriptSupport.CRTJsSignLoader;
+import com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker;
 import org.mtr.mod.client.CustomResourceLoader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,5 +26,15 @@ public class CRTSignLoaderMixin {
 	private static void nanbin$reloadCustomSigns(CallbackInfo ci) {
 		CRTSignRegistry.reload();
 		CRTJsSignLoader.reload();
+		// 资源包可以覆盖 assets/nanbin/font 下的字体；重载后清空字体、文字量测、
+		// 布局文字贴图与烘焙贴图缓存，让新字体在下一帧生效（F3+T / 应用资源包）。
+		// 注意：这里只在重载回调里访问这些类，不能提前初始化（会创建 GL 纹理）。
+		try {
+			CustomFontTextureCache.instance.clearCache();
+			CRTSignLayoutPainter.clearCaches();
+			JSSignTextureBaker.clearCaches();
+		} catch (Throwable t) {
+			com.Nanbin.Init.LOGGER.warn("Failed to clear font/text texture caches after resource reload", t);
+		}
 	}
 }

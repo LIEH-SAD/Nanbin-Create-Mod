@@ -188,6 +188,11 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 								final float drawX = (plateWidth - drawWidth) / 2.0F;
 								final float drawY = (plateHeight - drawHeight) / 2.0F;
 								final int layoutBackground = layout.backgroundColor | 0xFF000000;
+								// 渲染层说明：MTR4 侧统一走 MainRenderer.scheduleRender + QueuedRenderLayer.LIGHT_TRANSLUCENT。
+								// 不能换成 MTR3 那边的 MoreRenderLayers.getLight(...)（信标光柱层：方块顶点格式、
+								// 不写深度、关背面剔除）：MTR3 的 IDrawing 写的是实体格式顶点，格式与该层不匹配，
+								// 会把白底板画成不透明死白并破坏底板与内容的深度关系——跨 MTR 版本表现为「一片白」。
+								// 这里的 LIGHT_TRANSLUCENT 不写深度，且底板先于内容入队，内容永远叠在底板之上。
 								MainRenderer.scheduleRender(WHITE_TEXTURE, false, QueuedRenderLayer.LIGHT_TRANSLUCENT, (graphicsHolderNew, offset) -> {
 									storedMatrixTransformations.transform(graphicsHolderNew, offset);
 									IDrawing.drawTexture(graphicsHolderNew, 0.0F, 0.0F, 0.003125F, plateWidth, plateHeight, 0.003125F, facing, layoutBackground, GraphicsHolder.getDefaultLight());

@@ -975,12 +975,47 @@ public final class CRTSignLayoutPainter {
 		final float density = bakeDensity(frame.width, frame.height);
 		final long contentKey = layoutFingerprint(frame);
 		final String signKey = "crt_layout:" + (cacheKey == null ? "default" : cacheKey);
-		return JSSignTextureBaker.bake(signKey, contentKey, 0.0F, 0.0F, frame.width, frame.height, density, LAYOUT_BAKE_REFRESH_MS, () -> {
+		final JSSignTextureBaker.Baked baked = JSSignTextureBaker.bake(signKey, contentKey, 0.0F, 0.0F, frame.width, frame.height, density, LAYOUT_BAKE_REFRESH_MS, () -> {
 			final JSDrawSink sink = JSDrawSink.current();
 			if (sink != null) {
 				drawInternal(sink, frame, density);
 			}
 		});
+		reportFlatPlate(signKey, frame, baked);
+		return baked;
+	}
+
+	/** 已经报告过「纯色底板」的牌（每块牌只警告一次）。 */
+	private static final java.util.Set<String> REPORTED_FLAT_PLATES = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+	/**
+	 * 「烘焙出来只有底色」检测。
+	 *
+	 * <p>牌面背景是整块填色绘制的，所以元素全部丢失（类型不认识、文字为空、贴图缺失）时，
+	 * 烘焙结果就是一张纯色图——用户看到的就是「黑框白底、文字和图标都没有」。
+	 * 这里把这种情况明确报出来，日志里能直接看到是「元素为空」还是「元素有但没画出来」。</p>
+	 */
+	private static void reportFlatPlate(String signKey, CRTSignLayoutFrame frame, @Nullable JSSignTextureBaker.Baked baked) {
+		if (baked == null) {
+			return;
+		}
+		int elements = 0;
+		for (final CRTSignLayoutFrame.RowFrame rowFrame : frame.rows) {
+			elements += rowFrame.elements.size();
+		}
+		final String key = signKey + "#" + elements;
+		synchronized (REPORTED_FLAT_PLATES) {
+			if (REPORTED_FLAT_PLATES.size() >= 128 || !REPORTED_FLAT_PLATES.add(key)) {
+				return;
+			}
+		}
+		if (!baked.isFlatColor(frame.backgroundColor)) {
+			return;
+		}
+		com.Nanbin.Init.LOGGER.warn("CRT sign at {} baked to a BLANK plate (rows={}, elements={}, size={}x{} px). "
+				+ "The sign renders as a plain background with no text/icons. "
+				+ "Likely causes: element types unknown to this build, empty MTR data bindings, or missing icon textures.",
+				signKey, frame.rows.size(), elements, (int) frame.width, (int) frame.height);
 	}
 
 	/** 计算烘焙密度：设计像素 1:1，超过画布上限再整体降；不低于 {@link #MIN_BAKE_DENSITY}。 */
