@@ -2,6 +2,7 @@ package com.Nanbin.client.Render;
 
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName1.BlockEntity.ResolvedRouteData;
 import com.Nanbin.Registry.RegBlock.BlockOrdinaryStationName;
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FontType;
 import mtr.block.BlockStationNameBase;
@@ -152,7 +153,7 @@ public class RenderOrdinaryStationName implements BlockEntityRenderer<BlockOrdin
 		final StoredMatrixTransformations matrix = baseMatrix.copy();
 		matrix.add(graphics -> graphics.translate(0, 0, Z_FROM_CENTER));
 
-		final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(textureId);
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 
 		matrix.transform(matrices);

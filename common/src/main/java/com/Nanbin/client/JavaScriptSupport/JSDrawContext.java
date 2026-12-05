@@ -23,8 +23,14 @@ public final class JSDrawContext {
 	private final float cellSize;
 	private final int cellCount;
 	private final int backgroundColor;
+	/** 整块渲染宽度（世界单位）：墙挂牌格宽与格高不同，不能再用 格数 × cellSize 推算。 */
+	private final float widthOverride;
 
 	public JSDrawContext(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Direction facing, float startX, float startY, float cellSize, int cellCount, boolean transparentBlack, int backgroundColor) {
+		this(matrices, vertexConsumers, facing, startX, startY, cellSize, cellCount, transparentBlack, backgroundColor, 0.0F);
+	}
+
+	public JSDrawContext(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Direction facing, float startX, float startY, float cellSize, int cellCount, boolean transparentBlack, int backgroundColor, float widthOverride) {
 		this.matrices = matrices;
 		this.vertexConsumers = vertexConsumers;
 		this.facing = facing;
@@ -33,6 +39,7 @@ public final class JSDrawContext {
 		this.cellSize = cellSize;
 		this.cellCount = cellCount;
 		this.backgroundColor = backgroundColor;
+		this.widthOverride = widthOverride;
 	}
 
 	/** 格数（整块指示牌的格子数量）。 */
@@ -42,7 +49,7 @@ public final class JSDrawContext {
 
 	/** 指示牌渲染宽度（世界单位）= 格数 × 单格尺寸。 */
 	public float getWidth() {
-		return cellCount * cellSize;
+		return widthOverride > 0.0F ? widthOverride : cellCount * cellSize;
 	}
 
 	/** 指示牌渲染高度（世界单位）= 单格尺寸（与 render 中原版渲染高度一致）。 */

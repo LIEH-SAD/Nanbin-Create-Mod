@@ -9,6 +9,7 @@ import com.Nanbin.client.Registry.BlockColor;
 import com.Nanbin.client.Registry.BlockEntityRender;
 import com.Nanbin.client.Registry.RenderLayerReg;
 import com.Nanbin.packet.PacketOpenScreen;
+import com.Nanbin.signage.crt.CRTSignPaddingConfig;
 import dev.architectury.event.events.client.ClientTickEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -32,6 +33,8 @@ public class InitClient {
         ClientinitSteps.put("BlockEntityRender", BlockEntityRender::init);
         ClientinitSteps.put("BlockColor", BlockColor::init);
         ClientinitSteps.put("NanbinSignLoader", NanbinSignLoader::register);
+        // CRT 元素默认内边距：与 NanbinSignLoader 共用 MTR 的资源重载回调
+        ClientinitSteps.put("CRTSignPaddingConfig", CRTSignPaddingConfig::register);
         ClientinitSteps.put("RouteMapOverride", InitClient::initRouteMapOverride);
 
         runClientInitSteps(ClientinitSteps);

@@ -3,6 +3,7 @@ package com.Nanbin.client.Render;
 import com.Nanbin.Init;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationInfo1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationInfo1Double;
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FontType;
 import com.Nanbin.client.Drawing.WebImageCache;
@@ -222,13 +223,13 @@ public class RenderCRTStationInfo1Double implements BlockEntityRenderer<BlockCRT
 
 	private static void drawTexture(MatrixStack matrices, VertexConsumerProvider vertexConsumers, StoredMatrixTransformations matrix, Identifier texture, boolean lightLayer, boolean translucent, float x, float y, float width, float height, Direction facing, int color, int light) {
 		matrix.transform(matrices);
-		final RenderLayer renderLayer = lightLayer ? MoreRenderLayers.getLight(texture, translucent) : MoreRenderLayers.getExterior(texture);
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(texture);
 		IDrawing.drawTexture(matrices, vertexConsumers.getBuffer(renderLayer), x, y, width, height, 0F, 0F, 1F, 1F, facing, color, light);
 		matrices.pop();
 	}
 
 	private static void drawTexturedRect(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float width, float height, boolean flip, Direction facing) {
-		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(MoreRenderLayers.getLight(textureId, true));
+		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(textureId));
 		IDrawing.drawTexture(matrices, vertexConsumer, x, y, width, height, flip ? 1.0F : 0.0F, 0.0F, flip ? 0.0F : 1.0F, 1.0F, facing, -1, MAX_LIGHT);
 	}
 

@@ -1,5 +1,10 @@
 {
-  "_comment": "接口名：id/textureResource/backgroundColor/customText/flipTexture/flipCustomText/small/textColor(hex)/textSize/textBold",
+  "_comment": "接口名：id/textureResource/backgroundColor/customText/flipTexture/flipCustomText/small/textColor(hex)/textSize/textBold/padding；可选顶层 defaults：textPadding(带文本元素基准，默认0.2)/iconPadding(纯图标基准，默认0.15)/adjacentScale(相邻侧折半，默认0.5)；固定档：街道名称BILINGUAL_GRID=0.1、方向箭头ARROW=0.2；signs[].padding 可覆盖单个图标的基准(数字或{top,right,bottom,left})",
+  "defaults": {
+    "textPadding": 0.2,
+    "iconPadding": 0.15,
+    "adjacentScale": 0.5
+  },
   "signs": [
     {
       "id": "nanbin_arrow",

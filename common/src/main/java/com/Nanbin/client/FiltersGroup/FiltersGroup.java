@@ -64,7 +64,9 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_RAILWAY_SIGN_10_ODD.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_11_EVEN.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_11_ODD.get())
-                .addItems(Items.CRT_RAILWAY_SIGN_POLE.get());
+                .addItems(Items.CRT_RAILWAY_SIGN_POLE.get())
+                .addItems(Items.CRT_RAILWAY_SIGN_WALL_1.get())
+                .addItems(Items.CRT_RAILWAY_SIGN_WALL_2.get());
 
 
         CRT_TICKETS = FilterBuilder.registerFilter(ItemsGroup.CRT, Text.translatable("FiltersGroup.nanbin.crt_tickets"), () -> new ItemStack(Items.CRT_TICKET_1_EXIT.get()))
@@ -74,7 +76,8 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_TICKET_2_EXIT.get())
                 .addItems(Items.CRT_TICKET_3_ENTER.get())
                 .addItems(Items.CRT_TICKET_3_EXIT.get())
-                .addItems(Items.CRT_TICKET_MACHINE_1.get());
+                .addItems(Items.CRT_TICKET_MACHINE_1.get())
+                .addItems(Items.CRT_TICKET_DISPLAY_1.get());
                 //.addItems(Items.CRT_TICKET_MACHINE_2.get());
 
         //CRT_OVERHEAD_LINES = FilterBuilder.registerFilter(ItemsGroup.CRT, Text.translatable("FiltersGroup.nanbin.crt_overhead_lines"), () -> new ItemStack(new ItemConvertible(Items.CRT_LOGO.get())))
@@ -94,7 +97,11 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_APG_GLASS_END_1.get())
                 .addItems(Items.CRT_APG_DOOR_2.get())
                 .addItems(Items.CRT_APG_GLASS_2.get())
-                .addItems(Items.CRT_APG_GLASS_END_2.get());
+                .addItems(Items.CRT_APG_GLASS_END_2.get())
+                .addItems(Items.CRT_PSD_DOOR_1.get())
+                .addItems(Items.CRT_PSD_GLASS_1.get())
+                .addItems(Items.CRT_PSD_GLASS_END_1.get())
+                .addItems(Items.CRT_PSD_TOP_1.get());
 
         COMMON_BUILDING_Items = FilterBuilder.registerFilter(ItemsGroup.CITY_BUILDING_BLOCKS, Text.translatable("FiltersGroup.nanbin.common_building_blocks"), () -> new ItemStack(Items.NANBIN_BLUE_BLOCK.get()))
                 .addItems(Items.BUS_TICKET_PROCESSOR.get())

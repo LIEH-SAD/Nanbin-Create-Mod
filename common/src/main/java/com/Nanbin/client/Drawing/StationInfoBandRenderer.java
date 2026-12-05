@@ -169,7 +169,7 @@ public final class StationInfoBandRenderer {
 	}
 
 	/** 在给定左上角 (x, y) 以 scale 绘制文本块。leftAlign=true 左对齐到 x；rightAlign=true 右对齐到 x；否则在 zoneW 内居中。 */
-	private static void drawTextBlock(Graphics2D g, TextBlock block, int x, int y, float scale, float zoneW) {
+	static void drawTextBlock(Graphics2D g, TextBlock block, int x, int y, float scale, float zoneW) {
 		if (!block.hasCjk && block.latinLines.isEmpty()) {
 			return;
 		}
@@ -201,6 +201,15 @@ public final class StationInfoBandRenderer {
 	}
 
 	/** 拆分为 CJK 单行 + 拉丁多行（最多 2 行），并测量整体尺寸。 */
+	/** 1.20 版签名兼容：多出的 latinRawFont 在 1.19.2 的实现里不使用。 */
+	public static NativeImage render(String stationName, String prevStationName, String nextStationName, int lineColor, boolean flip, float bandWidth, float bandHeight, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, float gapRatio, int textColor, int rectColor, float rectLeft, float rectLength, float rectHeight, float rightGap, float margin, int prevFontSize, float prevMaxWidth, float prevMaxHeight) {
+		return render(stationName, prevStationName, nextStationName, lineColor, flip, bandWidth, bandHeight, rawFont, fontSize, latinFontRatio, gapRatio, textColor, rectColor, rectLeft, rectLength, rectHeight, rightGap, margin, prevFontSize, prevMaxWidth, prevMaxHeight);
+	}
+
+	static TextBlock buildTextBlock(String text, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, float gapRatio, Color color, float resolutionScale, int wrapMaxWidthPx, boolean leftAlign, boolean rightAlign) {
+		return buildTextBlock(text, rawFont, fontSize, latinFontRatio, gapRatio, color, resolutionScale, wrapMaxWidthPx, leftAlign, rightAlign);
+	}
+
 	private static TextBlock buildTextBlock(String text, Font rawFont, int fontSize, float latinFontRatio, float gapRatio, Color color, float resolutionScale, int wrapMaxWidthPx, boolean leftAlign, boolean rightAlign) {
 		final String[] segments = text.split("\\|", -1);
 		final StringBuilder cjkBuilder = new StringBuilder();
@@ -277,7 +286,7 @@ public final class StationInfoBandRenderer {
 	}
 
 	/** 文本块数据：CJK 单行 + 拉丁多行，颜色统一，含整体测量尺寸。 */
-	private static final class TextBlock {
+	static final class TextBlock {
 		final String cjk;
 		final Font cjkFont;
 		final Font latinFont;

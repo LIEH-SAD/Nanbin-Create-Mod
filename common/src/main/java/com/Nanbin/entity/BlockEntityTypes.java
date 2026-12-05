@@ -17,6 +17,8 @@ public class BlockEntityTypes {
     public static final RegistrySupplier<BlockEntityType<?>> ORDINARY_STATION_NAME = BLOCK_ENTITY.register("ordinary_station_name", () -> BlockEntityType.Builder.create(BlockOrdinaryStationName.BlockEntity::new, Blocks.ORDINARY_STATION_NAME.get()).build(null));
     //public static final RegistrySupplier<BlockEntityType<?>> CRT_APG_DOOR_1 = BLOCK_ENTITY.register("crt_apg_door_1", () -> BlockEntityType.Builder.create(BlockAPGDoor.BlockEntity::new, Blocks.CRT_STATION_NAME_1.get()).build(null));
     public static final RegistrySupplier<BlockEntityType<?>> CRT_APG_DOOR_1 = BLOCK_ENTITY.register("crt_apg_door_1", () -> BlockEntityType.Builder.create(BlockCRTAPGDoor1.BlockEntity::new, Blocks.CRT_APG_DOOR_1.get()).build(null));
+    public static final RegistrySupplier<BlockEntityType<?>> CRT_PSD_DOOR_1 = BLOCK_ENTITY.register("crt_psd_door_1", () -> BlockEntityType.Builder.create(BlockCRTPSDDoor1.BlockEntity::new, Blocks.CRT_PSD_DOOR_1.get()).build(null));
+    public static final RegistrySupplier<BlockEntityType<?>> CRT_PSD_TOP_1 = BLOCK_ENTITY.register("crt_psd_top_1", () -> BlockEntityType.Builder.create(BlockCRTPSDTop1.BlockEntity::new, Blocks.CRT_PSD_TOP_1.get()).build(null));
     public static final RegistrySupplier<BlockEntityType<?>> CRT_APG_DOOR_2 = BLOCK_ENTITY.register("crt_apg_door_2", () -> BlockEntityType.Builder.create(BlockCRTAPGDoor2.BlockEntity::new, Blocks.CRT_APG_DOOR_2.get()).build(null));
     public static final RegistrySupplier<BlockEntityType<?>> BUS_TICKET_PROCESSOR = BLOCK_ENTITY.register("bus_ticket_processor", () -> BlockEntityType.Builder.create(BlockBusTicketProcessor.BlockEntity::new, Blocks.BUS_TICKET_PROCESSOR.get()).build(null));
     public static final RegistrySupplier<BlockEntityType<?>> CRT_STATION_INFO_1 = BLOCK_ENTITY.register("crt_station_info_1", () -> BlockEntityType.Builder.create(BlockCRTStationInfo1.BlockEntity::new, Blocks.CRT_STATION_INFO_1.get()).build(null));
@@ -41,6 +43,10 @@ public class BlockEntityTypes {
     public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_10_ODD = BLOCK_ENTITY.register("crt_railway_sign_10_odd", () -> BlockEntityType.Builder.create((pos, state) -> new BlockCRTRailwaySign.BlockEntityCRTRailwaySign(10, true, pos, state), Blocks.CRT_RAILWAY_SIGN_10_ODD.get()).build(null));
     public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_11_EVEN = BLOCK_ENTITY.register("crt_railway_sign_11_even", () -> BlockEntityType.Builder.create((pos, state) -> new BlockCRTRailwaySign.BlockEntityCRTRailwaySign(11, false, pos, state), Blocks.CRT_RAILWAY_SIGN_11_EVEN.get()).build(null));
     public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_11_ODD = BLOCK_ENTITY.register("crt_railway_sign_11_odd", () -> BlockEntityType.Builder.create((pos, state) -> new BlockCRTRailwaySign.BlockEntityCRTRailwaySign(11, true, pos, state), Blocks.CRT_RAILWAY_SIGN_11_ODD.get()).build(null));
+
+    // ---- CRT 导视墙（墙挂式导视牌）方块实体 ----
+    public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_WALL_1 = BLOCK_ENTITY.register("crt_railway_sign_wall_1", () -> BlockEntityType.Builder.create(BlockCRTRailwaySignWall1.BlockEntity::new, Blocks.CRT_RAILWAY_SIGN_WALL_1.get(), Blocks.CRT_RAILWAY_SIGN_WALL_2.get()).build(null));
+    public static final RegistrySupplier<BlockEntityType<?>> CRT_RAILWAY_SIGN_WALL_2 = BLOCK_ENTITY.register("crt_railway_sign_wall_2", () -> BlockEntityType.Builder.create(BlockCRTRailwaySignWall2.BlockEntity::new, Blocks.CRT_RAILWAY_SIGN_WALL_2.get()).build(null));
 
     /** 按长度与奇偶性返回 CRT 铁路告示牌方块实体类型。 */
     public static BlockEntityType<?> getRailwaySignType(int length, boolean isOdd) {

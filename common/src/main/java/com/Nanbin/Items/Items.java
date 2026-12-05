@@ -6,6 +6,7 @@ import com.Nanbin.ItemsGroup.ItemsGroup;
 import com.Nanbin.Registry.RegItem.ItemCRTAPG1;
 import com.Nanbin.Registry.RegItem.ItemCRTAPG2;
 import com.Nanbin.Registry.RegItem.ItemCRTEscalator;
+import com.Nanbin.Registry.RegItem.ItemCRTPSD1;
 import com.Nanbin.Registry.RegItem.ItemPhone;
 import dev.architectury.registry.registries.DeferredRegister;
 import dev.architectury.registry.registries.RegistrySupplier;
@@ -28,6 +29,7 @@ public class Items {
     public static final RegistrySupplier<Item> CRT_TICKET_3_ENTER = ITEMS.register("crt_barrier_entrance_3", () -> new BlockItem(Blocks.CRT_TICKET_3_ENTER.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_TICKET_3_EXIT = ITEMS.register("crt_barrier_exit_3", () -> new BlockItem(Blocks.CRT_TICKET_3_EXIT.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_TICKET_MACHINE_1 = ITEMS.register("crt_ticket_machine_1", () -> new BlockItem(Blocks.CRT_TICKET_MACHINE_1.get(), new Item.Settings().group(ItemsGroup.CRT)));
+    public static final RegistrySupplier<Item> CRT_TICKET_DISPLAY_1 = ITEMS.register("crt_ticket_display_1", () -> new BlockItem(Blocks.CRT_TICKET_DISPLAY_1.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_TICKET_MACHINE_2 = ITEMS.register("crt_ticket_machine_2", () -> new BlockItem(Blocks.CRT_TICKET_MACHINE_2.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_ESCALATOR = ITEMS.register("crt_escalator", () -> new ItemCRTEscalator(new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> BUS_TICKET_PROCESSOR = ITEMS.register("bus_ticket_processor", () -> new BlockItem(Blocks.BUS_TICKET_PROCESSOR.get(), new Item.Settings().group(ItemsGroup.CITY_BUILDING_BLOCKS)));
@@ -45,6 +47,10 @@ public class Items {
     public static final RegistrySupplier<Item> CRT_LIFT_TIPS_2 = ITEMS.register("crt_lift_tips_2", () -> new BlockItem(Blocks.CRT_LIFT_TIPS_2.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_LIFT_TIPS_3 = ITEMS.register("crt_lift_tips_3", () -> new BlockItem(Blocks.CRT_LIFT_TIPS_3.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_PSD_CAB_DOOR = ITEMS.register("crt_psd_cab_door", () -> new BlockItem(Blocks.CRT_PSD_CAB_DOOR.get(), new Item.Settings().group(ItemsGroup.CRT)));
+    public static final RegistrySupplier<Item> CRT_PSD_DOOR_1 = ITEMS.register("crt_psd_door_1", () -> new ItemCRTPSD1(Blocks.CRT_PSD_DOOR_1.get(), new Item.Settings().group(ItemsGroup.CRT), true));
+    public static final RegistrySupplier<Item> CRT_PSD_GLASS_1 = ITEMS.register("crt_psd_glass_1", () -> new ItemCRTPSD1(Blocks.CRT_PSD_GLASS_1.get(), new Item.Settings().group(ItemsGroup.CRT), false));
+    public static final RegistrySupplier<Item> CRT_PSD_GLASS_END_1 = ITEMS.register("crt_psd_glass_end_1", () -> new ItemCRTPSD1(Blocks.CRT_PSD_GLASS_END_1.get(), new Item.Settings().group(ItemsGroup.CRT), false));
+    public static final RegistrySupplier<Item> CRT_PSD_TOP_1 = ITEMS.register("crt_psd_top_1", () -> new BlockItem(Blocks.CRT_PSD_TOP_1.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_APG_CAB_DOOR_OLD = ITEMS.register("crt_apg_cab_door_old", () -> new BlockItem(Blocks.CRT_APG_CAB_DOOR_OLD.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_APG_CAB_FENCE_OLD = ITEMS.register("crt_apg_cab_fence_old", () -> new BlockItem(Blocks.CRT_APG_CAB_FENCE_OLD.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_APG_CAB_FENCE_OLD_CONNECT = ITEMS.register("crt_apg_cab_fence_old_connect", () -> new BlockItem(Blocks.CRT_APG_CAB_FENCE_OLD_CONNECT.get(), new Item.Settings().group(ItemsGroup.CRT)));
@@ -153,6 +159,8 @@ public class Items {
     public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_10_ODD = ITEMS.register("crt_railway_sign_10_odd", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_10_ODD.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_11_EVEN = ITEMS.register("crt_railway_sign_11_even", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_11_EVEN.get(), new Item.Settings().group(ItemsGroup.CRT)));
     public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_11_ODD = ITEMS.register("crt_railway_sign_11_odd", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_11_ODD.get(), new Item.Settings().group(ItemsGroup.CRT)));
+    public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_WALL_1 = ITEMS.register("crt_railway_sign_wall_1", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_WALL_1.get(), new Item.Settings().group(ItemsGroup.CRT)));
+    public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_WALL_2 = ITEMS.register("crt_railway_sign_wall_2", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_WALL_2.get(), new Item.Settings().group(ItemsGroup.CRT)));
 
     public static void init() {
         ITEMS.register();

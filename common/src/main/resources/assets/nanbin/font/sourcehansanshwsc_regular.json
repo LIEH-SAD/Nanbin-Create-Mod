@@ -1,0 +1,14 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "nanbin:sourcehansanshwsc_regular.otf",
+      "shift": [
+        0,
+        0.5
+      ],
+      "size": 12,
+      "oversample": 16
+    }
+  ]
+}

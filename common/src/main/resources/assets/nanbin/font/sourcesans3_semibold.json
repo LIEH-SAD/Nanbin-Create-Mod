@@ -1,0 +1,10 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "nanbin:sourcesans3_semibold.ttf",
+      "size": 12,
+      "oversample": 8
+    }
+  ]
+}

@@ -3,7 +3,9 @@ package com.Nanbin.Registry.RegBlock;
 import com.Nanbin.Blocks.Blocks;
 import com.Nanbin.Init;
 import com.Nanbin.entity.BlockEntityTypes;
+import com.Nanbin.mapping.Registry;
 import com.Nanbin.mapping.TranslationProvider;
+import com.Nanbin.packet.PacketHandler;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import mtr.block.BlockRailwaySign;
@@ -23,9 +25,13 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.state.property.DirectionProperty;
 import net.minecraft.text.Text;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.shape.VoxelShape;
@@ -57,6 +63,65 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 	@Override
 	public BlockEntityMapper createBlockEntity(BlockPos pos, BlockState state) {
 		return new BlockEntityCRTRailwaySign(length, isOdd, pos, state);
+	}
+
+	/**
+	 * 手持刷子右键：不管点到哪一格、哪个面，都定位到整条牌的一端并打开 CRT 专用编辑界面
+	 * （不再走 MTR 原版 RailwaySignScreen）。方块实体数据格式与原版一致，存档兼容。
+	 *
+	 * <p>旧实现只在点到「正面 / 背面」时发包：顶面、侧面、格与格的接缝都会落空；
+	 * 而落空之后既没有回落也没有提示，玩家点到中间格时更是由 {@link BlockCRTRailwaySignMiddle}
+	 * 走 MTR 原版界面，于是就出现了「右键打开的不是新编辑器」。</p>
+	 */
+	@Override
+	public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
+		final ActionResult result = IBlock.checkHoldingBrush(world, player, () -> {
+			if (player instanceof ServerPlayerEntity serverPlayer) {
+				// 服务端 → 客户端：请求打开该方块实体对应的屏幕（S2C）。
+				final BlockPos screenPos = resolveEditorPos(world, pos);
+				Registry.sendPacketToClient(serverPlayer, PacketHandler.PACKET_OPEN_BLOCK_ENTITY_SCREEN, buf -> buf.writeBlockPos(screenPos));
+			}
+		});
+		// 没拿刷子：交回 MTR 原版实现，保持原有交互不变。
+		return result == ActionResult.FAIL ? super.onUse(state, world, pos, player, hand, hit) : result;
+	}
+
+	/**
+	 * 定位「整条牌的编辑起点」：沿牌面轴向找出两个端部，优先返回已经有布局数据的一端
+	 * （用户设计过的那一端），否则稳定返回起点端（朝向与牌面方向一致的那一端）。
+	 *
+	 * <p>结果与点击的是哪一格、哪一个面无关，因此端部、中间格、顶面、侧面打开的都是同一个界面。</p>
+	 */
+	public static BlockPos resolveEditorPos(World world, BlockPos pos) {
+		final BlockState state = world.getBlockState(pos);
+		final Direction facing = state.getBlock() instanceof BlockRailwaySign
+				? IBlock.getStatePropertySafe(state, FACING)
+				: Direction.NORTH;
+		final BlockPos startEnd = findEndWithDirectionCRT(world, pos, facing, false);
+		final BlockPos farEnd = findEndWithDirectionCRT(world, pos, facing.getOpposite(), false);
+		if (hasSignLayout(world, startEnd)) {
+			return startEnd;
+		}
+		if (hasSignLayout(world, farEnd)) {
+			return farEnd;
+		}
+		if (startEnd != null) {
+			return startEnd;
+		}
+		return farEnd != null ? farEnd : pos;
+	}
+
+	/** 该端部方块实体上是否已存有（非空的）自由布局 JSON。 */
+	private static boolean hasSignLayout(World world, @Nullable BlockPos pos) {
+		if (pos == null) {
+			return false;
+		}
+		final net.minecraft.block.entity.BlockEntity blockEntity = world.getBlockEntity(pos);
+		if (blockEntity instanceof BlockEntityCRTRailwaySign crtEntity) {
+			final String layout = crtEntity.getSignLayout();
+			return layout != null && !layout.isEmpty();
+		}
+		return false;
 	}
 
 	/**
@@ -139,10 +204,14 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 		private static final String KEY_ROUTE_NUMBERS = "crt_route_numbers";
 		/** 每格独立线路颜色，格式："<格子下标>:<颜色>,<颜色>;<格子下标>:<颜色>"（空=无单独设置）。 */
 		private static final String KEY_CELL_COLORS = "crt_cell_colors";
+		/** 网页编辑器式的自由布局（JSON）；空串 = 继续用旧格子数据。 */
+		private static final String KEY_SIGN_LAYOUT = "crt_sign_layout";
 		/** 颜色 -> 线路编号。 */
 		private final Long2ObjectOpenHashMap<String> routeNumbers = new Long2ObjectOpenHashMap<>();
 		/** 每格独立线路颜色：下标=格子，值为该格所在线路牌区域实际使用的线路颜色；null=沿用全局选择。 */
 		private long[][] cellColors;
+		/** 自由布局 JSON。 */
+		private String signLayout = "";
 
 		public BlockEntityCRTRailwaySign(int length, boolean isOdd, BlockPos pos, BlockState state) {
 			super(length, isOdd, pos, state);
@@ -248,9 +317,24 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 			updateRouteNumbersFromServer();
 		}
 
+		/** 自由布局 JSON；空 = 该牌未使用新编辑器。 */
+		public String getSignLayout() {
+			return signLayout == null ? "" : signLayout;
+		}
+
+		/** 服务端写入自由布局并同步给客户端。 */
+		public void setSignLayout(@Nullable String layoutJson) {
+			signLayout = layoutJson == null ? "" : layoutJson;
+			// 新布局会用到线路编号，顺手解析一次
+			updateRouteNumbersFromServer();
+			markDirty();
+			syncData();
+		}
+
 		@Override
 		public void readCompoundTag(NbtCompound compoundTag) {
 			super.readCompoundTag(compoundTag);
+			signLayout = compoundTag.getString(KEY_SIGN_LAYOUT);
 			routeNumbers.clear();
 			final long[] colors = compoundTag.getLongArray(KEY_ROUTE_COLORS);
 			final String joined = compoundTag.getString(KEY_ROUTE_NUMBERS);
@@ -293,6 +377,7 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 		@Override
 		public void writeCompoundTag(NbtCompound compoundTag) {
 			super.writeCompoundTag(compoundTag);
+			compoundTag.putString(KEY_SIGN_LAYOUT, signLayout == null ? "" : signLayout);
 			final long[] colors = routeNumbers.keySet().toLongArray();
 			final StringBuilder sb = new StringBuilder();
 			for (int i = 0; i < colors.length; i++) {

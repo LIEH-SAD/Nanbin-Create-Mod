@@ -21,6 +21,7 @@ public class RenderLayerReg {
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_TICKET_3_EXIT.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_TICKET_3_ENTER.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_TICKET_MACHINE_1.get());
+        RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_TICKET_DISPLAY_1.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.NRT_TICKET_1_EXIT.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.NRT_TICKET_1_ENTER.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.SOUNDPROOFNET_GLASS.get());
@@ -37,6 +38,9 @@ public class RenderLayerReg {
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_APG_CAB_FENCE_OLD_CONNECT.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_APG_CAB_DOOR_NEW.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_PSD_CAB_DOOR.get());
+        RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_PSD_DOOR_1.get());
+        RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_PSD_GLASS_1.get());
+        RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_PSD_GLASS_END_1.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.LOGO.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_FENCE_LIFT_TIPS_1.get());
         RegistryClient.registerBlockRenderType(RenderLayer.getCutout(), (Block) Blocks.CRT_LIFT_TIPS_3.get());

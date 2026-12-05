@@ -3,7 +3,8 @@ package com.Nanbin.Registry.RegBlock;
 import mtr.block.BlockRailwaySign;
 import mtr.block.IBlock;
 import mtr.mappings.BlockEntityMapper;
-import mtr.packet.PacketTrainDataGuiServer;
+import com.Nanbin.mapping.Registry;
+import com.Nanbin.packet.PacketHandler;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.player.PlayerEntity;
@@ -62,16 +63,16 @@ public class BlockCRTRailwaySignMiddle extends BlockRailwaySign {
 	@Nonnull
 	@Override
 	public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
-		return IBlock.checkHoldingBrush(world, player, () -> {
-			final Direction facing = IBlock.getStatePropertySafe(state, FACING);
-			final Direction hitSide = hit.getSide();
-			if (hitSide == facing || hitSide == facing.getOpposite()) {
-				final BlockPos checkPos = BlockCRTRailwaySign.findEndWithDirectionCRT(world, pos, hitSide.getOpposite(), false);
-				if (checkPos != null && player instanceof ServerPlayerEntity serverPlayer) {
-					PacketTrainDataGuiServer.openRailwaySignScreenS2C(serverPlayer, checkPos);
-				}
+		final ActionResult result = IBlock.checkHoldingBrush(world, player, () -> {
+			if (player instanceof ServerPlayerEntity serverPlayer) {
+				// 中间格本身没有方块实体：先定位整条牌的端部，再由客户端打开 CRT 编辑器。
+				// 旧实现调用 MTR 的 openRailwaySignScreenS2C，弹回的是原版铁路指示牌界面。
+				final BlockPos screenPos = BlockCRTRailwaySign.resolveEditorPos(world, pos);
+				Registry.sendPacketToClient(serverPlayer, PacketHandler.PACKET_OPEN_BLOCK_ENTITY_SCREEN, buf -> buf.writeBlockPos(screenPos));
 			}
 		});
+		// 没拿刷子：交回 MTR 原版实现，保持原有交互不变。
+		return result == ActionResult.FAIL ? super.onUse(state, world, pos, player, hand, hit) : result;
 	}
 
 	@Nonnull

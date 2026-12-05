@@ -4,6 +4,7 @@ import com.Nanbin.Registry.RegBlock.*;
 import com.Nanbin.client.Render.*;
 import com.Nanbin.entity.BlockEntityTypes;
 import dev.architectury.registry.client.rendering.BlockEntityRendererRegistry;
+import mtr.render.RenderPSDAPGDoor;
 import net.minecraft.block.entity.BlockEntityType;
 
 public class BlockEntityRender {
@@ -17,6 +18,11 @@ public class BlockEntityRender {
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTStationInfo1Double.BlockEntity>) BlockEntityTypes.CRT_STATION_INFO_1_DOUBLE.get(), RenderCRTStationInfo1Double::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTAPGDoor1.BlockEntity>) BlockEntityTypes.CRT_APG_DOOR_1.get(), RenderCRTAPGDoor1::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTAPGDoor2.BlockEntity>) BlockEntityTypes.CRT_APG_DOOR_2.get(), RenderCRTAPGDoor2::new);
+        BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTPSDDoor1.BlockEntity>) BlockEntityTypes.CRT_PSD_DOOR_1.get(), ctx -> new RenderPSDAPGDoor<>(ctx.getRenderDispatcher(), 0));
+
+        // CRT 导视墙（墙挂式导视牌）
+        BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTRailwaySignWall1.BlockEntity>) BlockEntityTypes.CRT_RAILWAY_SIGN_WALL_1.get(), RenderCRTRailwaySignWall1::new);
+        BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTRailwaySignWall2.BlockEntity>) BlockEntityTypes.CRT_RAILWAY_SIGN_WALL_2.get(), RenderCRTRailwaySignWall2::new);
 
         // CRT 铁路告示牌（长度 3-11，偶/奇）
         registerRailwaySignRenderers();

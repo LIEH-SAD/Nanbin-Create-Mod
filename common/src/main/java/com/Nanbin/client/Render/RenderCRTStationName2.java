@@ -1,6 +1,7 @@
 package com.Nanbin.client.Render;
 
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName2;
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FontType;
 import mtr.client.ClientData;
@@ -164,7 +165,7 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 		final StoredMatrixTransformations matrix = baseMatrix.copy();
 		matrix.add(graphics -> graphics.translate(0, 0, Z_FROM_CENTER));
 
-		final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(textureId);
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 
 		matrix.transform(matrices);

@@ -32,6 +32,7 @@ public class Blocks {
     public static final RegistrySupplier<Block> CRT_TICKET_3_ENTER = BLOCKS.register("crt_barrier_entrance_3", () -> new BlockCRTTicketBarrier3(true));
     public static final RegistrySupplier<Block> CRT_TICKET_3_EXIT = BLOCKS.register("crt_barrier_exit_3", () -> new BlockCRTTicketBarrier3(false));
     public static final RegistrySupplier<Block> CRT_TICKET_MACHINE_1 = BLOCKS.register("crt_ticket_machine_1", () -> new BlockCRTTicketMachine1(AbstractBlock.Settings.of(Material.METAL).luminance(state -> 5)));
+    public static final RegistrySupplier<Block> CRT_TICKET_DISPLAY_1 = BLOCKS.register("crt_ticket_display_1", () -> new BlockCRTTicketDisplay1(AbstractBlock.Settings.of(Material.METAL).requiresTool().nonOpaque().luminance(state -> 5)));
     public static final RegistrySupplier<Block> CRT_TICKET_MACHINE_2 = BLOCKS.register("crt_ticket_machine_2", () -> new BlockCRTTicketMachine2(AbstractBlock.Settings.of(Material.METAL).luminance(state -> 5)));
     public static final RegistrySupplier<Block> CRT_ESCALATOR_STEP = BLOCKS.register("crt_escalator_step", BlockCRTEscalatorStep::new);
     public static final RegistrySupplier<Block> CRT_ESCALATOR_SIDE = BLOCKS.register("crt_escalator_side", BlockCRTEscalatorSide::new);
@@ -50,6 +51,10 @@ public class Blocks {
     public static final RegistrySupplier<Block> CRT_LIFT_TIPS_2 = BLOCKS.register("crt_lift_tips_2", () -> new BlockPaperShapes(AbstractBlock.Settings.of(Material.GLASS)));
     public static final RegistrySupplier<Block> CRT_LIFT_TIPS_3 = BLOCKS.register("crt_lift_tips_3", () -> new BlockPaperShapes(AbstractBlock.Settings.of(Material.GLASS)));
     public static final RegistrySupplier<Block> CRT_PSD_CAB_DOOR = BLOCKS.register("crt_psd_cab_door", () -> new BlockOrdinaryPSDCabDoor(AbstractBlock.Settings.of(Material.GLASS)));
+    public static final RegistrySupplier<Block> CRT_PSD_DOOR_1 = BLOCKS.register("crt_psd_door_1", BlockCRTPSDDoor1::new);
+    public static final RegistrySupplier<Block> CRT_PSD_GLASS_1 = BLOCKS.register("crt_psd_glass_1", BlockCRTPSDGlass1::new);
+    public static final RegistrySupplier<Block> CRT_PSD_GLASS_END_1 = BLOCKS.register("crt_psd_glass_end_1", BlockCRTPSDGlassEnd1::new);
+    public static final RegistrySupplier<Block> CRT_PSD_TOP_1 = BLOCKS.register("crt_psd_top_1", BlockCRTPSDTop1::new);
     public static final RegistrySupplier<Block> CRT_APG_CAB_DOOR_OLD = BLOCKS.register("crt_apg_cab_door_old", () -> new BlockOrdinaryPSDCabDoor(AbstractBlock.Settings.of(Material.GLASS)));
     public static final RegistrySupplier<Block> CRT_APG_CAB_FENCE_OLD = BLOCKS.register("crt_apg_cab_fence_old", () -> new BlockCRTCabFence(AbstractBlock.Settings.of(Material.GLASS)));
     public static final RegistrySupplier<Block> CRT_APG_CAB_FENCE_OLD_CONNECT = BLOCKS.register("crt_apg_cab_fence_old_connect", () -> new BlockCRTCabFenceConnect(AbstractBlock.Settings.of(Material.GLASS)));
@@ -167,6 +172,8 @@ public class Blocks {
     public static final RegistrySupplier<Block> CRT_RAILWAY_SIGN_MIDDLE_EVEN_1 = BLOCKS.register("crt_railway_sign_middle_even_1", () -> new BlockCRTRailwaySignMiddle());
     public static final RegistrySupplier<Block> CRT_RAILWAY_SIGN_MIDDLE_EVEN_2 = BLOCKS.register("crt_railway_sign_middle_even_2", () -> new BlockCRTRailwaySignMiddle());
     public static final RegistrySupplier<Block> CRT_RAILWAY_SIGN_MIDDLE_COMMON = BLOCKS.register("crt_railway_sign_middle_common", () -> new BlockCRTRailwaySignMiddle());
+    public static final RegistrySupplier<Block> CRT_RAILWAY_SIGN_WALL_1 = BLOCKS.register("crt_railway_sign_wall_1", () -> new BlockCRTRailwaySignWall1(AbstractBlock.Settings.of(Material.METAL).nonOpaque()));
+    public static final RegistrySupplier<Block> CRT_RAILWAY_SIGN_WALL_2 = BLOCKS.register("crt_railway_sign_wall_2", () -> new BlockCRTRailwaySignWall2(AbstractBlock.Settings.of(Material.METAL).nonOpaque()));
 
     public static void init() {
         BLOCKS.register();
