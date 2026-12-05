@@ -138,7 +138,7 @@ public final class CRTSignLegacyImporter {
 
 		// 其它一律当作图标（值存 signs.json 标志 id，渲染端直接取其贴图）
 		final CRTSignElement icon = new CRTSignElement(CRTSignElementType.ICON);
-		icon.icon = signId;
+		icon.setIcon(signId);
 		icon.rotation = 0;
 		if (signId.startsWith("nanbin_arrow")) {
 			// 旧箭头标志的翻转/方向已包含在贴图里，无需旋转

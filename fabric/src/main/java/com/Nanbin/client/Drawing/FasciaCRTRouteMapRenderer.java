@@ -4,6 +4,7 @@ import org.mtr.mapping.holder.NativeImage;
 
 import java.awt.*;
 import java.awt.geom.*;
+import java.awt.font.TextLayout;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,41 +16,43 @@ public final class FasciaCRTRouteMapRenderer {
 	private FasciaCRTRouteMapRenderer() {
 	}
 
-	private static final int MAX_TEXTURE_WIDTH = 8192;
-	private static final int MAX_TEXTURE_HEIGHT = 768;
-	private static final float BAND_HEIGHT_RATIO = 0.145F;
-	private static final float BAND_CENTER_Y_RATIO = 0.5F;
+	private static final float BAND_HEIGHT_RATIO = CRTFasciaLayout.ARROW_HEIGHT_MM / (float) CRTFasciaLayout.HEIGHT_MM;
+	private static final float NORMAL_NUMBER_PT = 77.6F;
+	private static final float CURRENT_NUMBER_PT = 142.6F;
 	private static final float EDGE_MARGIN_RATIO = 0.5F;
-	private static final float CONTENT_WIDTH_RATIO = 0.9F;
 	private static final float MARGIN_RATIO = 0.78F;
 	private static final float END_BEVEL_RATIO = 1F;
 	private static final float PLAIN_DIAMETER_PITCH_RATIO = 0.5F;
-	private static final float PLAIN_DIAMETER_BAND_RATIO = 0.61F;
-	private static final float CURRENT_DIAMETER_RATIO = 1.2F;
-	private static final float CIRCLE_ABOVE_RATIO = 0.38F;
+	private static final float PLAIN_DIAMETER_BAND_RATIO = (52F / CRTFasciaLayout.ARROW_HEIGHT_MM);
+	// 设计原图实测（1mm = 0.5875px，即 1px = 1.7021mm）：普通站圆 Ø52mm、圆心在带上缘上方 40.9mm；
+	// 当站徽 Ø98.7mm、徽心比普通站圆心低 16.2mm、徽底压入带内 24.7mm、徽周白缝 5.1mm；
+	// 斜槽顶宽 22.1mm、深 23.8mm；换乘圆心落在带上缘下方 102mm。
+	private static final float CURRENT_DIAMETER_RATIO = 98.7F / 52F;
+	private static final float CIRCLE_ABOVE_RATIO = 40.9F / 60F;
+	private static final float CURRENT_DROP_RATIO = 16.2F / 60F;
+	private static final float BADGE_MOAT_RATIO = 5.1F / 60F;
 	private static final float RING_RATIO = 0.035F;
-	private static final float NUMBER_BAND_RATIO = 0.29F;
-	private static final float NODE_FONT_RADIUS_RATIO = 0.6F;
-	private static final float NOTCH_WIDTH_RATIO = 0.34F;
-	private static final float NOTCH_DEPTH_RATIO = 0.58F;
+	private static final float NODE_FONT_RADIUS_RATIO = 0.75F;
+	private static final float NOTCH_WIDTH_RATIO = 22.1F / 60F;
+	private static final float NOTCH_DEPTH_RATIO = 23.8F / 60F;
 	private static final float BRANCH_LINE_RATIO = 1.06F;
 	private static final float BRANCH_FILLET_RATIO = 0.25F;
-	private static final float NAME_CJK_BAND_RATIO = 0.68F;
-	private static final float NAME_ANCHOR_GAP_RATIO = 0.1F;
+	private static final float NAME_ANCHOR_GAP_RATIO = 0.14F;
 	private static final float EDGE_SAFE_RATIO = 0.55F;
 	private static final float BRANCH_FIRST_AFTER_FOOT_BH = 2.1F;
-	private static final float MIN_NAME_SCALE = 0.3F;
+	private static final float NAME_EDGE_PADDING = 2F;
 	private static final float NAME_PITCH_FILL_RATIO = 0.92F;
 	private static final float STUB_SLOPE = 1F;
 	private static final float STUB_START_RATIO = 0F;
-	private static final float STUB_DEPTH_RATIO = 1F;
+	private static final float STUB_DEPTH_RATIO = 0.75F;
 	private static final float STUB_LINE_RATIO = 0.25F;
 	private static final float STUB_TOP_OFFSET_RATIO = CIRCLE_ABOVE_RATIO;
 	private static final float STUB_OUTLINE_RATIO = 0.03F;
-	private static final float BADGE_RADIUS_RATIO = 0.33F;
+	private static final float BADGE_RADIUS_RATIO = 23.85F / 60F;
 	private static final float BADGE_FONT_RATIO = 0.42F;
+	// 换乘圆心落在带上缘下方 102mm（设计原图里所有换乘圆在同一条水平线上）
+	private static final float TRANSFER_CIRCLE_DROP_RATIO = 102F / 60F;
 	private static final int MAX_INTERCHANGE_STUBS = 3;
-	private static final float TRANSFER_FONT_RATIO = 0.24F;
 	private static final float TRANSFER_ANCHOR_RATIO = 2.35F;
 	private static final int GREY_COLOR = 0xFF68645E;
 	private static final String TRANSFER_LABEL = "换乘";
@@ -90,15 +93,12 @@ public final class FasciaCRTRouteMapRenderer {
 			final List<LineMapData.Branch> branches = data.branches().size() > MAX_BRANCHES
 					? data.branches().subList(0, MAX_BRANCHES) : data.branches();
 			final boolean hasBranch = !branches.isEmpty();
+			final boolean branchTransfers = branches.stream().anyMatch(branch -> hasTransfers(
+					branch.afterStations().isEmpty() ? branch.beforeStations() : branch.afterStations()));
+			final float branchTransferSpace = branchTransfers ? 2.5F : 0F;
 
-			// 画布宽高比
-			int h = Math.min(baseHeight, MAX_TEXTURE_HEIGHT);
-			int w = Math.max(1, Math.round(h * groupBlocks / bandHeight));
-			if (w > MAX_TEXTURE_WIDTH) {
-				h = Math.max(64, Math.round(MAX_TEXTURE_WIDTH * bandHeight / groupBlocks));
-				w = Math.max(1, Math.round(h * groupBlocks / bandHeight));
-			}
-			final float resolutionScale = h / 512.0F;
+			final int w = CRTFasciaLayout.LINE_MAP_WIDTH_MM;
+			final int h = CRTFasciaLayout.HEIGHT_MM;
 
 			final BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 			final Graphics2D g = img.createGraphics();
@@ -115,16 +115,15 @@ public final class FasciaCRTRouteMapRenderer {
 
 			// 环线画成两端半圆的胶囊：上下两条线带，站名分别在胶囊外侧
 			if (data.loop() && stationCount >= MIN_LOOP_STATIONS) {
-				drawLoop(g, data, w, h, lineAwt, textAwt, nameFont, nameFontSize, numberFont, numberFontSize,
-						latinFontRatio, gapRatio, resolutionScale, reverse);
+				drawLoop(g, data, w, h, lineAwt, textAwt, nameFont, numberFont, reverse);
 				g.dispose();
-				return img;
+				return CRTFasciaLayout.fitPanel(img, groupBlocks, bandHeight, baseHeight);
 			}
 
 			// 端头预留
-			final float hMargin = w * (1F - CONTENT_WIDTH_RATIO) / 2F; // 内容整体居中
+			final float hMargin = CRTFasciaLayout.ARROW_SIDE_MM; // 内容整体居中
 			// 有支线时整张图按比例缩小
-			final float bandRatio = hasBranch ? Math.min(BAND_HEIGHT_RATIO, 1F / BRANCH_TOTAL_BH) : BAND_HEIGHT_RATIO;
+			final float bandRatio = hasBranch ? Math.min(BAND_HEIGHT_RATIO, 1F / (BRANCH_TOTAL_BH + branchTransferSpace)) : BAND_HEIGHT_RATIO;
 			final float stubDepthRatio = hasBranch ? BRANCH_STUB_DEPTH_RATIO : STUB_DEPTH_RATIO;
 			float bh = h * bandRatio;
 			float margin = bh * MARGIN_RATIO;
@@ -140,7 +139,7 @@ public final class FasciaCRTRouteMapRenderer {
 				bh = Math.min(h * bandRatio, pitch * PLAIN_DIAMETER_PITCH_RATIO / PLAIN_DIAMETER_BAND_RATIO);
 				margin = Math.max(bh * MARGIN_RATIO, bh * EDGE_SAFE_RATIO);
 				// 折行行距
-				rowPitch = Math.min(bh * BRANCH_PITCH_BH, rowSpaceOf(h, bh) / Math.max(1, branches.size()));
+				rowPitch = Math.min(bh * BRANCH_PITCH_BH, (rowSpaceOf(h, bh) - bh * branchTransferSpace) / Math.max(1, branches.size()));
 				inset = leftNotchInset(bh, margin, data, currentIndex, forkAtFirst);
 				// 换乘斜带现在朝行进方向斜下，圆徽落在线带右前方，末站要向右多留一段
 				insetRight = rightStubInset(bh, margin, stubDepthRatio, data);
@@ -166,20 +165,19 @@ public final class FasciaCRTRouteMapRenderer {
 			}
 
 			// 主线带：没有支线时居中；有支线时自上而下按「留白 + 站名条 + 站圆 + 线带」排，把下方留给支线
-			final float bandCy = hasBranch ? bh * (EDGE_MARGIN_RATIO + NAME_STRIP_BH + BAND_TO_NAME_BH) : h * BAND_CENTER_Y_RATIO;
+			final float bandCy = hasBranch ? bh * (EDGE_MARGIN_RATIO + NAME_STRIP_BH + BAND_TO_NAME_BH) : h - CRTFasciaLayout.ARROW_BOTTOM_MM - bh / 2F;
 			final float bandTop = bandCy - bh / 2F;
 			final float bandBottom = bandCy + bh / 2F;
 			final float bevel = bh * END_BEVEL_RATIO;
 			final float circleR = bh * PLAIN_DIAMETER_BAND_RATIO / 2F;
 			final float ringW = Math.max(1F, bh * RING_RATIO);
 			final float circleCy = bandTop - bh * CIRCLE_ABOVE_RATIO;
-			// 本站[圆形组合图形]比普通站圆大，而且要比它更靠左上：
-			// 圆心沿本站那条 45° 线往左上退，退到圆不再压住线带为止（与带上缘相切）。
-			// 退的方向就是 45° 轴本身，所以轴不动 —— 站名、站序号、站斜槽仍然共线。
+			// 当站徽（设计原图）：徽盘比普通站圆大，但不再沿 45° 轴往左上退——
+			// 徽心比普通站圆心低 16.2mm，徽盘直接压进色带，徽底压入带内约 24.7mm；
+			// 徽周留 5.1mm 空当（把色带剪开的白缝，不是画上去的白圈）。
 			final float currentR = circleR * CURRENT_DIAMETER_RATIO;
-			final float currentAxisCy = circleCy + (currentR - circleR);      // 还没退时圆心在轴上的位置
-			final float currentShift = Math.max(0F, currentAxisCy + currentR - bandTop);
-			final float currentCy = currentAxisCy - currentShift;
+			final float currentCy = circleCy + bh * CURRENT_DROP_RATIO;
+			final float currentMoatR = currentR + bh * BADGE_MOAT_RATIO;
 
 			final float[] cx = new float[stationCount];
 			for (int i = 0; i < stationCount; i++) {
@@ -191,7 +189,7 @@ public final class FasciaCRTRouteMapRenderer {
 			// 「站名 → 站序号 → 站斜槽 → 换乘斜带」全在同一条直线上。
 			final float[] slotCx = new float[stationCount];
 			for (int i = 0; i < stationCount; i++) {
-				final float centreY = i == currentIndex ? currentAxisCy : circleCy;
+				final float centreY = i == currentIndex ? currentCy : circleCy;
 				slotCx[i] = cx[i] + (bandTop - centreY);
 			}
 
@@ -241,7 +239,7 @@ public final class FasciaCRTRouteMapRenderer {
 				final float branchRadius = bh * PLAIN_DIAMETER_BAND_RATIO / 2F;
 				// 支线车站排在第二行带上：左端躲开折行斜带、右端留出缺口与端头斜切的安全距离
 				final float firstX = Math.max(hMargin + margin, footLeft + bh * BRANCH_FIRST_AFTER_FOOT_BH);
-				final float lastX = Math.max(firstX, lineEnd - safeRight);
+				final float lastX = Math.max(firstX, lineEnd - safeRight - bh * branchTransferSpace);
 				final float[] x = new float[count];
 				for (int j = 0; j < count; j++) {
 					x[j] = count > 1 ? firstX + (lastX - firstX) * j / (count - 1F) : (firstX + lastX) / 2F;
@@ -258,12 +256,25 @@ public final class FasciaCRTRouteMapRenderer {
 			final float notchDepth = bh * NOTCH_DEPTH_RATIO;
 
 			if (currentIndex > 0) {
-				fillMirrored(g, bandPath(hMargin, cx[currentIndex], bandCy, bh, 0F, bh), greyAwt, reverse, w);
+				final float forkLeft = cx[currentIndex] - branchHalfOf(bh);
+				// 灰带一直铺到徽盘底下（设计原图里灰带是从徽盘底下穿过去的），
+				// 换色缝整段藏在徽盘里，露在外面的断口由下面的白当剪成弧形
+				final float greyEnd = forkTopX[currentIndex] != 0F ? Math.min(lineEnd, forkLeft + bh) : cx[currentIndex] + currentR;
+				fillMirrored(g, bandPath(hMargin, greyEnd, bandCy, bh, 0F, 0F), greyAwt, reverse, w);
 			}
+
+			// 徽周白当：色带在徽盘外让开 5.1mm（设计原图徽盘四周一圈白当，红带灰带都在白当处断开）。
+			// 必须在两条色带都画完之后再剪，否则后画的灰带会把白当盖掉。
+			g.setComposite(AlphaComposite.DstOut);
+			g.setColor(Color.WHITE);
+			final float moatCx = fx(cx[currentIndex], reverse, w);
+			g.fill(new Ellipse2D.Float(moatCx - currentMoatR, currentCy - currentMoatR, currentMoatR * 2F, currentMoatR * 2F));
+			g.setComposite(AlphaComposite.SrcOver);
 
 			final Shape bandClip = g.getClip();
 			final float outlineW = Math.max(1.5F, bh * STUB_OUTLINE_RATIO) * 2F;
 			g.clip(reverse ? mirror(band, w) : band);
+			g.setComposite(AlphaComposite.DstOut);
 			g.setColor(Color.WHITE);
 			g.setStroke(new BasicStroke(outlineW, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
 			for (final BranchLayout layout : layouts) {
@@ -273,93 +284,44 @@ public final class FasciaCRTRouteMapRenderer {
 				}
 			}
 			g.setClip(bandClip);
+			g.setComposite(AlphaComposite.SrcOver);
 			for (final BranchLayout layout : layouts) {
 				fillMirrored(g, layout.ribbon(), layout.colour(), reverse, w);
 			}
 
 			final Shape oldClip = g.getClip();
+			g.setComposite(AlphaComposite.DstOut);
 			g.setColor(Color.WHITE);
 			g.clip(reverse ? mirror(band, w) : band);
 			for (int i = 0; i < stationCount; i++) {
+				if (!data.stations().get(i).interchanges().isEmpty()) continue;
 				drawNotch(g, slotCx[i] - notchW / 2F, bandTop, notchDepth, notchW, reverse, w);
 			}
 			g.setClip(oldClip);
 			for (final BranchLayout layout : layouts) {
 				g.clip(reverse ? mirror(layout.ribbon(), w) : layout.ribbon());
 				for (int j = 0; j < layout.x().length; j++) {
+					if (!layout.stations().get(j).interchanges().isEmpty()) continue;
 					drawNotch(g, layout.x()[j] + bh * CIRCLE_ABOVE_RATIO - notchW / 2F, layout.cy() - bh / 2F,
 							notchDepth, notchW, reverse, w);
 				}
 				g.setClip(oldClip);
 			}
 
-			// 换乘斜带
-			final Font transferFont = nameFont.deriveFont(Font.PLAIN, Math.max(4F, bh * TRANSFER_FONT_RATIO));
-			final Font transferCjkFont = transferFont;
-			final Font transferLatinFont = numberFont.deriveFont(Font.PLAIN, Math.max(4F, bh * TRANSFER_FONT_RATIO * 0.8F));
-			final float badgeR = bh * BADGE_RADIUS_RATIO;
-			final float gapW = bh * 0.06F;
-			final float outline = Math.max(0.75F, bh * STUB_OUTLINE_RATIO);
-			final float spread = stubHalfOf(bh);
-			final float badgeFontSize = Math.max(4F, Math.min(bh * BADGE_FONT_RATIO, badgeR * 1.15F));
+			// 车站圆
+			final Font nodeFont = numberFont.deriveFont(Font.PLAIN, Math.max(1F, CRTFasciaLayout.ptToMm(NORMAL_NUMBER_PT) * bh / CRTFasciaLayout.ARROW_HEIGHT_MM));
+			// 当站徽里的线路号与站号用粗体：设计原图笔画/字高 0.143，常规字重只有 0.077，明显偏细
+			final float currentFontSize = Math.max(1F, Math.min(CRTFasciaLayout.ptToMm(CURRENT_NUMBER_PT), currentR * NODE_FONT_RADIUS_RATIO));
+			final Font currentNodeFont = numberFont.deriveFont(Font.BOLD, currentFontSize);
+			final Font currentNodeTextFont = nameFont.deriveFont(Font.BOLD, currentFontSize);
 			for (int i = 0; i < stationCount; i++) {
-				final List<LineMapData.Interchange> interchanges = data.stations().get(i).interchanges();
-				if (interchanges.isEmpty()) {
+				if (i == currentIndex) {
+					// 当站徽留到最后画：压在换乘斜带之上，斜带从徽盘下缘探出
 					continue;
 				}
-				final int count = Math.min(MAX_INTERCHANGE_STUBS, interchanges.size());
-				// 圆徽之间的中心间距
-				final float step = (badgeR * 2F + gapW) * HALF_SQRT_2;
-				final float gapD = (badgeR + gapW) * HALF_SQRT_2;
-				final float firstD = bh * (1F + stubDepthRatio) + badgeR;
-				final float lastD = firstD + (count - 1) * step;
-				final float stationTopX = slotCx[i];
-				// 只画一条斜带
-				final float bandEndX = stationTopX + firstD;
-				final float bandEndY = bandTop + firstD;
-
-				// 白描边只在主线带内部看得见
-				g.clip(reverse ? mirror(band, w) : band);
-				g.setColor(Color.WHITE);
-				fillStub(g, stationTopX, bandTop, bandEndX, bandEndY, spread + outline, reverse, w);
-				g.setClip(oldClip);
-				// 斜带用第一位换乘线路的颜色
-				g.setColor(new Color(interchanges.get(0).color() | 0xFF000000, true));
-				fillStub(g, stationTopX, bandTop, bandEndX, bandEndY, spread, reverse, w);
-				// 各线路的圆徽沿线依次往下排（圆之间没有带子）
-				for (int k = 0; k < count; k++) {
-					final LineMapData.Interchange interchange = interchanges.get(k);
-					final float d = firstD + k * step;
-					final float badgeX = fx(stationTopX + d, reverse, w);
-					final float badgeY = bandTop + d;
-					g.setColor(new Color(interchange.color() | 0xFF000000, true));
-					g.fill(new Ellipse2D.Float(badgeX - badgeR, badgeY - badgeR, badgeR * 2F, badgeR * 2F));
-					drawCentredText(g, interchange.number(), badgeX, badgeY,
-							pickFont(interchange.number(), numberFont, nameFont).deriveFont(Font.BOLD, badgeFontSize), Color.WHITE);
-				}
-				// 末尾
-				drawTransferLabel(g, transferCjkFont, transferLatinFont, textAwt,
-						fx(stationTopX + lastD + gapD, reverse, w), bandTop + lastD + gapD,
-						reverse ? -Math.PI * 0.25 : Math.PI * 0.25, !reverse);
-			}
-
-			// 车站圆
-			final Font nodeFont = numberFont.deriveFont(Font.BOLD, Math.max(4F, Math.min(bh * NUMBER_BAND_RATIO, numberFontSize * resolutionScale)));
-			final Font currentNodeFont = numberFont.deriveFont(Font.PLAIN, Math.max(4F, currentR * NODE_FONT_RADIUS_RATIO));
-			final Font currentNodeTextFont = nameFont.deriveFont(Font.PLAIN, Math.max(4F, currentR * NODE_FONT_RADIUS_RATIO));
-			for (int i = 0; i < stationCount; i++) {
-				// 本站圆心已经沿 45° 轴往左上退过，横向也跟着退同样多（45°）
-				final float x = fx(i == currentIndex ? cx[i] - currentShift : cx[i], reverse, w);
-				if (i == currentIndex) {
-					// 本站
-					RoundMapDrawingInverse.draw(g, Math.round(x), Math.round(currentCy), Math.round(currentR), Math.max(1, Math.round(ringW)), lineAwt, lineAwt,
-							currentNodeFont, currentNodeTextFont,
-							RouteMapGenerator.cleanRouteNumber(data.lineNumber()), data.stations().get(i).number());
-				} else {
-					// 已经过的车站圆环与站号同样用中性灰
-					drawNode(g, x, circleCy, circleR, ringW, i < currentIndex ? greyAwt : lineAwt,
-							data.stations().get(i).number(), pickFont(data.stations().get(i).number(), nodeFont, nameFont));
-				}
+				// 已经过的车站圆环与站号同样用中性灰
+				drawNode(g, fx(cx[i], reverse, w), circleCy, circleR, ringW, i < currentIndex ? greyAwt : lineAwt,
+						data.stations().get(i).number(), pickFont(data.stations().get(i).number(), nodeFont, nameFont));
 			}
 			// 支线车站圆与主线同款：白底圆 + 支线色环 + 支线站号，压在第二行线带的上缘
 			for (final BranchLayout layout : layouts) {
@@ -379,11 +341,10 @@ public final class FasciaCRTRouteMapRenderer {
 			for (int i = 0; i < stationCount; i++) {
 				// 锚点 = 本站圆沿那条 45° 线往「远离线带」一侧退到圆外一点
 				final float r = i == currentIndex ? currentR : circleR;
-				// 本站圆心已在轴上往左上退过，锚点按退过之后的圆心算，站名才不会压到圆上
-				final float shift = i == currentIndex ? currentShift : 0F;
+				// 锚点按徽心算，站名才不会压到圆上
 				final float cy = i == currentIndex ? currentCy : circleCy;
 				final float off = (r + bh * NAME_ANCHOR_GAP_RATIO) * HALF_SQRT_2;
-				slots.add(new NameSlot(data.stations().get(i), cx[i] - shift - off, cy - off, false,
+				slots.add(new NameSlot(data.stations().get(i), cx[i] - off, cy - off, false,
 						i == currentIndex, 0, i == currentIndex ? lineAwt : textAwt, topLimit));
 			}
 			// 支线站名挤在两行线带之间：下界是主线带的换乘圆徽区，不许压上去
@@ -399,10 +360,58 @@ public final class FasciaCRTRouteMapRenderer {
 							k + 1, textAwt, branchLimit));
 				}
 			}
-			drawStationNames(g, slots, h, w, hMargin, bandPitch, bh, nameFont, numberFont, nameFontSize, latinFontRatio, gapRatio, resolutionScale, reverse);
+			drawStationNames(g, slots, h, w, bandPitch, bh, nameFont, numberFont, reverse);
+
+			if (hasTransfers(data.stations()) || branchTransfers) {
+				// 单独镂空圆徽文字，避免擦掉下层线路与站名。
+				final BufferedImage transferLayer = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+				final Graphics2D transferGraphics = transferLayer.createGraphics();
+				try {
+					transferGraphics.setRenderingHints(g.getRenderingHints());
+					// 换乘斜带：普通站从带上缘那条 45° 线起笔；当站从徽盘边缘起笔，整条斜带压在色带之上
+					final float[] startX = slotCx.clone();
+					final float[] startY = new float[stationCount];
+					for (int i = 0; i < stationCount; i++) {
+						startY[i] = bandTop;
+						if (i == currentIndex) {
+							startX[i] = cx[currentIndex] + currentR * HALF_SQRT_2;
+							startY[i] = currentCy + currentR * HALF_SQRT_2;
+						}
+					}
+					drawTransferRow(transferGraphics, data.stations(), startX, startY,
+							bandTop + bh * TRANSFER_CIRCLE_DROP_RATIO, bh, w, reverse, nameFont, numberFont, textAwt);
+					for (final BranchLayout layout : layouts) {
+						final float[] slotsX = layout.x().clone();
+						final float[] slotsY = new float[slotsX.length];
+						for (int j = 0; j < slotsX.length; j++) {
+							slotsX[j] += bh * CIRCLE_ABOVE_RATIO;
+							slotsY[j] = layout.cy() - bh / 2F;
+						}
+						drawTransferRow(transferGraphics, layout.stations(), slotsX, slotsY,
+								layout.cy() - bh / 2F + bh * (1F + BRANCH_STUB_DEPTH_RATIO) + bh * BADGE_RADIUS_RATIO,
+								bh, w, reverse, nameFont, numberFont, textAwt);
+					}
+					// 徽周白当同样剪在换乘斜带上：斜带从白当外缘探出，与徽盘之间留一圈白当（设计原图如此）
+					transferGraphics.setComposite(AlphaComposite.DstOut);
+					transferGraphics.setColor(Color.WHITE);
+					final Shape moatHole = new Ellipse2D.Float(cx[currentIndex] - currentMoatR, currentCy - currentMoatR,
+							currentMoatR * 2F, currentMoatR * 2F);
+					transferGraphics.fill(reverse ? mirror(moatHole, w) : moatHole);
+					transferGraphics.setComposite(AlphaComposite.SrcOver);
+				} finally {
+					transferGraphics.dispose();
+				}
+				g.drawImage(transferLayer, 0, 0, null);
+			}
+
+			// 当站徽：不铺白底环，圆盘直接压在吊板贴图上；画在最后，压住换乘斜带的起点
+			RoundMapDrawingInverse.draw(g, Math.round(fx(cx[currentIndex], reverse, w)), Math.round(currentCy),
+					Math.round(currentR), Math.max(1, Math.round(ringW)), lineAwt, lineAwt,
+					currentNodeFont, currentNodeTextFont,
+					RouteMapGenerator.cleanRouteNumber(data.lineNumber()), data.stations().get(currentIndex).number(), true);
 
 			g.dispose();
-			return img;
+			return CRTFasciaLayout.fitPanel(img, groupBlocks, bandHeight, baseHeight);
 		} catch (Exception e) {
 			LOGGER.error("Failed to render fascia line map ({} stations)", data == null ? 0 : data.stations().size(), e);
 			return null;
@@ -472,15 +481,14 @@ public final class FasciaCRTRouteMapRenderer {
 	 * 支线在环线上不画（胶囊里没有第二条带可以接出去）。
 	 */
 	private static void drawLoop(Graphics2D g, LineMapData data, int w, int h, Color lineAwt, Color textAwt,
-			Font nameFont, int nameFontSize, Font numberFont, int numberFontSize, float latinFontRatio, float gapRatio,
-			float resolutionScale, boolean reverse) {
+			Font nameFont, Font numberFont, boolean reverse) {
 		final int stationCount = data.stations().size();
 		final int currentIndex = Math.max(0, Math.min(stationCount - 1, data.currentIndex()));
 		final int topCount = (stationCount + 1) / 2;
 		final int bottomCount = stationCount - topCount;
 		final int columns = Math.max(1, Math.max(topCount, bottomCount));
 
-		final float hMargin = w * (1F - CONTENT_WIDTH_RATIO) / 2F;
+		final float hMargin = CRTFasciaLayout.ARROW_SIDE_MM;
 		float bh = h * LOOP_BAND_RATIO;
 		float gap = h * LOOP_GAP_RATIO;
 		float capR = (gap + bh) / 2F;
@@ -551,6 +559,7 @@ public final class FasciaCRTRouteMapRenderer {
 		// 斜槽：上行从带上缘往下切，下行从带下缘往上切，斜向始终是「左上 → 右下」
 		final Shape oldClip = g.getClip();
 		g.clip(reverse ? mirror(ring, w) : ring);
+		g.setComposite(AlphaComposite.DstOut);
 		g.setColor(Color.WHITE);
 		for (int i = 0; i < stationCount; i++) {
 			final boolean top = i < topCount;
@@ -564,41 +573,21 @@ public final class FasciaCRTRouteMapRenderer {
 		}
 		g.setClip(oldClip);
 
-		// 换乘圆徽放在胶囊内部的空白处，贴着各自那一行线带
-		final float innerH = Math.max(1F, innerBottom - innerTop);
-		final float badgeR = Math.min(bh * BADGE_RADIUS_RATIO, innerH * 0.24F);
-		final float badgeGap = bh * 0.06F;
-		final float badgeFontSize = Math.max(4F, Math.min(bh * BADGE_FONT_RATIO, badgeR * 1.15F));
-		for (int i = 0; i < stationCount; i++) {
-			final List<LineMapData.Interchange> interchanges = data.stations().get(i).interchanges();
-			if (interchanges.isEmpty()) {
-				continue;
-			}
-			final int count = Math.min(MAX_INTERCHANGE_STUBS, interchanges.size());
-			final float totalW = count * badgeR * 2F + (count - 1) * badgeGap;
-			final float firstX = stationX[i] - totalW / 2F + badgeR;
-			final float cy = i < topCount ? innerTop + innerH * 0.06F + badgeR : innerBottom - innerH * 0.06F - badgeR;
-			for (int k = 0; k < count; k++) {
-				final LineMapData.Interchange interchange = interchanges.get(k);
-				final float badgeX = fx(firstX + k * (badgeR * 2F + badgeGap), reverse, w);
-				g.setColor(new Color(interchange.color() | 0xFF000000, true));
-				g.fill(new Ellipse2D.Float(badgeX - badgeR, cy - badgeR, badgeR * 2F, badgeR * 2F));
-				drawCentredText(g, interchange.number(), badgeX, cy,
-						pickFont(interchange.number(), numberFont, nameFont).deriveFont(Font.BOLD, badgeFontSize), Color.WHITE);
-			}
-		}
+		g.setComposite(AlphaComposite.SrcOver);
 
 		// 车站圆
-		final Font nodeFont = numberFont.deriveFont(Font.BOLD, Math.max(4F, Math.min(bh * NUMBER_BAND_RATIO, numberFontSize * resolutionScale)));
-		final Font currentNodeFont = numberFont.deriveFont(Font.PLAIN, Math.max(4F, currentR * NODE_FONT_RADIUS_RATIO));
-		final Font currentNodeTextFont = nameFont.deriveFont(Font.PLAIN, Math.max(4F, currentR * NODE_FONT_RADIUS_RATIO));
+		final Font nodeFont = numberFont.deriveFont(Font.PLAIN, Math.max(1F, CRTFasciaLayout.ptToMm(NORMAL_NUMBER_PT) * bh / CRTFasciaLayout.ARROW_HEIGHT_MM));
+		// 当站徽里的线路号与站号用粗体（设计原图笔画/字高 0.143，常规字重偏细）
+		final float currentFontSize = Math.max(1F, Math.min(CRTFasciaLayout.ptToMm(CURRENT_NUMBER_PT), currentR * NODE_FONT_RADIUS_RATIO));
+		final Font currentNodeFont = numberFont.deriveFont(Font.BOLD, currentFontSize);
+		final Font currentNodeTextFont = nameFont.deriveFont(Font.BOLD, currentFontSize);
 		for (int i = 0; i < stationCount; i++) {
 			final boolean top = i < topCount;
 			final float x = fx(i == currentIndex ? currentX : stationX[i], reverse, w);
 			if (i == currentIndex) {
 				RoundMapDrawingInverse.draw(g, Math.round(x), Math.round(currentCy), Math.round(currentR),
 						Math.max(1, Math.round(ringW)), lineAwt, lineAwt, currentNodeFont, currentNodeTextFont,
-						RouteMapGenerator.cleanRouteNumber(data.lineNumber()), data.stations().get(i).number());
+						RouteMapGenerator.cleanRouteNumber(data.lineNumber()), data.stations().get(i).number(), true);
 			} else {
 				drawNode(g, x, top ? nodeTopCy : nodeBotCy, circleR, ringW, lineAwt, data.stations().get(i).number(),
 						pickFont(data.stations().get(i).number(), nodeFont, nameFont));
@@ -618,8 +607,42 @@ public final class FasciaCRTRouteMapRenderer {
 			slots.add(new NameSlot(data.stations().get(i), x + (top ? -off : off), cy + (top ? -off : off), !top,
 					i == currentIndex, top ? 0 : 1, i == currentIndex ? lineAwt : textAwt, top ? topLimit : 0F));
 		}
-		drawStationNames(g, slots, h, w, hMargin, new float[]{pitch, pitch}, bh, nameFont, numberFont, nameFontSize, latinFontRatio,
-				gapRatio, resolutionScale, reverse);
+		drawStationNames(g, slots, h, w, new float[]{pitch, pitch}, bh, nameFont, numberFont, reverse);
+
+		if (data.stations().stream().anyMatch(station -> !station.interchanges().isEmpty())) {
+			// 单独镂空圆徽文字，避免擦掉下层线路与站名。
+			final BufferedImage transferLayer = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+			final Graphics2D transferGraphics = transferLayer.createGraphics();
+			try {
+				transferGraphics.setRenderingHints(g.getRenderingHints());
+				// 换乘圆徽放在胶囊内部的空白处，贴着各自那一行线带
+				final float innerH = Math.max(1F, innerBottom - innerTop);
+				final float badgeR = Math.min(bh * BADGE_RADIUS_RATIO, innerH * 0.24F);
+				final float badgeGap = bh * 0.06F;
+				final float badgeFontSize = Math.max(4F, Math.min(bh * BADGE_FONT_RATIO, badgeR * 1.15F));
+				for (int i = 0; i < stationCount; i++) {
+					final List<LineMapData.Interchange> interchanges = data.stations().get(i).interchanges();
+					if (interchanges.isEmpty()) {
+						continue;
+					}
+					final int count = Math.min(MAX_INTERCHANGE_STUBS, interchanges.size());
+					final float totalW = count * badgeR * 2F + (count - 1) * badgeGap;
+					final float firstX = stationX[i] - totalW / 2F + badgeR;
+					final float cy = i < topCount ? innerTop + innerH * 0.06F + badgeR : innerBottom - innerH * 0.06F - badgeR;
+					for (int k = 0; k < count; k++) {
+						final LineMapData.Interchange interchange = interchanges.get(k);
+						final float badgeX = fx(firstX + k * (badgeR * 2F + badgeGap), reverse, w);
+						transferGraphics.setColor(new Color(interchange.color() | 0xFF000000, true));
+						transferGraphics.fill(new Ellipse2D.Float(badgeX - badgeR, cy - badgeR, badgeR * 2F, badgeR * 2F));
+						drawCentredText(transferGraphics, interchange.number(), badgeX, cy,
+								pickFont(interchange.number(), numberFont, nameFont).deriveFont(Font.PLAIN, badgeFontSize), Color.WHITE);
+					}
+				}
+			} finally {
+				transferGraphics.dispose();
+			}
+			g.drawImage(transferLayer, 0, 0, null);
+		}
 	}
 
 	private static final class NameSlot {
@@ -693,13 +716,20 @@ public final class FasciaCRTRouteMapRenderer {
 			return 0F;
 		}
 		final int last = data.stations().size() - 1;
-		if (data.stations().get(last).interchanges().isEmpty()) {
-			return 0F;
+		float inset = 0F;
+		if (!data.stations().get(last).interchanges().isEmpty()) {
+			final float drift = bh * (1F + stubDepthRatio - STUB_START_RATIO) * STUB_SLOPE;
+			final float groupHalf = stubGroupHalfOf(bh, Float.MAX_VALUE, data.stations().get(last).interchanges().size());
+			inset = Math.max(0F, bh * STUB_TOP_OFFSET_RATIO + groupHalf + drift
+					+ bh * BADGE_RADIUS_RATIO - margin);
 		}
-		final float drift = bh * (1F + stubDepthRatio - STUB_START_RATIO) * STUB_SLOPE;
-		final float groupHalf = stubGroupHalfOf(bh, Float.MAX_VALUE, data.stations().get(last).interchanges().size());
-		return Math.max(0F, bh * STUB_TOP_OFFSET_RATIO + groupHalf + drift
-				+ bh * BADGE_RADIUS_RATIO - margin);
+		// 末站就是当站时，徽盘（连白缝）也要整个留在板内
+		if (last == data.currentIndex()) {
+			final float badgeClear = bh * PLAIN_DIAMETER_BAND_RATIO / 2F * CURRENT_DIAMETER_RATIO
+					+ bh * BADGE_MOAT_RATIO + bh * EDGE_SAFE_RATIO - margin;
+			inset = Math.max(inset, badgeClear);
+		}
+		return Math.max(0F, inset);
 	}
 
 
@@ -714,18 +744,25 @@ public final class FasciaCRTRouteMapRenderer {
 		if (forkAtFirst) {
 			notchLeft = -branchHalfOf(bh) - notchW;
 		} else if (stubCount > 0) {
+
 			// 换乘斜带的整组左缘 = 槽心 - 组半宽 - 斜带半宽（比槽本身还靠左）
 			notchLeft = bh * STUB_TOP_OFFSET_RATIO - stubGroupHalfOf(bh, Float.MAX_VALUE, stubCount)
 					- stubHalfOf(bh);
 		} else if (currentIndex == 0) {
-			// 本站圆更大、圆心更低，那条 45° 线与带上缘的交点也更靠左
-			notchLeft = bh * (CIRCLE_ABOVE_RATIO - PLAIN_DIAMETER_BAND_RATIO / 2F * (CURRENT_DIAMETER_RATIO - 1F))
-					- notchW / 2F;
+			// 当站斜槽落在徽心那条 45° 线上：徽心比普通站圆心低，交点比普通站更靠右
+			notchLeft = bh * (CIRCLE_ABOVE_RATIO - CURRENT_DROP_RATIO) - notchW / 2F;
 		} else {
 			notchLeft = bh * (CIRCLE_ABOVE_RATIO - NOTCH_WIDTH_RATIO / 2F);
 		}
 		// 尾端是竖直矩形收尾，最左的点就是 hMargin，不需要再额外让出端头斜切的投影
-		return Math.max(0F, -notchLeft + bh * EDGE_SAFE_RATIO - margin);
+		float inset = Math.max(0F, -notchLeft + bh * EDGE_SAFE_RATIO - margin);
+		// 首站就是当站时，徽盘（连白缝）也要整个留在板内
+		if (currentIndex == 0) {
+			final float badgeClear = bh * PLAIN_DIAMETER_BAND_RATIO / 2F * CURRENT_DIAMETER_RATIO
+					+ bh * BADGE_MOAT_RATIO + bh * EDGE_SAFE_RATIO - margin;
+			inset = Math.max(inset, badgeClear);
+		}
+		return Math.max(0F, inset);
 	}
 
 	// 是否有支线从首站分叉出去
@@ -759,6 +796,60 @@ public final class FasciaCRTRouteMapRenderer {
 		final float gapW = bh * 0.06F;
 		final float groupR = Math.min(bh * BADGE_RADIUS_RATIO, Math.max(bh * 0.12F, (pitch - gapW) / (count * 2F)));
 		return (count - 1) / 2F * (groupR * 2F + gapW);
+	}
+
+	private static boolean hasTransfers(List<LineMapData.Station> stations) {
+		return stations.stream().anyMatch(station -> !station.interchanges().isEmpty());
+	}
+
+	private static void drawTransferRow(Graphics2D g, List<LineMapData.Station> stations, float[] startX, float[] startY,
+			float circleY, float bh, int w, boolean reverse, Font nameFont, Font numberFont, Color text) {
+		Shape transferLabel = CRTFasciaType.TRANSFER.label(g, TRANSFER_LABEL + "|" + TRANSFER_LATIN,
+				nameFont, numberFont, reverse ? 1 : -1, Double.POSITIVE_INFINITY, false);
+		final AffineTransform labelTransform = AffineTransform.getRotateInstance(reverse ? -CRTFasciaLayout.LABEL_ANGLE : CRTFasciaLayout.LABEL_ANGLE);
+		labelTransform.scale(bh / CRTFasciaLayout.ARROW_HEIGHT_MM, bh / CRTFasciaLayout.ARROW_HEIGHT_MM);
+		labelTransform.translate(0, -transferLabel.getBounds2D().getMinY());
+		transferLabel = labelTransform.createTransformedShape(transferLabel);
+		final float r = bh * BADGE_RADIUS_RATIO;
+		final float gap = bh * 0.06F;
+		final float step = (2F * r + gap) * HALF_SQRT_2;
+		final float fontSize = Math.max(4F, Math.min(bh * BADGE_FONT_RATIO, r * 1.15F));
+		for (int i = 0; i < stations.size(); i++) {
+			final List<LineMapData.Interchange> transfers = stations.get(i).interchanges();
+			if (transfers.isEmpty()) continue;
+			final int count = Math.min(MAX_INTERCHANGE_STUBS, transfers.size());
+			// 斜带始终 45°：从起笔点斜下，所有换乘圆心落在同一条水平线上
+			final float dx = circleY - startY[i];
+			final float endX = startX[i] + dx;
+			g.setColor(new Color(transfers.get(0).color() | 0xFF000000, true));
+			fillStub(g, startX[i], startY[i], endX, circleY, stubHalfOf(bh), reverse, w);
+			for (int j = 0; j < count; j++) {
+				final LineMapData.Interchange transfer = transfers.get(j);
+				final float cx = fx(endX + j * step, reverse, w);
+				final float cy = circleY + j * step;
+				g.setColor(new Color(transfer.color() | 0xFF000000, true));
+				g.fill(new Ellipse2D.Float(cx - r, cy - r, 2F * r, 2F * r));
+				knockOutTransferNumber(g, transfer.number(), cx, cy,
+						pickFont(transfer.number(), numberFont, nameFont).deriveFont(Font.PLAIN, fontSize), r);
+			}
+			final float d = (count - 1) * step + (r + gap) * HALF_SQRT_2;
+			g.setColor(text);
+			g.fill(AffineTransform.getTranslateInstance(fx(endX + d, reverse, w), circleY + d).createTransformedShape(transferLabel));
+		}
+	}
+
+	private static void knockOutTransferNumber(Graphics2D g, String text, float x, float y, Font font, float r) {
+		if (text == null || text.isEmpty()) return;
+		final TextLayout layout = new TextLayout(text, font, g.getFontRenderContext());
+		final Rectangle2D ink = layout.getBounds();
+		final double scale = Math.min(1D, r * 1.55D / Math.max(1D, ink.getWidth()));
+		final AffineTransform tx = AffineTransform.getTranslateInstance(x, y);
+		tx.scale(scale, scale);
+		tx.translate(-ink.getCenterX(), -ink.getCenterY());
+		final Composite old = g.getComposite();
+		g.setComposite(AlphaComposite.DstOut);
+		g.fill(layout.getOutline(tx));
+		g.setComposite(old);
 	}
 
 	private static void fillStub(Graphics2D g, float startX, float startY, float endX, float endY, float halfW,
@@ -853,8 +944,10 @@ public final class FasciaCRTRouteMapRenderer {
 	private static void drawNode(Graphics2D g, float x, float y, float r, float ringW, Color lineAwt,
 			String number, Font font) {
 		final float fillR = Math.max(1F, r - ringW);
+		g.setComposite(AlphaComposite.DstOut);
 		g.setColor(Color.WHITE);
 		g.fill(new Ellipse2D.Float(x - fillR, y - fillR, fillR * 2F, fillR * 2F));
+		g.setComposite(AlphaComposite.SrcOver);
 		g.setColor(lineAwt);
 		g.setStroke(new BasicStroke(ringW));
 		final float strokeR = r - ringW / 2F;
@@ -866,121 +959,45 @@ public final class FasciaCRTRouteMapRenderer {
 		return text != null && FontRenderUtils.isNumeric(text) ? numberFont : textFont;
 	}
 
-	private static void drawStationNames(Graphics2D g, List<NameSlot> slots, int h, int w, float hMargin,
-			float[] bandPitch, float bh, Font nameFont, Font latinFont, int nameFontSize, float latinFontRatio, float gapRatio,
-			float resolutionScale, boolean reverse) {
-		final float cjkPx = Math.min(nameFontSize * resolutionScale, bh * NAME_CJK_BAND_RATIO);
-		final int cjkRef = Math.max(1, Math.round(cjkPx / resolutionScale));
-		final CRTStationInfoBandRenderer.TextBlock[] blocks = new CRTStationInfoBandRenderer.TextBlock[slots.size()];
+	private static void drawStationNames(Graphics2D g, List<NameSlot> slots, int h, int w,
+			float[] bandPitch, float bh, Font nameFont, Font latinFont, boolean reverse) {
+		final Shape[] labels = new Shape[slots.size()];
+		final double angle = reverse ? -CRTFasciaLayout.LABEL_ANGLE : CRTFasciaLayout.LABEL_ANGLE;
 
 		// 先按最长/最高的站名求一个统一缩放，保证一排站名同样大小
 		float nameScale = 1F;
 		for (int i = 0; i < slots.size(); i++) {
 			final NameSlot slot = slots.get(i);
-			// 英文按单词换行，行宽不超过中文那一行 —— 英文永远不会比中文更长，
-			// 也就不会斜着伸出去压到别的站名／圆徽上
-			final CRTStationInfoBandRenderer.TextBlock raw = CRTStationInfoBandRenderer.buildTextBlock(
-					slot.station().name(), nameFont, latinFont, cjkRef, latinFontRatio, gapRatio, slot.colour(), resolutionScale,
-					Integer.MAX_VALUE, true, false);
-			final CRTStationInfoBandRenderer.TextBlock block = raw.latinLines.isEmpty() || raw.cjkW <= 0 ? raw
-					: CRTStationInfoBandRenderer.buildTextBlock(slot.station().name(), nameFont, latinFont, cjkRef, latinFontRatio,
-							gapRatio, slot.colour(), resolutionScale, raw.cjkW, true, false);
-			blocks[i] = block;
-			if (block.width > 0 && block.height > 0) {
-				// 站名沿着这条 45° 线往「远离线带」一侧铺开：沿线方向占的竖向高度 = width/√2，
-				// 横向占的宽度 = (width + height)/√2（法向那几行也要算进去）
-				final float alongExtent = block.width * HALF_SQRT_2;
-				final float acrossExtent = (block.width + block.height) * HALF_SQRT_2;
-				// 站名条带也要留出画布留白，不然斜排的最后一截会被纹理边缘切掉；
-				// 支线站的站名还要受「不许压到主线带那排换乘圆徽」那条界限制
-				final float available = slot.below() ? h - bh * EDGE_MARGIN_RATIO - slot.anchorY() : slot.anchorY() - slot.limitY();
-				nameScale = Math.min(nameScale, available / alongExtent);
-				// 站名往画布边上斜铺，铺到画布边为止（实拍里端头的站名也是贴着边走的）
-				nameScale = Math.min(nameScale, (w - slot.x()) / acrossExtent);
-				nameScale = Math.min(nameScale, slot.x() / acrossExtent);
-				// 同一条带上相邻站名平行排布，两行之间的法向距离 = 站距/√2，站名厚度不能超过它
-				nameScale = Math.min(nameScale, bandPitch[slot.band()] * NAME_PITCH_FILL_RATIO / (block.height * HALF_SQRT_2));
-			}
+			final CRTFasciaType type = slot.current() ? CRTFasciaType.MAP_CURRENT : CRTFasciaType.MAP_NORMAL;
+			Shape label = type.label(g, slot.station().name(), nameFont, latinFont, slot.below() != reverse ? -1 : 1,
+					Double.POSITIVE_INFINITY, true);
+			if (slot.below()) label = AffineTransform.getTranslateInstance(0, -label.getBounds2D().getMinY()).createTransformedShape(label);
+			labels[i] = AffineTransform.getRotateInstance(angle).createTransformedShape(label);
+			final Rectangle2D bounds = labels[i].getBounds2D();
+			if (bounds.isEmpty()) continue;
+			final float x = fx(slot.x(), reverse, w);
+			final float y = slot.anchorY();
+			final float top = slot.below() ? NAME_EDGE_PADDING : Math.max(NAME_EDGE_PADDING, slot.limitY());
+			final float bottom = h - (slot.below() ? bh * EDGE_MARGIN_RATIO : NAME_EDGE_PADDING);
+			nameScale = fitExtent(nameScale, x - NAME_EDGE_PADDING, -bounds.getMinX());
+			nameScale = fitExtent(nameScale, w - NAME_EDGE_PADDING - x, bounds.getMaxX());
+			nameScale = fitExtent(nameScale, y - top, -bounds.getMinY());
+			nameScale = fitExtent(nameScale, bottom - y, bounds.getMaxY());
+			nameScale = fitExtent(nameScale, bandPitch[slot.band()] * NAME_PITCH_FILL_RATIO * HALF_SQRT_2,
+					label.getBounds2D().getHeight());
 		}
-		nameScale = Math.max(MIN_NAME_SCALE, Math.min(1F, nameScale));
-
+		if (nameScale <= 0F) return;
 		for (int i = 0; i < slots.size(); i++) {
 			final NameSlot slot = slots.get(i);
-			final CRTStationInfoBandRenderer.TextBlock block = blocks[i];
-			if (block == null || block.height <= 0) {
-				continue;
-			}
-			// 站名和斜槽、换乘斜带、端头斜切同一个方向：向右行进时是「左上 → 右下」
-			final double angle = reverse ? -Math.PI * 0.25 : Math.PI * 0.25;
-			// 锚点已经退到圆外，整块沿线的「远离线带」方向铺开
-			final boolean awayPositive = slot.below() != reverse;
-			final AffineTransform old = g.getTransform();
-			g.translate(fx(slot.x(), reverse, w), slot.anchorY());
-			g.rotate(angle);
-			drawInlineLabel(g, block, nameScale, awayPositive);
-			g.setTransform(old);
+			final AffineTransform transform = AffineTransform.getTranslateInstance(fx(slot.x(), reverse, w), slot.anchorY());
+			transform.scale(nameScale, nameScale);
+			g.setColor(slot.colour());
+			g.fill(transform.createTransformedShape(labels[i]));
 		}
 	}
 
-	private static void drawInlineLabel(Graphics2D g, CRTStationInfoBandRenderer.TextBlock block, float scale,
-			boolean awayPositive) {
-		g.scale(scale, scale);
-		g.setColor(block.color);
-		final float x = awayPositive ? 0F : -block.width;
-		float y = 0F;
-		if (block.hasCjk) {
-			g.setFont(block.cjkFont);
-			g.drawString(block.cjk, x, 0F);
-			y = inkBelow(block.cjk, block.cjkFont, g);
-		}
-		for (final String line : block.latinLines) {
-			g.setFont(block.latinFont);
-			y += inkAbove(line, block.latinFont, g);
-			g.drawString(line, x, y);
-			y += inkBelow(line, block.latinFont, g);
-		}
-		g.scale(1F / scale, 1F / scale);
-	}
-
-	private static float inkAbove(String text, Font font, Graphics2D g) {
-		return Math.max(0F, -inkExtent(text, font)[0]);
-	}
-
-	private static float inkBelow(String text, Font font, Graphics2D g) {
-		return Math.max(0F, inkExtent(text, font)[1]);
-	}
-
-	private static float[] inkExtent(String text, Font font) {
-		final BufferedImage probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-		final Graphics2D metricsG = probe.createGraphics();
-		metricsG.setFont(font);
-		final FontMetrics fm = metricsG.getFontMetrics(font);
-		metricsG.dispose();
-		final int w = Math.max(1, fm.stringWidth(text) + 4);
-		final int h = Math.max(1, fm.getHeight() + 4);
-		final int baseline = fm.getAscent() + 2;
-		final BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-		final Graphics2D probeG = img.createGraphics();
-		probeG.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-		probeG.setFont(font);
-		probeG.setColor(Color.BLACK);
-		probeG.drawString(text, 2, baseline);
-		probeG.dispose();
-		int top = Integer.MAX_VALUE;
-		int bottom = Integer.MIN_VALUE;
-		for (int y = 0; y < h; y++) {
-			for (int x = 0; x < w; x++) {
-				if ((img.getRGB(x, y) >>> 24) > 8) {
-					top = Math.min(top, y);
-					bottom = Math.max(bottom, y);
-					break;
-				}
-			}
-		}
-		if (top == Integer.MAX_VALUE) {
-			return new float[]{0F, 0F};
-		}
-		return new float[]{top - baseline, bottom - baseline};
+	private static float fitExtent(float scale, float available, double extent) {
+		return extent > 0 ? Math.min(scale, (float) (available / extent)) : scale;
 	}
 
 	private static void drawCentredText(Graphics2D g, String text, float cx, float cy, Font font, Color color) {
@@ -990,35 +1007,10 @@ public final class FasciaCRTRouteMapRenderer {
 		g.setFont(font);
 		g.setColor(color);
 		final FontMetrics metrics = g.getFontMetrics(font);
+		final Composite original = g.getComposite();
+		if (Color.WHITE.equals(color)) g.setComposite(AlphaComposite.DstOut);
 		g.drawString(text, cx - metrics.stringWidth(text) / 2F, cy + (metrics.getAscent() - metrics.getDescent()) / 2F);
+		g.setComposite(original);
 	}
 
-	private static void drawRotatedText(Graphics2D g, String text, Font font, Color color, float x, float y, double angle) {
-		if (text == null || text.isEmpty()) {
-			return;
-		}
-		final AffineTransform old = g.getTransform();
-		g.translate(x, y);
-		g.rotate(angle);
-		g.setFont(font);
-		g.setColor(color);
-		g.drawString(text, 0F, FontRenderUtils.getAscent(font));
-		g.setTransform(old);
-	}
-
-	private static void drawTransferLabel(Graphics2D g, Font cjkFont, Font latinFont, Color color,
-			float x, float y, double angle, boolean awayPositive) {
-		final AffineTransform old = g.getTransform();
-		g.translate(x, y);
-		g.rotate(angle);
-		g.setColor(color);
-		// 镜像布局里文字要往「远离圆徽」的那一侧铺（-x），否则会倒着压回圆徽上
-		final float left = awayPositive ? 0F : -Math.max(FontRenderUtils.getStringWidth(TRANSFER_LABEL, cjkFont),
-				FontRenderUtils.getStringWidth(TRANSFER_LATIN, latinFont));
-		g.setFont(cjkFont);
-		g.drawString(TRANSFER_LABEL, left, 0F);
-		g.setFont(latinFont);
-		g.drawString(TRANSFER_LATIN, left, inkBelow(TRANSFER_LABEL, cjkFont, g) + inkAbove(TRANSFER_LATIN, latinFont, g));
-		g.setTransform(old);
-	}
 }

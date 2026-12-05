@@ -1232,7 +1232,8 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		}
 		final CRTSignElement prototype = new CRTSignElement(item.type);
 		if (item.iconId != null) {
-			prototype.icon = item.iconId;
+			// 统一走 setIcon：换图标时重算基准内边距（signs.json 的 signs[].padding）
+			prototype.setIcon(item.iconId);
 		}
 		item.prototype = prototype;
 	}
@@ -1647,7 +1648,7 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		if (prototype == null) {
 			prototype = new CRTSignElement(type);
 			if (iconId != null) {
-				prototype.icon = iconId;
+				prototype.setIcon(iconId);
 			}
 			thumbnailPrototypes.put(key, prototype);
 		}
@@ -2149,7 +2150,7 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 		} else {
 			final CRTSignElement element = new CRTSignElement(item.type);
 			if (item.iconId != null) {
-				element.icon = item.iconId;
+				element.setIcon(item.iconId);
 			}
 			elements.add(element);
 		}
@@ -3709,7 +3710,7 @@ public class CRTSignEditorScreen extends ScreenExtension implements CRTEditorWid
 			c.dashedRect(thumbX + 2, thumbY + 2, thumbX + thumbW - 2, thumbY + thumbH - 2, CRTEditorTheme.BORDER);
 		};
 		final CRTEditorWidgets.Card card = new CRTEditorWidgets.Card(w, h, "", null, thumb,
-				() -> editDiscrete(null, () -> element.icon = iconId));
+				() -> editDiscrete(null, () -> element.setIcon(iconId)));
 		card.selected = iconId.equals(element.icon);
 		card.tooltip = iconId;
 		card.setBounds(x, y, w);

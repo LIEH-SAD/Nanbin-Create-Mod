@@ -44,9 +44,13 @@ public final class CRTSignLayout {
 	public static final int DEFAULT_FRAME_COLOR = 0xFF4A4A4A;
 	/** 旧版/非法灰框色的回退值（网页 LEGACY_SIGN_FRAME_COLOR #808080）。 */
 	public static final int LEGACY_FRAME_COLOR = 0xFF808080;
-	/** 相邻自动内边距：无邻居 / 有邻居（网页 state.js:530-531）。 */
-	public static final float PADDING_AUTO_DEFAULT = 0.2F;
-	public static final float PADDING_AUTO_ADJACENT = 0.1F;
+	/**
+	 * 相邻自动内边距的兜底基准（行高比例）：元素 {@code paddingBase} 无效时用它
+	 * （网页 state.js:530-531 的语义；数值与 signs.json 的 defaults 对齐）。
+	 */
+	public static final float PADDING_AUTO_DEFAULT = CRTSignPaddingConfig.DEFAULT_TEXT_PADDING;
+	/** 兜底相邻值 = 兜底基准 × 缺省折半比例；正常路径用 元素基准 × adjacentScale。 */
+	public static final float PADDING_AUTO_ADJACENT = PADDING_AUTO_DEFAULT * CRTSignPaddingConfig.DEFAULT_ADJACENT_SCALE;
 
 	/** 牌宽模式：固定（按格数）或动态（按内容自适应，渲染端按内容宽度换算）。 */
 	public enum WidthMode {
@@ -295,9 +299,10 @@ public final class CRTSignLayout {
 	/**
 	 * 重新计算"相邻自动内边距"（网页 state.js applyPaddingAuto 的移植）。
 	 *
-	 * <p>开启 {@code paddingAuto} 的元素：同行同通道紧邻其它元素的一侧内边距折为
-	 * {@link #PADDING_AUTO_ADJACENT}，空着的一侧回到 {@link #PADDING_AUTO_DEFAULT}；
-	 * 空白占位不算邻居；贴右通道的数组序与视觉序相反，按视觉方向映射左右。
+	 * <p>开启 {@code paddingAuto} 的元素：空着的一侧内边距 = 元素基准 {@code paddingBase}，
+	 * 同行同通道紧邻其它元素的一侧 = 基准 × {@code CRTSignPaddingConfig.adjacentScale}
+	 * （缺省 0.5，即 {@link #PADDING_AUTO_DEFAULT} × 0.5 = {@link #PADDING_AUTO_ADJACENT}）；
+	 * 上下内边距不参与自动换算；空白占位不算邻居；贴右通道的数组序与视觉序相反，按视觉方向映射左右。
 	 * 手动改过内边距（paddingAuto=false）的元素保持不变。幂等，可在渲染/保存前重复调用。</p>
 	 */
 	public void applyPaddingAuto() {
@@ -318,8 +323,10 @@ public final class CRTSignLayout {
 						&& (!fixed || next.elementAlign == lane) ? next : null;
 				final boolean hasLeft = lane == CRTSignElement.ElementAlign.RIGHT ? laneNext != null : lanePrevious != null;
 				final boolean hasRight = lane == CRTSignElement.ElementAlign.RIGHT ? lanePrevious != null : laneNext != null;
-				element.paddingLeft = hasLeft ? PADDING_AUTO_ADJACENT : PADDING_AUTO_DEFAULT;
-				element.paddingRight = hasRight ? PADDING_AUTO_ADJACENT : PADDING_AUTO_DEFAULT;
+				final float base = paddingBaseOf(element);
+				final float adjacent = base * CRTSignPaddingConfig.adjacentScale();
+				element.paddingLeft = hasLeft ? adjacent : base;
+				element.paddingRight = hasRight ? adjacent : base;
 			}
 		}
 	}
@@ -454,6 +461,15 @@ public final class CRTSignLayout {
 				seen.add(element.id);
 			}
 		}
+	}
+
+	/** 元素基准内边距；缺失/非法（≤0、NaN）时回退 {@link #PADDING_AUTO_DEFAULT}。 */
+	private static float paddingBaseOf(CRTSignElement element) {
+		final float base = element.paddingBase;
+		if (!(base > 0.0F)) {
+			return PADDING_AUTO_DEFAULT;
+		}
+		return Math.min(base, CRTSignPaddingConfig.MAX_PADDING);
 	}
 
 	private static int clamp(int value, int min, int max) {

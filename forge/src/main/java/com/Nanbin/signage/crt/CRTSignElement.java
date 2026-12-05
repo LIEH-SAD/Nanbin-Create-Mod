@@ -28,6 +28,10 @@ public final class CRTSignElement {
 	/** Prevent malformed imported layouts from producing one warning on every render frame. */
 	private static final Set<String> REPORTED_UNKNOWN_TYPES = Collections.synchronizedSet(new HashSet<>());
 	private static final int MAX_REPORTED_UNKNOWN_TYPES = 128;
+	/** 新建元素的日志去重（同类型/图标/基准只打印一次）。 */
+	private static final Set<String> REPORTED_CREATED = Collections.synchronizedSet(new HashSet<>());
+	/** 默认图标（网页 icons.js 的首个服务设施图标）。 */
+	private static final String DEFAULT_ICON = "elevator";
 
 	private static void reportUnknownType(@Nullable String rawType) {
 		final String normalized = rawType == null ? "" : rawType.trim().toLowerCase(Locale.ROOT).replace('_', '-');
@@ -165,10 +169,19 @@ public final class CRTSignElement {
 	/** 相邻自动内边距开关（网页 paddingAuto）。 */
 	public boolean paddingAuto = true;
 	/** 内边距，单位为行高比例（网页 padding 语义）。 */
-	public float paddingTop = 0.2F;
-	public float paddingRight = 0.2F;
-	public float paddingBottom = 0.2F;
-	public float paddingLeft = 0.2F;
+	public float paddingTop = CRTSignPaddingConfig.DEFAULT_TEXT_PADDING;
+	public float paddingRight = CRTSignPaddingConfig.DEFAULT_TEXT_PADDING;
+	public float paddingBottom = CRTSignPaddingConfig.DEFAULT_TEXT_PADDING;
+	public float paddingLeft = CRTSignPaddingConfig.DEFAULT_TEXT_PADDING;
+	/**
+	 * 内边距基准（行高比例）：相邻自动内边距按「空侧 = 基准、相邻侧 = 基准 × adjacentScale」换算。
+	 *
+	 * <p>文本类元素（含箭头）取 signs JSON 的 {@code defaults.textPadding}（缺省 0.2），
+	 * 街道名称 {@code BILINGUAL_GRID} 为唯一类型特例（0.1）；ICON 取
+	 * {@code signs[].padding} → {@code defaults.iconPadding}。
+	 * 见 {@link CRTSignPaddingConfig#paddingForType}。</p>
+	 */
+	public float paddingBase = CRTSignPaddingConfig.DEFAULT_TEXT_PADDING;
 
 	// ─── 文本类 ──────────────────────────────────────────────────────
 
@@ -243,7 +256,7 @@ public final class CRTSignElement {
 
 	public CRTSignElement(CRTSignElementType type) {
 		this.type = type;
-		applyDefaults(type);
+		applyDefaults(type, true);
 	}
 
 	private static String newId() {
@@ -252,12 +265,30 @@ public final class CRTSignElement {
 
 	/** 按网页 DEFAULT_PROPS 填充默认值（保留 id/type）。 */
 	public void applyDefaults(CRTSignElementType type) {
+		applyDefaults(type, false);
+	}
+
+	/**
+	 * 填充默认值。
+	 *
+	 * @param created 是否由「新建元素」触发：true 时打印一次创建日志（同类型/图标/基准只打印一次）
+	 */
+	private void applyDefaults(CRTSignElementType type, boolean created) {
 		this.type = type;
 		color = 0xFF000000;
 		backgroundColor = null;
 		elementAlign = ElementAlign.LEFT;
 		paddingAuto = type != CRTSignElementType.SPACE;
-		paddingTop = paddingRight = paddingBottom = paddingLeft = type == CRTSignElementType.SPACE ? 0.0F : 0.2F;
+		// 图标先归位，ICON 的基准内边距要按标志 id 查 signs JSON（见 CRTSignPaddingConfig）
+		icon = DEFAULT_ICON;
+		rotation = 0;
+		iconColor = null;
+		// 四档基准（实测）：街道名称 0.1、其余文本/箭头 0.2、纯图标 0.15、空白 0
+		final float basePadding = type == CRTSignElementType.SPACE ? 0.0F
+				: type == CRTSignElementType.ICON ? CRTSignPaddingConfig.paddingForIcon(icon)
+				: CRTSignPaddingConfig.paddingForType(type);
+		paddingBase = basePadding;
+		paddingTop = paddingRight = paddingBottom = paddingLeft = basePadding;
 		textZh = "";
 		textEn = "";
 		text = "";
@@ -271,9 +302,6 @@ public final class CRTSignElement {
 		blockColor = 0xFFF2A900;
 		code = "1";
 		widthRatio = 0.5F;
-		icon = "elevator";
-		rotation = 0;
-		iconColor = null;
 		showArrow = true;
 		bilingualItems.clear();
 		gridRows = 2;
@@ -321,11 +349,7 @@ public final class CRTSignElement {
 				textZh = "出口";
 				textEn = "Exit";
 				backgroundColor = 0xFFF7D917;
-				// 信息条上下留白比常规元素小，箭头/编号能占满行高（参考图比例）
-				paddingTop = 0.05F;
-				paddingBottom = 0.05F;
-				paddingLeft = 0.1F;
-				paddingRight = 0.1F;
+				// 内边距走文本默认 0.2（实测取消了 0.05/0.1 特例）
 				binding = DataBinding.EXIT;
 				break;
 			case ROUTE_INFO:
@@ -339,25 +363,48 @@ public final class CRTSignElement {
 				lines.add(new LineItem("1", 0xFFEE3C3E));
 				lines.add(new LineItem("3", 0xFF0066B1));
 				bold = true;
-				paddingTop = 0.1F;
-				paddingBottom = 0.1F;
-				paddingLeft = 0.05F;
-				paddingRight = 0.05F;
+				// 内边距走文本默认 0.2（实测取消了 0.1/0.05 特例）
 				break;
 			case BILINGUAL_GRID:
-				// 双层文字：默认两组「街道名称 / Street」；上下内边距收窄，给两层文字留出高度
+				// 双层文字：默认两组「街道名称 / Street」；基准由类型特例给 0.1（见 CRTSignPaddingConfig）
 				bilingualItems.add(new BilingualItem("街道名称", "Street"));
 				bilingualItems.add(new BilingualItem("街道名称", "Street"));
 				align = TextAlign.LEFT;
-				paddingTop = 0.06F;
-				paddingBottom = 0.06F;
-				paddingLeft = 0.06F;
-				paddingRight = 0.06F;
 				break;
 
 			default:
 				break;
 		}
+		if (created && type != CRTSignElementType.ICON) {
+			// ICON 的图标在构造之后才由 setIcon 决定，它的创建日志统一由 setIcon 打印
+			logCreated(type.id, CRTSignPaddingConfig.textPaddingSource());
+		}
+	}
+
+	/**
+	 * 统一设置图标（ICON 元素）：换图标即重算基准内边距；自动内边距模式下四边同步跟到新基准。
+	 *
+	 * <p>手动改过内边距（paddingAuto = false）的元素只更新基准、不动四边，避免覆盖用户调整。</p>
+	 */
+	public void setIcon(@Nullable String iconId) {
+		icon = iconId == null || iconId.trim().isEmpty() ? DEFAULT_ICON : iconId.trim();
+		paddingBase = CRTSignPaddingConfig.paddingForIcon(icon);
+		if (paddingAuto && type == CRTSignElementType.ICON) {
+			paddingTop = paddingRight = paddingBottom = paddingLeft = paddingBase;
+		}
+		logCreated(CRTSignElementType.ICON.id, CRTSignPaddingConfig.paddingSourceForIcon(icon));
+	}
+
+	/** 新建元素的调试日志：同「类型 + 图标 + 基准」只打印一次，避免刷屏。 */
+	private void logCreated(String typeId, String source) {
+		final String key = typeId + "|" + icon + "|" + round4(paddingBase) + "|" + source;
+		synchronized (REPORTED_CREATED) {
+			if (REPORTED_CREATED.size() >= MAX_REPORTED_UNKNOWN_TYPES || !REPORTED_CREATED.add(key)) {
+				return;
+			}
+		}
+		com.Nanbin.Init.LOGGER.info("CRT element created type={} icon={} basePadding={} source={}",
+				typeId, type == CRTSignElementType.ICON ? icon : "-", Float.toString(round4(paddingBase)), source);
 	}
 
 	/** 复制一份（深拷贝，剪贴板/撤销用）；JSON 往返异常时回退到按类型重建，绝不返回 null。 */
@@ -396,6 +443,7 @@ public final class CRTSignElement {
 		padding.addProperty("bottom", round4(paddingBottom));
 		padding.addProperty("left", round4(paddingLeft));
 		props.add("padding", padding);
+		props.addProperty("paddingBase", round4(paddingBase));
 
 		switch (type) {
 			case ARROW:
@@ -542,6 +590,12 @@ public final class CRTSignElement {
 			result.paddingRight = clamp(getFloat(padding, "right", result.paddingRight), 0.0F, 8.0F);
 			result.paddingBottom = clamp(getFloat(padding, "bottom", result.paddingBottom), 0.0F, 1.0F);
 			result.paddingLeft = clamp(getFloat(padding, "left", result.paddingLeft), 0.0F, 8.0F);
+		}
+		if (props.has("paddingBase") && !props.get("paddingBase").isJsonNull()) {
+			result.paddingBase = clamp(getFloat(props, "paddingBase", result.paddingBase), 0.0F, CRTSignPaddingConfig.MAX_PADDING);
+		} else {
+			// 旧存档没有 paddingBase：按现有四边最大值推断，保证旧布局的自动内边距不变形
+			result.paddingBase = inferPaddingBase(result);
 		}
 
 		switch (type) {
@@ -782,6 +836,12 @@ public final class CRTSignElement {
 		return alpha == 0xFF
 				? String.format(Locale.ROOT, "#%06X", argb & 0xFFFFFF)
 				: String.format(Locale.ROOT, "#%08X", argb);
+	}
+
+	/** 旧存档（缺 paddingBase）的基准推断：四边最大值；全为 0 时回退兜底常量。 */
+	private static float inferPaddingBase(CRTSignElement element) {
+		final float max = Math.max(Math.max(element.paddingTop, element.paddingBottom), Math.max(element.paddingLeft, element.paddingRight));
+		return max > 0.0F ? Math.min(max, CRTSignPaddingConfig.MAX_PADDING) : CRTSignPaddingConfig.DEFAULT_TEXT_PADDING;
 	}
 
 	private static float round4(float value) {

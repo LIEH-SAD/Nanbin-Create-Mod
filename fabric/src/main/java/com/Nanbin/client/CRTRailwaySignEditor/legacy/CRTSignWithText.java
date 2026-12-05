@@ -4,6 +4,7 @@ import com.Nanbin.client.CRTRailwaySignEditor.legacy.SignTextStyleConfig;
 import com.Nanbin.client.Drawing.FontRenderUtils;
 import com.Nanbin.signage.crt.CRTSignElement;
 import com.Nanbin.signage.crt.CRTSignElementType;
+import com.Nanbin.signage.crt.CRTSignPaddingConfig;
 import org.mtr.mod.resource.SignResource;
 
 import javax.annotation.Nullable;
@@ -78,6 +79,7 @@ public final class CRTSignWithText {
 		}
 		final CRTSignElement icon = createIconElement(signId, sign);
 		final CRTSignElement text = createTextElement(signId, sign);
+		logExpansion(signId, icon, text);
 		final List<CRTSignElement> elements = new ArrayList<>(text == null ? 1 : 2);
 		if (text != null && sign.getFlipCustomText()) {
 			// 旧渲染：flipCustomText 时文字画在贴图左侧
@@ -126,12 +128,20 @@ public final class CRTSignWithText {
 		return result;
 	}
 
-	/** 图标元素：{@code small} 贴图 0.75 格、其余铺满行高；保留标志自带底色。 */
+	// 图标元素：显式配了 padding 就用它，否则 small → 0.125（0.75 格）、其余铺满行高；保留标志自带底色
 	private static CRTSignElement createIconElement(String signId, SignResource sign) {
 		final CRTSignElement icon = new CRTSignElement(CRTSignElementType.ICON);
-		icon.icon = signId;
+		icon.setIcon(signId);
 		icon.paddingAuto = false;
-		if (sign.getSmall()) {
+		if (CRTSignPaddingConfig.hasSignPadding(signId)) {
+			// 显式配置：本分支的 signs[].padding 只支持单一数值，四边统一取该值；基准跟着配置走
+			final float configured = CRTSignPaddingConfig.paddingForIcon(signId);
+			icon.paddingTop = configured;
+			icon.paddingBottom = configured;
+			icon.paddingLeft = configured;
+			icon.paddingRight = configured;
+			icon.paddingBase = configured;
+		} else if (sign.getSmall()) {
 			icon.paddingTop = SMALL_ICON_PADDING;
 			icon.paddingBottom = SMALL_ICON_PADDING;
 			icon.paddingLeft = SMALL_ICON_PADDING;
@@ -161,10 +171,19 @@ public final class CRTSignWithText {
 		// 旧渲染两行都左对齐（flip 时右对齐）
 		text.align = sign.getFlipCustomText() ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT;
 		text.paddingAuto = false;
-		text.paddingTop = TEXT_PADDING_VERTICAL;
-		text.paddingBottom = TEXT_PADDING_VERTICAL;
+		// 竖向边距只有 signs.json 的 defaults.textSignPadding 显式配置时才覆盖；横向沿用 0.08
+		// （原来的 0.15 : 0.08 是固定比例，凭空给横向编一个映射会让未配置的标志外观突变）。
+		final float textSignPadding = CRTSignPaddingConfig.textSignPadding();
+		final boolean textPaddingConfigured = !Float.isNaN(textSignPadding);
+		final float verticalPadding = textPaddingConfigured ? textSignPadding : TEXT_PADDING_VERTICAL;
+		text.paddingTop = verticalPadding;
+		text.paddingBottom = verticalPadding;
 		text.paddingLeft = TEXT_PADDING_HORIZONTAL;
 		text.paddingRight = TEXT_PADDING_HORIZONTAL;
+		if (textPaddingConfigured) {
+			// 基准同步成配置值，用户切回自动边距时也按配置算
+			text.paddingBase = verticalPadding;
+		}
 		final SignTextStyleConfig.SignTextStyle style = SignTextStyleConfig.get(signId);
 		if (style != null && style.hasColor()) {
 			text.color = style.textColor;
@@ -178,6 +197,27 @@ public final class CRTSignWithText {
 		}
 		text.bold = style != null && style.textBold;
 		return text;
+	}
+
+	// 每次 expand 只打一行（元素创建时触发，不随帧重复）；legacy = 硬编码值，none = 无文字元素
+	private static void logExpansion(String signId, CRTSignElement icon, @Nullable CRTSignElement text) {
+		final boolean iconConfigured = CRTSignPaddingConfig.hasSignPadding(signId);
+		final boolean textConfigured = !Float.isNaN(CRTSignPaddingConfig.textSignPadding());
+		com.Nanbin.Init.LOGGER.info("CRT sign-with-text expand id={} iconPadding={} textPadding={} source={}",
+				signId,
+				iconConfigured ? formatSides(icon) : "legacy",
+				text == null ? "none" : (textConfigured ? formatSides(text) : "legacy"),
+				iconConfigured ? "signs:" + signId : "legacy");
+	}
+
+	// 四边相同写一个数，否则 top/right/bottom/left
+	private static String formatSides(CRTSignElement element) {
+		if (element.paddingTop == element.paddingRight && element.paddingRight == element.paddingBottom
+				&& element.paddingBottom == element.paddingLeft) {
+			return Float.toString(element.paddingTop);
+		}
+		return element.paddingTop + "/" + element.paddingRight + "/" + element.paddingBottom + "/"
+				+ element.paddingLeft;
 	}
 
 	/** 与旧渲染 {@code RenderCRTRailwaySign.isLightBackground} 同一套亮度判断；未设底色按白底处理。 */

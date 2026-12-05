@@ -189,38 +189,18 @@ public final class LineMapDataResolver {
      * 中文编号（如「环线」）原样保留。
      */
     private static String interchangeNumber(int color, String name, MinecraftClientData clientData) {
-        for (final Route route : clientData.routes) {
-            if (route.getColor() == color) {
-                final String realNumber = route.getRouteNumber();
-                if (realNumber != null && !realNumber.isEmpty()) {
-                    return RouteMapGenerator.cleanRouteNumber(realNumber);
-                }
-            }
+        // MTR 数据优先：同色线路里第一个真实编号（相同颜色的线路可能不止一条）
+        final String realNumber = RouteMapGenerator.routeNumberByColor(color);
+        if (!realNumber.isEmpty()) {
+            return RouteMapGenerator.cleanRouteNumber(realNumber);
         }
-        return RouteMapGenerator.cleanRouteNumber(RouteMapGenerator.deriveRouteNumberFromName(name));
+        // 严格只用 MTR 数据：同色线路都没有真实编号就留空（MTR 的编号字段要等服务端 sync 之后才有）
+        return "";
     }
 
     /** 线路编号：优先完整 Route 的真实编号，其次按 MTR 名称规则从线路名推导（与站名牌同源）。 */
     private static String resolveLineNumber(SimplifiedRoute simplifiedRoute, MinecraftClientData clientData) {
-        final Route fullRoute = findFullRoute(simplifiedRoute, clientData);
-        if (fullRoute != null && fullRoute.getRouteNumber() != null && !fullRoute.getRouteNumber().isEmpty()) {
-            return fullRoute.getRouteNumber();
-        }
-        return RouteMapGenerator.deriveRouteNumberFromName(simplifiedRoute.getName());
-    }
-
-    /** routeIdMap 由 Data.sync 重建，可能短暂缺项，未命中时再遍历 data.routes 兜底。 */
-    private static Route findFullRoute(SimplifiedRoute simplifiedRoute, MinecraftClientData clientData) {
-        final Route fromIdMap = clientData.routeIdMap.get(simplifiedRoute.getId());
-        if (fromIdMap != null) {
-            return fromIdMap;
-        }
-        for (final Route candidate : clientData.routes) {
-            if (candidate.getId() == simplifiedRoute.getId()) {
-                return candidate;
-            }
-        }
-        return null;
+        return RouteMapGenerator.resolveLineNumber(simplifiedRoute.getId(), simplifiedRoute.getColor());
     }
 
     /**
@@ -233,29 +213,11 @@ public final class LineMapDataResolver {
      * 兜底才稳定出编号，这里照搬同一套顺序（名称推导放到最后，否则会盖掉 platform.routes 的真实编号）。</p>
      */
     private static String resolvePlatformLineNumber(Platform platform, SimplifiedRoute simplifiedRoute, MinecraftClientData clientData) {
-        final Route fullRoute = findFullRoute(simplifiedRoute, clientData);
-        if (fullRoute != null) {
-            final String number = fullRoute.getRouteNumber();
-            if (number != null && !number.isEmpty()) {
-                return number;
-            }
+        final String fromId = RouteMapGenerator.routeNumberById(simplifiedRoute.getId());
+        if (!fromId.isEmpty()) {
+            return fromId;
         }
-        if (platform != null) {
-            for (final Route route : platform.routes) {
-                if (route.getColor() == simplifiedRoute.getColor()) {
-                    final String number = route.getRouteNumber();
-                    if (number != null && !number.isEmpty()) {
-                        return number;
-                    }
-                }
-            }
-            for (final Route route : platform.routes) {
-                final String number = route.getRouteNumber();
-                if (number != null && !number.isEmpty()) {
-                    return number;
-                }
-            }
-        }
-        return RouteMapGenerator.deriveRouteNumberFromName(simplifiedRoute.getName());
+        // 严格只用 MTR 数据：MTR 里这条线路没填编号就留空，不按线路名推测
+        return RouteMapGenerator.routeNumberForPlatform(platform, simplifiedRoute.getColor());
     }
 }

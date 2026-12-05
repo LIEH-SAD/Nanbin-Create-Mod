@@ -13,7 +13,6 @@ import org.mtr.mapping.mapper.BlockEntityRenderer;
 import org.mtr.mapping.mapper.DirectionHelper;
 import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mod.block.BlockPSDAPGDoorBase;
-import org.mtr.mod.block.BlockPSDAPGGlassEndBase;
 import org.mtr.mod.block.BlockPSDTop;
 import org.mtr.mod.block.IBlock;
 import org.mtr.mod.client.IDrawing;
@@ -43,8 +42,8 @@ public class RenderCRTPSDTop1 extends BlockEntityRenderer<BlockCRTPSDTop1.BlockE
     private static final float SIGN_LATIN_FONT_RATIO = 0.58F;
     private static final float SIGN_GAP_RATIO = 0.05F;
     private static final int SIGN_TEXT_COLOR = 0xFF000000;
-    private static final FontType MAP_NAME_FONT_TYPE = FontType.SOURCE_HAN;
-    private static final FontType MAP_NUMBER_FONT_TYPE = FontType.SOURCE_SANS_3;
+    private static final FontType MAP_NAME_FONT_TYPE = FontType.SOURCE_HAN_REGULAR;
+    private static final FontType MAP_NUMBER_FONT_TYPE = FontType.SOURCE_SANS_REGULAR;
     private static final int MAP_NAME_FONT_SIZE = 114;
     private static final int MAP_NUMBER_FONT_SIZE = 60;
     private static final float MAP_LATIN_FONT_RATIO = 13F / 24F;
@@ -76,9 +75,15 @@ public class RenderCRTPSDTop1 extends BlockEntityRenderer<BlockCRTPSDTop1.BlockE
             return;
         }
 
-        final Block blockBelow = world.getBlockState(pos.down()).getBlock();
-        final boolean door = blockBelow.data instanceof BlockPSDAPGDoorBase;
-        if (!door && blockBelow.data instanceof BlockPSDAPGGlassEndBase) {
+        // 吊板被剪刀收起后下方是空气，种类改看方块状态里记下的那一格
+        final int contentKind = BlockCRTPSDTop1.getContentKind(state, world.getBlockState(pos.down()));
+        final boolean door = contentKind == BlockCRTPSDTop1.CUT_DOOR;
+        if (contentKind == BlockCRTPSDTop1.CUT_NONE) {
+            // 下方既不是屏蔽门也没有收起记录：不画
+            debug(pos, "no psd below -> nothing");
+            return;
+        }
+        if (contentKind == BlockCRTPSDTop1.CUT_GLASS_END) {
             // 端玻璃上方不显示
             debug(pos, "glass end below -> nothing");
             return;
@@ -89,7 +94,7 @@ public class RenderCRTPSDTop1 extends BlockEntityRenderer<BlockCRTPSDTop1.BlockE
             return;
         }
 
-        final Group group = findGroup(world, pos, facing);
+        final Group group = findGroup(world, pos, state, facing);
         final boolean persistentNone = persistent == BlockPSDTop.EnumPersistent.NONE;
         final float contentBottom = persistentNone ? CONTENT_BOTTOM : PERSISTENT_BOTTOM;
         final float bandHeight = contentBottom - CONTENT_TOP;
@@ -167,8 +172,8 @@ public class RenderCRTPSDTop1 extends BlockEntityRenderer<BlockCRTPSDTop1.BlockE
      * 扫描本行吊板得到分组。分组以下方门／玻璃的分组属性为准（乘客视角最左端 LEFT、中间 MIDDLE、最右端 RIGHT，
      * 与 MTR 的刷子分组一致），吊板自身无需同步该属性。
      */
-    private static Group findGroup(World world, BlockPos pos, Direction facing) {
-        final Object kind = world.getBlockState(pos.down()).getBlock().data;
+    private static Group findGroup(World world, BlockPos pos, BlockState state, Direction facing) {
+        final int kind = BlockCRTPSDTop1.getContentKind(state, world.getBlockState(pos.down()));
         final int left = countTowards(world, pos, facing.rotateYCounterclockwise(), kind, EnumSide.LEFT);
         final int right = countTowards(world, pos, facing.rotateYClockwise(), kind, EnumSide.RIGHT);
         return new Group(left, left + 1 + right);
@@ -178,15 +183,15 @@ public class RenderCRTPSDTop1 extends BlockEntityRenderer<BlockCRTPSDTop1.BlockE
      * 从 pos 出发沿 direction 数出本组的格数：遇到 MIDDLE 计入并继续，遇到 endSide（分组端点）计入并停止，
      * 其它情况（非同类吊板、非同类下方方块、另一分组端点）立即停止。
      */
-    private static int countTowards(World world, BlockPos pos, Direction direction, Object kind, EnumSide endSide) {
+    private static int countTowards(World world, BlockPos pos, Direction direction, int kind, EnumSide endSide) {
         int count = 0;
         BlockPos current = pos.offset(direction);
         while (world.getBlockState(current).getBlock().data instanceof BlockCRTPSDTop1) {
-            final BlockState below = world.getBlockState(current.down());
-            if (below.getBlock().data != kind) {
+            final BlockState neighborTop = world.getBlockState(current);
+            if (BlockCRTPSDTop1.getContentKind(neighborTop, world.getBlockState(current.down())) != kind) {
                 break;
             }
-            final EnumSide side = sideOf(below);
+            final EnumSide side = columnSide(world, current, neighborTop);
             if (side == EnumSide.MIDDLE) {
                 count++;
             } else {
@@ -198,6 +203,16 @@ public class RenderCRTPSDTop1 extends BlockEntityRenderer<BlockCRTPSDTop1.BlockE
             current = current.offset(direction);
         }
         return count;
+    }
+
+    /**
+     * 本格的分组方向：没收起时读下方门／玻璃的 side，已收起时读吊板自己冻结的 side_extended，
+     * 这样收起前后同一块吊板的分组下标与总格数都不变。
+     */
+    private static EnumSide columnSide(World world, BlockPos pos, BlockState top) {
+        return BlockCRTPSDTop1.getCutKind(top) != BlockCRTPSDTop1.CUT_NONE
+                ? IBlock.getStatePropertySafe(top, IBlock.SIDE_EXTENDED)
+                : sideOf(world.getBlockState(pos.down()));
     }
 
     /** 取分组属性：门用 SIDE，玻璃／端玻璃用 SIDE_EXTENDED。 */

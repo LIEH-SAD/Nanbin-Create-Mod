@@ -1,6 +1,7 @@
 package com.Nanbin.client.CRTRailwaySignEditor.legacy;
 
 import com.Nanbin.client.CRTRailwaySignEditor.legacy.SignTextStyleConfig.SignTextStyle;
+import com.Nanbin.signage.crt.CRTSignPaddingConfig;
 import org.mtr.core.serializer.JsonReader;
 import org.mtr.libraries.com.google.gson.JsonElement;
 import org.mtr.libraries.com.google.gson.JsonParser;
@@ -68,6 +69,8 @@ public final class CRTSignRegistry {
 		SignTextStyleConfig.clear();
 		BUILT_IN_IDS.clear();
 		JSON_IDS.clear();
+		// signs.json 的默认内边距（{@code defaults} / {@code signs[].padding}）：每次重载都从缺省值重新解析
+		CRTSignPaddingConfig.beginReload();
 
 		// 1) 与编辑器网页图标一一对应的内置图标：定义已从 crt_signs.json 合并进代码（永远可用）
 		try {
@@ -79,7 +82,9 @@ public final class CRTSignRegistry {
 		// 2) 旧格式单文件：资源包可覆盖/追加（assets/nanbin/crt_signs.json，多包会合并）
 		ResourceManagerHelper.readAllResources(SIGNS_ID, inputStream -> {
 			try {
-				loadSigns(Config.readResource(inputStream), false, false);
+				final JsonElement element = Config.readResource(inputStream);
+				CRTSignPaddingConfig.accept(element);
+				loadSigns(element, false, false);
 			} catch (Exception e) {
 				Init.LOGGER.error("Failed to load custom railway signs from {}", SIGNS_ID, e);
 			}
@@ -88,7 +93,9 @@ public final class CRTSignRegistry {
 		// 2b) 旧文件名兼容：assets/nanbin/signs.json（重命名前的追加包）
 		ResourceManagerHelper.readAllResources(LEGACY_SIGNS_ID, inputStream -> {
 			try {
-				loadSigns(Config.readResource(inputStream), false, false);
+				final JsonElement element = Config.readResource(inputStream);
+				CRTSignPaddingConfig.accept(element);
+				loadSigns(element, false, false);
 			} catch (Exception e) {
 				Init.LOGGER.error("Failed to load legacy railway signs from {}", LEGACY_SIGNS_ID, e);
 			}
@@ -98,7 +105,9 @@ public final class CRTSignRegistry {
 		//    （不声明 whitelist 时默认启用 crt，方便第三方追加包直接使用）
 		ResourceManagerHelper.readDirectory("crt_signs", (identifier, inputStream) -> {
 			try {
-				loadSigns(Config.readResource(inputStream), false, true);
+				final JsonElement element = Config.readResource(inputStream);
+				CRTSignPaddingConfig.accept(element);
+				loadSigns(element, false, true);
 			} catch (Exception e) {
 				Init.LOGGER.error("Failed to load CRT sign add-on pack {}", identifier, e);
 			}

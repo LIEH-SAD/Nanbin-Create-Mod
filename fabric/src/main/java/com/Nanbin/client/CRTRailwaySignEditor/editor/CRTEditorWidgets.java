@@ -6,7 +6,9 @@ import org.mtr.mapping.mapper.GraphicsHolder;
 import org.mtr.mapping.mapper.GuiDrawing;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
@@ -1007,11 +1009,18 @@ public final class CRTEditorWidgets {
 		public boolean numericOnly;
 		@Nullable
 		public Runnable onCommit;
+		private static final int MAX_LOCAL_HISTORY = 64;
 		private final Supplier<String> getter;
 		private final Consumer<String> onChange;
 		@Nullable
 		private String text;
 		private int cursor;
+		/** 选区锚点（与 cursor 组成 [start,end)）；-1 = 无选区。 */
+		private int selectionAnchor = -1;
+		/** 输入框内的文本编辑撤销栈（只记录文本值，不涉及布局历史）。 */
+		private final Deque<String> localUndo = new ArrayDeque<>();
+		/** 输入框内的文本编辑重做栈。 */
+		private final Deque<String> localRedo = new ArrayDeque<>();
 		private long blinkStart;
 
 		public TextField(Supplier<String> getter, Consumer<String> onChange) {
@@ -1075,6 +1084,9 @@ public final class CRTEditorWidgets {
 			if (!focused) {
 				text = null;
 				cursor = 0;
+				selectionAnchor = -1;
+				localUndo.clear();
+				localRedo.clear();
 			}
 			final boolean hover = enabled && isOver(c.mouseX, c.mouseY);
 			c.fillRoundBordered(x, y, w, h, RADIUS, enabled ? CRTEditorTheme.CONTROL_BG : CRTEditorTheme.SURFACE_SOFT,
@@ -1097,6 +1109,20 @@ public final class CRTEditorWidgets {
 			while (start < cursor && cursorOffset > innerWidth - 4) {
 				start++;
 				cursorOffset -= c.textWidth(String.valueOf(value.charAt(start - 1)));
+			}
+			// 选区底色（只画可见部分，先于文字绘制）
+			final int selStart = Math.max(0, Math.min(selectionStart(), value.length()));
+			final int selEnd = Math.max(selStart, Math.min(selectionEnd(), value.length()));
+			if (selEnd > selStart) {
+				final int drawStart = Math.max(selStart, Math.min(start, value.length()));
+				final int drawEnd = Math.max(drawStart, Math.min(selEnd, value.length()));
+				if (drawEnd > drawStart) {
+					final int highlightX = innerX + c.textWidth(value.substring(Math.min(start, value.length()), drawStart));
+					final int highlightW = c.textWidth(value.substring(drawStart, drawEnd));
+					if (highlightW > 0) {
+						c.fill(highlightX, y + 2, Math.min(innerX + innerWidth - 1, highlightX + highlightW), y + h - 2, 0x552563EB);
+					}
+				}
 			}
 			final String visibleText = value.substring(Math.min(start, value.length()));
 			c.textClipped(visibleText, innerX, textY, innerWidth - 1, CRTEditorTheme.TEXT);
@@ -1126,6 +1152,7 @@ public final class CRTEditorWidgets {
 				accumulated += charWidth;
 			}
 			cursor = best;
+			selectionAnchor = -1;
 			blinkStart = System.currentTimeMillis();
 			c.host.requestFocus(this);
 			return true;
@@ -1134,37 +1161,94 @@ public final class CRTEditorWidgets {
 		@Override
 		public boolean keyPressed(Ctx c, int keyCode, int scanCode, int modifiers) {
 			final String value = currentText();
+			final boolean control = (modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL) != 0;
+			final boolean shift = (modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_SHIFT) != 0;
+			if (control) {
+				switch (keyCode) {
+					case org.lwjgl.glfw.GLFW.GLFW_KEY_A:
+						// 全选（空文本时没有选区）
+						selectionAnchor = value.isEmpty() ? -1 : 0;
+						cursor = value.length();
+						blinkStart = System.currentTimeMillis();
+						return true;
+					case org.lwjgl.glfw.GLFW.GLFW_KEY_C:
+						copyToClipboard();
+						return true;
+					case org.lwjgl.glfw.GLFW.GLFW_KEY_X:
+						if (hasSelection()) {
+							copyToClipboard();
+							applyEdit(selectionStart(), selectionEnd(), "");
+						}
+						return true;
+					case org.lwjgl.glfw.GLFW.GLFW_KEY_V: {
+						final String pasted = readClipboard();
+						if (pasted != null && !pasted.isEmpty()) {
+							applyEdit(selectionStart(), selectionEnd(), pasted);
+						}
+						return true;
+					}
+					case org.lwjgl.glfw.GLFW.GLFW_KEY_Z:
+						// Ctrl+Z 撤销文本编辑；Ctrl+Shift+Z 重做
+						if (shift) {
+							redoLocal();
+						} else {
+							undoLocal();
+						}
+						return true;
+					case org.lwjgl.glfw.GLFW.GLFW_KEY_Y:
+						redoLocal();
+						return true;
+					default:
+						break;
+				}
+			}
 			switch (keyCode) {
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE:
-					if (cursor > 0) {
-						final int pos = cursor;
-						text = value.substring(0, pos - 1) + value.substring(pos);
-						cursor = pos - 1;
-						notifyChange();
+					if (hasSelection()) {
+						applyEdit(selectionStart(), selectionEnd(), "");
+					} else if (cursor > 0) {
+						applyEdit(cursor - 1, cursor, "");
 					}
 					return true;
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE:
-					if (cursor < value.length()) {
-						final int pos = cursor;
-						text = value.substring(0, pos) + value.substring(pos + 1);
-						notifyChange();
+					if (hasSelection()) {
+						applyEdit(selectionStart(), selectionEnd(), "");
+					} else if (cursor < value.length()) {
+						applyEdit(cursor, cursor + 1, "");
 					}
 					return true;
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT:
-					if (cursor > 0) {
-						cursor--;
+					if (!shift && hasSelection()) {
+						// 无 shift：折叠到选区左端（与浏览器输入框一致）
+						moveCursor(selectionStart(), false);
+					} else {
+						moveCursor(cursor - 1, shift);
 					}
 					return true;
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT:
-					if (cursor < value.length()) {
-						cursor++;
+					if (!shift && hasSelection()) {
+						moveCursor(selectionEnd(), false);
+					} else {
+						moveCursor(cursor + 1, shift);
 					}
 					return true;
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_HOME:
-					cursor = 0;
+					if (shift) {
+						extendSelectionTo(0);
+					} else {
+						selectionAnchor = -1;
+						cursor = 0;
+						blinkStart = System.currentTimeMillis();
+					}
 					return true;
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_END:
-					cursor = value.length();
+					if (shift) {
+						extendSelectionTo(value.length());
+					} else {
+						selectionAnchor = -1;
+						cursor = value.length();
+						blinkStart = System.currentTimeMillis();
+					}
 					return true;
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER:
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER:
@@ -1172,6 +1256,10 @@ public final class CRTEditorWidgets {
 					return true;
 				case org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE:
 					text = null;
+					cursor = 0;
+					selectionAnchor = -1;
+					localUndo.clear();
+					localRedo.clear();
 					c.host.clearFocus();
 					return true;
 				default:
@@ -1185,15 +1273,159 @@ public final class CRTEditorWidgets {
 				return false;
 			}
 			final String value = currentText();
-			if (value.length() >= maxLength) {
+			if (!hasSelection() && value.length() >= maxLength) {
 				return true;
 			}
-			final int pos = Math.min(cursor, value.length());
-			text = value.substring(0, pos) + chr + value.substring(pos);
-			cursor = pos + 1;
+			applyEdit(selectionStart(), selectionEnd(), String.valueOf(chr));
+			return true;
+		}
+
+		// ── 选区 / 编辑 / 文本级撤销 ─────────────────────────────────
+
+		private int selectionStart() {
+			return selectionAnchor < 0 ? cursor : Math.min(selectionAnchor, cursor);
+		}
+
+		private int selectionEnd() {
+			return selectionAnchor < 0 ? cursor : Math.max(selectionAnchor, cursor);
+		}
+
+		private boolean hasSelection() {
+			return selectionAnchor >= 0 && selectionAnchor != cursor;
+		}
+
+		/** ←/→ 移动光标：extend=true 时把原位置作为锚点扩选，否则折叠选区。 */
+		private void moveCursor(int target, boolean extend) {
+			final int length = currentText().length();
+			final int clamped = Math.max(0, Math.min(length, target));
+			if (extend) {
+				if (selectionAnchor < 0) {
+					selectionAnchor = cursor;
+				}
+			} else {
+				selectionAnchor = -1;
+			}
+			cursor = clamped;
+			if (selectionAnchor == cursor) {
+				selectionAnchor = -1;
+			}
+			blinkStart = System.currentTimeMillis();
+		}
+
+		/** Shift+Home/End：把选区扩到文本一端。 */
+		private void extendSelectionTo(int target) {
+			final int length = currentText().length();
+			if (selectionAnchor < 0) {
+				selectionAnchor = cursor;
+			}
+			cursor = Math.max(0, Math.min(length, target));
+			if (selectionAnchor == cursor) {
+				selectionAnchor = -1;
+			}
+			blinkStart = System.currentTimeMillis();
+		}
+
+		/** 按字符过滤与 maxLength 清洗：粘贴、撤销恢复都要过一遍，数字框/hex 框不会混入非法字符。 */
+		private String sanitize(@Nullable String value) {
+			final String source = value == null ? "" : value;
+			final StringBuilder builder = new StringBuilder();
+			for (int i = 0; i < source.length() && builder.length() < maxLength; i++) {
+				final char chr = source.charAt(i);
+				if (acceptChar(chr)) {
+					builder.append(chr);
+				}
+			}
+			return builder.toString();
+		}
+
+		/**
+		 * 一次文本编辑：把 [start,end) 替换成 insert，改前先记撤销点再通知外部。
+		 * 外部校验/clamp 仍在 onChange 里（数字框的 filterLineNumber 等保持原样）。
+		 */
+		private void applyEdit(int start, int end, @Nullable String insert) {
+			final String value = currentText();
+			final int from = Math.max(0, Math.min(Math.min(start, end), value.length()));
+			final int to = Math.max(from, Math.min(Math.max(start, end), value.length()));
+			final String cleaned = sanitize(insert);
+			final String result = sanitize(value.substring(0, from) + cleaned + value.substring(to));
+			selectionAnchor = -1;
+			if (result.equals(value)) {
+				cursor = Math.min(from + cleaned.length(), value.length());
+				blinkStart = System.currentTimeMillis();
+				return;
+			}
+			pushLocalUndo(value);
+			text = result;
+			cursor = Math.min(from + cleaned.length(), result.length());
 			blinkStart = System.currentTimeMillis();
 			notifyChange();
-			return true;
+		}
+
+		private void pushLocalUndo(String previous) {
+			if (localUndo.isEmpty() || !previous.equals(localUndo.peek())) {
+				localUndo.push(previous);
+				while (localUndo.size() > MAX_LOCAL_HISTORY) {
+					localUndo.removeLast();
+				}
+			}
+			localRedo.clear();
+		}
+
+		private void undoLocal() {
+			if (localUndo.isEmpty()) {
+				return;
+			}
+			final String previous = localUndo.pop();
+			localRedo.push(currentText());
+			setLocalText(previous);
+		}
+
+		private void redoLocal() {
+			if (localRedo.isEmpty()) {
+				return;
+			}
+			final String next = localRedo.pop();
+			localUndo.push(currentText());
+			setLocalText(next);
+		}
+
+		private void setLocalText(String value) {
+			final String result = sanitize(value);
+			text = result;
+			cursor = result.length();
+			selectionAnchor = -1;
+			blinkStart = System.currentTimeMillis();
+			notifyChange();
+		}
+
+		/** 复制选区（无选区时复制全部）。 */
+		private void copyToClipboard() {
+			final String value = currentText();
+			writeClipboard(hasSelection() ? value.substring(selectionStart(), selectionEnd()) : value);
+		}
+
+		/** 系统剪贴板：沿用本工程既有写法（GLFW 入口，跨 MC 1.16.5–1.20.4 稳定）。 */
+		@Nullable
+		private static String readClipboard() {
+			try {
+				final org.mtr.mapping.holder.MinecraftClient client = org.mtr.mapping.holder.MinecraftClient.getInstance();
+				if (client == null) {
+					return null;
+				}
+				return org.lwjgl.glfw.GLFW.glfwGetClipboardString(client.getWindow().getHandle());
+			} catch (Throwable ignored) {
+				return null;
+			}
+		}
+
+		private static void writeClipboard(@Nullable String text) {
+			try {
+				final org.mtr.mapping.holder.MinecraftClient client = org.mtr.mapping.holder.MinecraftClient.getInstance();
+				if (client != null) {
+					org.lwjgl.glfw.GLFW.glfwSetClipboardString(client.getWindow().getHandle(), text == null ? "" : text);
+				}
+			} catch (Throwable ignored) {
+			}
 		}
 
 		@Override
@@ -1216,6 +1448,9 @@ public final class CRTEditorWidgets {
 			notifyChange();
 			text = null;
 			cursor = 0;
+			selectionAnchor = -1;
+			localUndo.clear();
+			localRedo.clear();
 			if (onCommit != null) {
 				onCommit.run();
 			}

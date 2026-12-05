@@ -14,10 +14,19 @@ public final class RoundMapDrawing {
 	}
 
 	public static void drawInverted(Graphics2D g, int centerX, int centerY, int radius, int strokeWidth, Color themeColor, Color textColor, Font numberFont, Font textFont, String routeNumber, String platformNumber) {
-		draw(g, centerX, centerY, radius, strokeWidth, themeColor, textColor, numberFont, textFont, routeNumber, platformNumber, true);
+		draw(g, centerX, centerY, radius, strokeWidth, themeColor, textColor, numberFont, textFont, routeNumber, platformNumber, true, false);
+	}
+
+	/** 挖空反色圆徽的白底、描边、分线和文字。 */
+	public static void drawInverted(Graphics2D g, int centerX, int centerY, int radius, int strokeWidth, Color themeColor, Color textColor, Font numberFont, Font textFont, String routeNumber, String platformNumber, boolean knockOutWhite) {
+		draw(g, centerX, centerY, radius, strokeWidth, themeColor, textColor, numberFont, textFont, routeNumber, platformNumber, true, knockOutWhite);
 	}
 
 	private static void draw(Graphics2D g, int centerX, int centerY, int radius, int strokeWidth, Color themeColor, Color textColor, Font numberFont, Font textFont, String routeNumber, String platformNumber, boolean inverted) {
+		draw(g, centerX, centerY, radius, strokeWidth, themeColor, textColor, numberFont, textFont, routeNumber, platformNumber, inverted, false);
+	}
+
+	private static void draw(Graphics2D g, int centerX, int centerY, int radius, int strokeWidth, Color themeColor, Color textColor, Font numberFont, Font textFont, String routeNumber, String platformNumber, boolean inverted, boolean knockOutWhite) {
 		final boolean hasRoute = routeNumber != null && !routeNumber.isEmpty();
 		final boolean hasPlat = platformNumber != null && !platformNumber.isEmpty();
 
@@ -27,14 +36,21 @@ public final class RoundMapDrawing {
 		final Color strokeColor = inverted ? Color.WHITE : themeColor;
 		final Color drawTextColor = inverted ? Color.WHITE : textColor;
 
-		// 底层
-		final int backRadius = Math.round(radius * 1.05F);
-		g.setColor(backColor);
-		g.fillOval(centerX - backRadius, centerY - backRadius, backRadius * 2, backRadius * 2);
+		final Composite original = g.getComposite();
+		{
+			if (knockOutWhite) g.setComposite(AlphaComposite.DstOut);
+			final int backRadius = Math.round(radius * 1.05F);
+			g.setColor(backColor);
+			g.fillOval(centerX - backRadius, centerY - backRadius, backRadius * 2, backRadius * 2);
+		}
+
+		g.setComposite(original);
 
 		// 圆底
 		g.setColor(fillColor);
 		g.fillOval(centerX - radius, centerY - radius, radius * 2, radius * 2);
+
+		if (knockOutWhite) g.setComposite(AlphaComposite.DstOut);
 
 		// 描边
 		g.setColor(strokeColor);
@@ -47,6 +63,7 @@ public final class RoundMapDrawing {
 		g.drawLine(centerX - lineHalfWidth, centerY, centerX + lineHalfWidth, centerY);
 
 		if (!hasRoute && !hasPlat) {
+			g.setComposite(original);
 			return;
 		}
 
@@ -85,5 +102,6 @@ public final class RoundMapDrawing {
 			g.setColor(drawTextColor);
 			g.drawString(platformNumber, centerX - pnW / 2, cursorY + platAscent);
 		}
+		g.setComposite(original);
 	}
 }

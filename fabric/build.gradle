@@ -123,6 +123,9 @@ tasks.register("drawTest", JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = "com.Nanbin.dev.LineMapDrawTest"
     args = ["build/draw-test", "768"]
+    // 测试内字体路径（src/main/resources/...）与输出目录都以 fabric/ 为基准，故显式指定工作目录；
+    // 否则 Gradle 会用节点目录 fabric/versions/<mc>，字体找不到直接抛 IllegalStateException。
+    workingDir = branchDir
 }
 
 compileJava.dependsOn("setupFiles")
