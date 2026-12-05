@@ -3,7 +3,6 @@ package com.Nanbin.client.Drawing;
 import com.Nanbin.mapping.MtrData;
 import com.Nanbin.Init;
 import mtr.data.Platform;
-import mtr.data.Route;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -58,7 +57,7 @@ public final class LineMapDataResolver {
 			final List<LineMapData.Station> stations = buildStations(mainRoute);
 
 			return new LineMapData(mainRoute.color(), resolvePlatformLineNumber(platformId, mainRoute), currentIndex, stations,
-					resolveBranches(mainRoute, mainStationIds, candidates),
+					resolveBranches(mainRoute, mainStationIds, candidates, platformId),
 					mainRoute.isCircular());
 		} catch (Exception e) {
 			Init.LOGGER.error("LineMapDataResolver: failed to resolve line map for platform {}", platformId, e);
@@ -71,7 +70,7 @@ public final class LineMapDataResolver {
 	 * 或与主线共用过一段（≥2 个车站）的走向，都算支线；只在单一车站与主线相交的换乘线路不算。
 	 */
 	private static List<LineMapData.Branch> resolveBranches(MtrData.RouteView mainRoute, List<Long> mainStationIds,
-			List<MtrData.RouteView> candidates) {
+			List<MtrData.RouteView> candidates, long platformId) {
 		final List<LineMapData.Branch> branches = new ArrayList<>();
 		final Set<String> keys = new HashSet<>();
 		for (final MtrData.RouteView route : candidates) {
@@ -161,7 +160,7 @@ public final class LineMapDataResolver {
 			if ((color & 0xFFFFFF) == (lineColor & 0xFFFFFF)) {
 				continue;
 			}
-			final String number = interchangeNumber(color, interchangeRoute.name());
+			final String number = interchangeNumber(color, interchangeRoute.name(), routePlatform.platformId());
 			if (number.isEmpty()) {
 				continue;
 			}
@@ -171,64 +170,33 @@ public final class LineMapDataResolver {
 	}
 
 	/**
-	 * 换乘线路编号：优先按换乘颜色匹配到真实 Route 的编号字段，其次退回线路名并剥掉「号线／线」。
-	 * 中文编号（如「环线」）原样保留。
+	 * 换乘线路编号：换乘表只有「颜色 + 名称」，没有 route id，所以按颜色认线路 ——
+	 * 遍历<b>所有</b>同色线路取第一个有真实编号的（{@link MtrData#routeMapInterchangeNumber}），
+	 * 严格只用 MTR 数据：都取不到就留空，不按线路名推测。中文编号（如「环线」）原样保留。
 	 */
-	private static String interchangeNumber(int color, String name) {
-		final Route route = MtrData.routeByColor(color);
-		if (route != null) {
-			final String realNumber = MtrData.routeNumber(route);
-			if (!realNumber.isEmpty()) {
-				return MtrData.cleanRouteNumber(realNumber);
-			}
-		}
-		return MtrData.cleanRouteNumber(MtrData.deriveRouteNumberFromName(name));
-	}
-
-	/** 线路编号：优先完整 Route 的真实编号，其次按 MTR 名称规则从线路名推导（与站名牌同源）。 */
-	private static String resolveLineNumber(MtrData.RouteView routeView) {
-		final Route fullRoute = MtrData.routeById(routeView.routeId());
-		if (fullRoute != null) {
-			final String number = MtrData.routeNumber(fullRoute);
-			if (!number.isEmpty()) {
-				return number;
-			}
-		}
-		return MtrData.deriveRouteNumberFromName(routeView.name());
+	private static String interchangeNumber(int color, String name, long platformId) {
+		return MtrData.routeMapInterchangeNumber(color, platformId);
 	}
 
 	/**
-	 * 主线线路编号：与站名牌 {@code RenderCRTStationName1} 用的
-	 * {@code RouteMapGenerator.resolveRouteData} 保持同一优先级 —— 完整 Route 的真实编号 →
-	 * 经过该站台的其它走向（优先同色线路）的真实编号 → 按 MTR 名称规则从线路名推导。
+	 * 支线编号：按线路 ID 找真实编号，缺失时遍历同色线路；不使用异色线路或线路名。
+	 */
+	private static String resolveLineNumber(MtrData.RouteView routeView) {
+		final String number = MtrData.realRouteNumber(MtrData.routeById(routeView.routeId()));
+		return number.isEmpty() ? MtrData.realRouteNumberByColor(routeView.color()) : number;
+	}
+
+	/**
+	 * 主线线路编号：统一走 {@link MtrData#routeMapLineNumber} 阶梯 ——
+	 * ① 按线路 id 取真实 {@code Route.lightRailRouteNumber}；
+	 * ② 该站台关联线路的真实编号（优先同色，其次任意同站台线路；客户端 sync 重建期间
+	 *    真实编号会短暂为空，靠这一步保持编号稳定）；
+	 * ③ 都取不到真实编号时返回空串（严格只用 MTR 数据，不按线路名推测）。
 	 *
-	 * <p>MTR 客户端的线路编号要等服务端 sync 之后才有（数据缓存重建期间还会短暂为空），
-	 * 站名牌正是靠「同站台其它线路」兜底才稳定出编号，这里照搬同一套顺序
-	 * （名称推导放到最后，否则会盖掉真实编号）。</p>
+	 * <p>MTR 3.x 没有 4.0 的 {@code Route.getRouteNumber()}，能拿到的真实数据只有
+	 * {@code lightRailRouteNumber}；不按线路名推测编号。</p>
 	 */
 	private static String resolvePlatformLineNumber(long platformId, MtrData.RouteView mainRoute) {
-		final Route fullRoute = MtrData.routeById(mainRoute.routeId());
-		if (fullRoute != null) {
-			final String number = MtrData.routeNumber(fullRoute);
-			if (!number.isEmpty()) {
-				return number;
-			}
-		}
-		final List<MtrData.RouteView> platformRoutes = MtrData.routeViewsForPlatform(platformId);
-		for (final MtrData.RouteView routeView : platformRoutes) {
-			if (routeView.color() == mainRoute.color()) {
-				final String number = MtrData.routeNumber(MtrData.routeById(routeView.routeId()));
-				if (!number.isEmpty()) {
-					return number;
-				}
-			}
-		}
-		for (final MtrData.RouteView routeView : platformRoutes) {
-			final String number = MtrData.routeNumber(MtrData.routeById(routeView.routeId()));
-			if (!number.isEmpty()) {
-				return number;
-			}
-		}
-		return MtrData.deriveRouteNumberFromName(mainRoute.name());
+		return MtrData.routeMapLineNumber(mainRoute.routeId(), platformId, mainRoute.color(), true);
 	}
 }

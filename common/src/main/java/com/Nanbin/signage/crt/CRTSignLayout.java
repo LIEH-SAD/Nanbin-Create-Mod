@@ -41,7 +41,12 @@ public final class CRTSignLayout {
 	public static final int DEFAULT_FRAME_COLOR = 0xFF4A4A4A;
 	/** 旧版/非法灰框色的回退值（网页 LEGACY_SIGN_FRAME_COLOR #808080）。 */
 	public static final int LEGACY_FRAME_COLOR = 0xFF808080;
-	/** 相邻自动内边距：无邻居 / 有邻居（网页 state.js:530-531）。 */
+	/**
+	 * 相邻自动内边距兜底常量：无邻居 / 有邻居（网页 state.js:530-531 的 0.2/0.1 基准）。
+	 *
+	 * <p>实际取值 = 元素自身的 {@link CRTSignElement#paddingBase}（文本类缺省 0.2）× 折半比例
+	 * （{@link CRTSignPaddingConfig#adjacentScale()}，缺省 0.5）；这两个常量只在元素基准缺失时兜底。</p>
+	 */
 	public static final float PADDING_AUTO_DEFAULT = 0.2F;
 	public static final float PADDING_AUTO_ADJACENT = 0.1F;
 
@@ -292,13 +297,15 @@ public final class CRTSignLayout {
 	/**
 	 * 重新计算"相邻自动内边距"（网页 state.js applyPaddingAuto 的移植）。
 	 *
-	 * <p>开启 {@code paddingAuto} 的元素：同行同通道紧邻其它元素的一侧内边距折为
-	 * {@link #PADDING_AUTO_ADJACENT}，空着的一侧回到 {@link #PADDING_AUTO_DEFAULT}；
-	 * 空白占位不算邻居；贴右通道的数组序与视觉序相反，按视觉方向映射左右。
+	 * <p>开启 {@code paddingAuto} 的元素：基准 {@link CRTSignElement#paddingBase}
+	 * （新建元素来自 signs.json 的 defaults.textPadding / defaults.iconPadding / signs[id].padding），
+	 * 同行同通道紧邻其它元素的一侧折为 {@code base × adjacentScale}（缺省 0.5），
+	 * 空着的一侧为 {@code base}；空白占位不算邻居；贴右通道的数组序与视觉序相反，按视觉方向映射左右。
 	 * 手动改过内边距（paddingAuto=false）的元素保持不变。幂等，可在渲染/保存前重复调用。</p>
 	 */
 	public void applyPaddingAuto() {
 		final boolean fixed = widthMode != WidthMode.DYNAMIC;
+		final float adjacentScale = CRTSignPaddingConfig.adjacentScale();
 		for (final Row row : rows) {
 			final List<CRTSignElement> elements = row.elements;
 			for (int i = 0; i < elements.size(); i++) {
@@ -315,8 +322,14 @@ public final class CRTSignLayout {
 						&& (!fixed || next.elementAlign == lane) ? next : null;
 				final boolean hasLeft = lane == CRTSignElement.ElementAlign.RIGHT ? laneNext != null : lanePrevious != null;
 				final boolean hasRight = lane == CRTSignElement.ElementAlign.RIGHT ? lanePrevious != null : laneNext != null;
-				element.paddingLeft = hasLeft ? PADDING_AUTO_ADJACENT : PADDING_AUTO_DEFAULT;
-				element.paddingRight = hasRight ? PADDING_AUTO_ADJACENT : PADDING_AUTO_DEFAULT;
+				float base = element.paddingBase;
+				if (!(base > 0.0F) || base > 1.0F) {
+					// 基准缺失 / 非法（理论上只出现在手写 JSON）：退回兜底常量
+					base = PADDING_AUTO_DEFAULT;
+				}
+				final float adjacent = base * adjacentScale;
+				element.paddingLeft = hasLeft ? adjacent : base;
+				element.paddingRight = hasRight ? adjacent : base;
 			}
 		}
 	}

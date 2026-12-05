@@ -3,12 +3,17 @@ package com.Nanbin.client.CRTRailwaySignEditor.editor;
 import com.Nanbin.mapping.GraphicsHolder;
 import com.Nanbin.mapping.GuiDrawing;
 import com.Nanbin.mapping.TextHelper;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
+import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.IntPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
@@ -768,8 +773,10 @@ public final class CRTEditorWidgets {
 		private final DoubleSupplier getter;
 		private final DoubleConsumer setter;
 		public String suffix = "";
-		@Nullable
-		private String edit;
+		/** 是否处于编辑会话（点击数值区进入，提交/失焦退出）。 */
+		private boolean editing;
+		/** 与 TextField 共用同一套光标/选区/本地撤销逻辑。 */
+		private final TextEditor editor = new TextEditor();
 		private boolean pressedMinus;
 		private boolean pressedPlus;
 
@@ -802,8 +809,8 @@ public final class CRTEditorWidgets {
 		}
 
 		private String display() {
-			if (edit != null) {
-				return edit;
+			if (editing) {
+				return editor.text() + suffix;
 			}
 			final double value = current();
 			if (decimalMode) {
@@ -817,7 +824,7 @@ public final class CRTEditorWidgets {
 			if (!visible) {
 				return;
 			}
-			final boolean focused = c.isFocused(this) && edit != null;
+			final boolean focused = c.isFocused(this) && editing;
 			final boolean hover = enabled && isOver(c.mouseX, c.mouseY);
 			c.fillRoundBordered(x, y, w, h, RADIUS, focused ? 0xFFFFFFFF : (enabled ? CRTEditorTheme.CONTROL_BG : CRTEditorTheme.SURFACE_SOFT),
 					focused ? CRTEditorTheme.ACCENT : (hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.BORDER));
@@ -834,9 +841,18 @@ public final class CRTEditorWidgets {
 			c.textCentered("+", x + w - buttonWidth / 2, y + (h - FONT_HEIGHT) / 2 + 1, enabled ? CRTEditorTheme.TEXT_DIM : CRTEditorTheme.BUTTON_DISABLED_TEXT);
 			final int textX = x + buttonWidth + 3;
 			final int maxTextWidth = Math.max(0, w - buttonWidth * 2 - 6);
+			// 选区底色先画，再画数字，避免遮住字形
+			if (focused && editor.hasSelection()) {
+				final int selX1 = textX + Math.min(c.textWidth(editor.text().substring(0, editor.selStart())), maxTextWidth);
+				final int selX2 = textX + Math.min(c.textWidth(editor.text().substring(0, editor.selEnd())), maxTextWidth);
+				if (selX2 > selX1) {
+					c.fill(selX1, y + 3, selX2, y + h - 3, CRTEditorTheme.ACCENT_SOFT);
+				}
+			}
 			c.textClipped(display(), textX, y + (h - FONT_HEIGHT) / 2 + 1, maxTextWidth, enabled ? CRTEditorTheme.TEXT : CRTEditorTheme.BUTTON_DISABLED_TEXT);
 			if (focused) {
-				final int caret = textX + Math.min(c.textWidth(edit) + (suffix.isEmpty() ? 0 : 0), maxTextWidth);
+				final int caretPos = Math.min(editor.cursor(), editor.text().length());
+				final int caret = textX + Math.min(c.textWidth(editor.text().substring(0, caretPos)), maxTextWidth);
 				c.fill(caret, y + 3, caret + 1, y + h - 3, CRTEditorTheme.ACCENT);
 			}
 			hoverTooltip(c);
@@ -861,7 +877,9 @@ public final class CRTEditorWidgets {
 			if (c.host.getFocusedWidget() != this) {
 				c.host.requestFocus(this);
 			}
-			edit = decimalMode ? String.format(Locale.ROOT, "%." + decimals + "f", current()) : String.valueOf((int) Math.round(current()));
+			editing = true;
+			editor.reset(decimalMode ? String.format(Locale.ROOT, "%." + decimals + "f", current())
+					: String.valueOf((int) Math.round(current())), 9);
 			return true;
 		}
 
@@ -873,30 +891,29 @@ public final class CRTEditorWidgets {
 
 		@Override
 		public boolean keyPressed(Ctx c, int keyCode, int scanCode, int modifiers) {
-			if (edit == null) {
+			if (!editing) {
 				return false;
 			}
+			// ←/→/Home/End 编辑光标、Shift 扩选、退格/删除/剪贴板/本地撤销：与文本框一致
+			if (editor.handleKey(keyCode, modifiers, code -> acceptNumeric((char) code))) {
+				return true;
+			}
 			switch (keyCode) {
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE:
-					if (!edit.isEmpty()) {
-						edit = edit.substring(0, edit.length() - 1);
-					}
-					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER:
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER:
+				case GLFW.GLFW_KEY_ENTER:
+				case GLFW.GLFW_KEY_KP_ENTER:
 					commit(c);
 					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE:
-					edit = null;
+				case GLFW.GLFW_KEY_ESCAPE:
+					editing = false;
 					c.host.clearFocus();
 					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_UP:
+				case GLFW.GLFW_KEY_UP:
 					apply(current() + step);
-					edit = decimalMode ? String.format(Locale.ROOT, "%." + decimals + "f", current()) : String.valueOf((int) Math.round(current()));
+					syncEdit();
 					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN:
+				case GLFW.GLFW_KEY_DOWN:
 					apply(current() - step);
-					edit = decimalMode ? String.format(Locale.ROOT, "%." + decimals + "f", current()) : String.valueOf((int) Math.round(current()));
+					syncEdit();
 					return true;
 				default:
 					return false;
@@ -905,22 +922,16 @@ public final class CRTEditorWidgets {
 
 		@Override
 		public boolean charTyped(Ctx c, char chr, int modifiers) {
-			if (edit == null) {
+			if (!editing || !acceptNumeric(chr)) {
 				return false;
 			}
-			if (chr >= '0' && chr <= '9' || chr == '-' || chr == '.' || chr == ',') {
-				final String candidate = edit + (chr == ',' ? '.' : chr);
-				if (candidate.length() <= 9) {
-					edit = candidate;
-				}
-				return true;
-			}
-			return false;
+			editor.insert(String.valueOf(chr), code -> acceptNumeric((char) code));
+			return true;
 		}
 
 		@Override
 		public boolean wantsKeyboard() {
-			return edit != null;
+			return editing;
 		}
 
 		@Override
@@ -928,16 +939,32 @@ public final class CRTEditorWidgets {
 			commit(c);
 		}
 
-		private void commit(Ctx c) {
-			if (edit == null) {
+		/** 数字框接受的字符：数字、负号、小数点（逗号在提交时按小数点解析）。 */
+		private boolean acceptNumeric(char chr) {
+			return chr >= '0' && chr <= '9' || chr == '-' || chr == '.' || chr == ',';
+		}
+
+		/** 上下键步进后把新值同步回编辑文本（不产生撤销步）。 */
+		private void syncEdit() {
+			if (!editing) {
 				return;
 			}
+			editor.replaceText(decimalMode ? String.format(Locale.ROOT, "%." + decimals + "f", current())
+					: String.valueOf((int) Math.round(current())));
+		}
+
+		private void commit(Ctx c) {
+			if (!editing) {
+				c.host.clearFocus();
+				return;
+			}
+			final String raw = editor.text();
+			editing = false;
 			try {
-				final double value = Double.parseDouble(edit.replace(",", "."));
-				apply(value);
+				// 原有提交校验：解析失败保持原值，成功则 clamp 到 [min,max] 后写入
+				apply(Double.parseDouble(raw.replace(",", ".")));
 			} catch (NumberFormatException ignored) {
 			}
-			edit = null;
 			c.host.clearFocus();
 		}
 
@@ -993,11 +1020,358 @@ public final class CRTEditorWidgets {
 		return (a << 24) | (r << 16) | (g << 8) | b;
 	}
 
+	// ================================================================ 单行编辑内核
+
+	/**
+	 * 单行文本编辑状态：字符串 + 光标 + 选区 + 本地撤销/重做栈。
+	 *
+	 * <p>{@link TextField} 与数字步进 {@link Stepper} 共用同一套编辑逻辑：这里的按键处理
+	 * 固定为「光标/选区/剪贴板/本地撤销」，字符白名单与限长由宿主控件通过
+	 * {@link IntPredicate} 传入，数字框因此拥有与文本框一致的方向键/Home/End/选区/剪贴板行为，
+	 * 同时仍由 {@code Stepper} 在提交时做解析与 clamp。</p>
+	 *
+	 * <p>撤销分组：连续输入（同一 750ms 窗口内的逐字输入）合并为一步；删除、粘贴、剪切、
+	 * 选区替换各自独立成步。撤销栈只存本次编辑会话内的文本快照，不涉及布局级历史。</p>
+	 */
+	private static final class TextEditor {
+
+		/** 连续输入合并窗口（毫秒）。 */
+		private static final long UNDO_GROUP_MS = 750L;
+		/** 撤销栈上限，防止长文本编辑吃内存。 */
+		private static final int UNDO_LIMIT = 200;
+
+		private String text = "";
+		private int cursor;
+		private int anchor;
+		private int maxLength = 64;
+		private boolean changed;
+		private long lastEditAt;
+		private boolean lastEditWasInsert;
+		private final Deque<Snapshot> undoStack = new ArrayDeque<>();
+		private final Deque<Snapshot> redoStack = new ArrayDeque<>();
+
+		String text() {
+			return text;
+		}
+
+		int cursor() {
+			return cursor;
+		}
+
+		int selStart() {
+			return Math.min(cursor, anchor);
+		}
+
+		int selEnd() {
+			return Math.max(cursor, anchor);
+		}
+
+		boolean hasSelection() {
+			return cursor != anchor;
+		}
+
+		/** 读取并清除「上次编辑是否改了文本」标记。 */
+		boolean consumeChanged() {
+			final boolean value = changed;
+			changed = false;
+			return value;
+		}
+
+		/** 开始一次编辑会话：载入外部值、光标置尾、清空本地撤销栈。 */
+		void reset(@Nullable String value, int limit) {
+			text = value == null ? "" : value;
+			maxLength = Math.max(1, limit);
+			if (text.length() > maxLength) {
+				text = text.substring(0, maxLength);
+			}
+			cursor = text.length();
+			anchor = cursor;
+			undoStack.clear();
+			redoStack.clear();
+			changed = false;
+			lastEditWasInsert = false;
+		}
+
+		/** 外部同步文本（数字步进 +/- 后刷新编辑值）：不产生撤销步。 */
+		void replaceText(@Nullable String value) {
+			text = value == null ? "" : value;
+			cursor = text.length();
+			anchor = cursor;
+			changed = false;
+		}
+
+		void setCursor(int position) {
+			cursor = Math.max(0, Math.min(text.length(), position));
+			anchor = cursor;
+		}
+
+		/**
+		 * 处理编辑类按键。返回 true 表示已消费。
+		 *
+		 * <p>包含：←/→（Shift 扩选）、Home/End（Shift 选到两端）、退格/删除（有选区时删选区）、
+		 * Ctrl+A/C/X/V、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y。</p>
+		 */
+		boolean handleKey(int keyCode, int modifiers, IntPredicate filter) {
+			final boolean control = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
+			final boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
+			if (control) {
+				switch (keyCode) {
+					case GLFW.GLFW_KEY_A:
+						selectAll();
+						return true;
+					case GLFW.GLFW_KEY_C:
+						copySelection(false);
+						return true;
+					case GLFW.GLFW_KEY_X:
+						copySelection(true);
+						return true;
+					case GLFW.GLFW_KEY_V:
+						paste(filter);
+						return true;
+					case GLFW.GLFW_KEY_Z:
+						if (shift) {
+							redo();
+						} else {
+							undo();
+						}
+						return true;
+					case GLFW.GLFW_KEY_Y:
+						redo();
+						return true;
+					default:
+						break;
+				}
+			}
+			switch (keyCode) {
+				case GLFW.GLFW_KEY_LEFT:
+					move(-1, shift);
+					return true;
+				case GLFW.GLFW_KEY_RIGHT:
+					move(1, shift);
+					return true;
+				case GLFW.GLFW_KEY_HOME:
+					moveTo(0, shift);
+					return true;
+				case GLFW.GLFW_KEY_END:
+					moveTo(text.length(), shift);
+					return true;
+				case GLFW.GLFW_KEY_BACKSPACE:
+					backspace();
+					return true;
+				case GLFW.GLFW_KEY_DELETE:
+					deleteForward();
+					return true;
+				default:
+					return false;
+			}
+		}
+
+		/** 插入文本（有选区时替换选区）；超出限长部分丢弃。 */
+		void insert(@Nullable String value, IntPredicate filter) {
+			if (value == null || value.isEmpty()) {
+				return;
+			}
+			final StringBuilder accepted = new StringBuilder(value.length());
+			for (int i = 0; i < value.length(); i++) {
+				final char chr = value.charAt(i);
+				if (filter == null || filter.test(chr)) {
+					accepted.append(chr);
+				}
+			}
+			if (accepted.length() == 0) {
+				return;
+			}
+			final int start = selStart();
+			final int end = selEnd();
+			final String head = text.substring(0, start);
+			final String tail = text.substring(end);
+			final int room = maxLength - head.length() - tail.length();
+			if (room <= 0) {
+				return;
+			}
+			String payload = accepted.toString();
+			if (payload.length() > room) {
+				payload = payload.substring(0, room);
+			}
+			pushUndo(true);
+			text = head + payload + tail;
+			cursor = start + payload.length();
+			anchor = cursor;
+			changed = true;
+		}
+
+		private void selectAll() {
+			anchor = 0;
+			cursor = text.length();
+		}
+
+		private void move(int delta, boolean shift) {
+			if (!shift && hasSelection()) {
+				cursor = delta < 0 ? selStart() : selEnd();
+			} else {
+				cursor = Math.max(0, Math.min(text.length(), cursor + delta));
+			}
+			if (!shift) {
+				anchor = cursor;
+			}
+		}
+
+		private void moveTo(int position, boolean shift) {
+			cursor = Math.max(0, Math.min(text.length(), position));
+			if (!shift) {
+				anchor = cursor;
+			}
+		}
+
+		private void backspace() {
+			if (hasSelection()) {
+				deleteSelection();
+				return;
+			}
+			if (cursor <= 0) {
+				return;
+			}
+			pushUndo(false);
+			text = text.substring(0, cursor - 1) + text.substring(cursor);
+			cursor--;
+			anchor = cursor;
+			changed = true;
+		}
+
+		private void deleteForward() {
+			if (hasSelection()) {
+				deleteSelection();
+				return;
+			}
+			if (cursor >= text.length()) {
+				return;
+			}
+			pushUndo(false);
+			text = text.substring(0, cursor) + text.substring(cursor + 1);
+			changed = true;
+		}
+
+		private void deleteSelection() {
+			if (!hasSelection()) {
+				return;
+			}
+			final int start = selStart();
+			final int end = selEnd();
+			pushUndo(false);
+			text = text.substring(0, start) + text.substring(end);
+			cursor = start;
+			anchor = start;
+			changed = true;
+		}
+
+		private void copySelection(boolean cut) {
+			if (!hasSelection()) {
+				return;
+			}
+			final int start = selStart();
+			final int end = selEnd();
+			setClipboard(text.substring(start, end));
+			if (!cut) {
+				return;
+			}
+			pushUndo(false);
+			text = text.substring(0, start) + text.substring(end);
+			cursor = start;
+			anchor = start;
+			changed = true;
+		}
+
+		private void paste(IntPredicate filter) {
+			insert(getClipboard(), filter);
+		}
+
+		private void undo() {
+			if (undoStack.isEmpty()) {
+				return;
+			}
+			redoStack.push(snapshot());
+			restore(undoStack.pop());
+			lastEditWasInsert = false;
+		}
+
+		private void redo() {
+			if (redoStack.isEmpty()) {
+				return;
+			}
+			undoStack.push(snapshot());
+			restore(redoStack.pop());
+			lastEditWasInsert = false;
+		}
+
+		private void restore(Snapshot state) {
+			text = state.text;
+			cursor = Math.min(state.cursor, text.length());
+			anchor = Math.min(state.anchor, text.length());
+			changed = true;
+		}
+
+		private void pushUndo(boolean mergeInsert) {
+			final long now = System.currentTimeMillis();
+			final boolean merge = mergeInsert && lastEditWasInsert && !undoStack.isEmpty()
+					&& now - lastEditAt <= UNDO_GROUP_MS;
+			if (!merge) {
+				undoStack.push(snapshot());
+				if (undoStack.size() > UNDO_LIMIT) {
+					undoStack.removeLast();
+				}
+			}
+			redoStack.clear();
+			lastEditAt = now;
+			lastEditWasInsert = mergeInsert;
+		}
+
+		private Snapshot snapshot() {
+			return new Snapshot(text, cursor, anchor);
+		}
+
+		private static String getClipboard() {
+			try {
+				final MinecraftClient client = MinecraftClient.getInstance();
+				if (client == null || client.keyboard == null) {
+					return "";
+				}
+				final String value = client.keyboard.getClipboard();
+				return value == null ? "" : value;
+			} catch (Throwable ignored) {
+				return "";
+			}
+		}
+
+		private static void setClipboard(@Nullable String value) {
+			try {
+				final MinecraftClient client = MinecraftClient.getInstance();
+				if (client != null && client.keyboard != null) {
+					client.keyboard.setClipboard(value == null ? "" : value);
+				}
+			} catch (Throwable ignored) {
+				// 剪贴板不可用时静默忽略（不影响编辑）
+			}
+		}
+
+		/** 一步撤销用的文本快照。 */
+		private static final class Snapshot {
+			final String text;
+			final int cursor;
+			final int anchor;
+
+			Snapshot(String text, int cursor, int anchor) {
+				this.text = text;
+				this.cursor = cursor;
+				this.anchor = anchor;
+			}
+		}
+	}
+
 	// ================================================================ 文本输入框
 
 	/**
-	 * 自绘单行输入框：点击聚焦、闪烁光标、退格/删除/左右移动、回车失焦、
-	 * 支持按字符过滤（hex / 数字）与最大长度。
+	 * 自绘单行输入框：点击聚焦、闪烁光标、选区高亮、回车失焦，
+	 * 支持方向键/Home/End、Shift 扩选、Ctrl+A/C/X/V、Ctrl+Z/Y，按字符过滤（hex / 数字）与最大长度。
 	 */
 	public static final class TextField extends Widget {
 
@@ -1009,9 +1383,10 @@ public final class CRTEditorWidgets {
 		public Runnable onCommit;
 		private final Supplier<String> getter;
 		private final Consumer<String> onChange;
-		@Nullable
-		private String text;
-		private int cursor;
+		/** 是否处于编辑会话（本地副本有效）；失焦/提交后为 false。 */
+		private boolean editing;
+		/** 光标 + 选区 + 本地撤销栈。 */
+		private final TextEditor editor = new TextEditor();
 		private long blinkStart;
 
 		public TextField(Supplier<String> getter, Consumer<String> onChange) {
@@ -1040,17 +1415,22 @@ public final class CRTEditorWidgets {
 			return this;
 		}
 
-		/** 当前编辑值（焦点内使用本地副本，失焦后回读外部状态）。 */
+		/** 当前编辑值（焦点内使用本地副本，未编辑时回读外部状态）。 */
 		private String currentText() {
-			if (text == null) {
-				final String value = getter.get();
-				text = value == null ? "" : value;
-				if (text.length() > maxLength) {
-					text = text.substring(0, maxLength);
-				}
-				cursor = text.length();
+			if (!editing) {
+				editor.reset(getter.get(), maxLength);
+				editing = true;
 			}
-			return text;
+			return editor.text();
+		}
+
+		/** 只读展示值：不开启编辑会话，渲染用。 */
+		private String displayValue() {
+			if (editing) {
+				return editor.text();
+			}
+			final String value = getter.get();
+			return value == null ? "" : (value.length() > maxLength ? value.substring(0, maxLength) : value);
 		}
 
 		private boolean acceptChar(char chr) {
@@ -1073,13 +1453,12 @@ public final class CRTEditorWidgets {
 			}
 			final boolean focused = c.isFocused(this);
 			if (!focused) {
-				text = null;
-				cursor = 0;
+				editing = false;
 			}
 			final boolean hover = enabled && isOver(c.mouseX, c.mouseY);
 			c.fillRoundBordered(x, y, w, h, RADIUS, enabled ? CRTEditorTheme.CONTROL_BG : CRTEditorTheme.SURFACE_SOFT,
 					focused ? CRTEditorTheme.ACCENT : (hover ? CRTEditorTheme.ACCENT : CRTEditorTheme.BORDER));
-			final String value = currentText();
+			final String value = focused ? currentText() : displayValue();
 			final int innerX = x + 4;
 			final int innerWidth = Math.max(1, w - 8);
 			final int textY = y + (h - FONT_HEIGHT) / 2 + 1;
@@ -1092,11 +1471,22 @@ public final class CRTEditorWidgets {
 				return;
 			}
 			// 焦点态：保证光标在可视范围内
+			final int caretPos = Math.min(editor.cursor(), value.length());
 			int start = 0;
-			int cursorOffset = c.textWidth(value.substring(0, Math.min(cursor, value.length())));
-			while (start < cursor && cursorOffset > innerWidth - 4) {
+			int cursorOffset = c.textWidth(value.substring(0, caretPos));
+			while (start < caretPos && cursorOffset > innerWidth - 4) {
 				start++;
 				cursorOffset -= c.textWidth(String.valueOf(value.charAt(start - 1)));
+			}
+			// 选区底色先画，再画文字，避免遮住字形
+			if (editor.hasSelection()) {
+				final int selStart = Math.max(start, Math.min(editor.selStart(), value.length()));
+				final int selEnd = Math.max(start, Math.min(editor.selEnd(), value.length()));
+				final int selX1 = Math.min(innerX + innerWidth, innerX + c.textWidth(value.substring(start, selStart)));
+				final int selX2 = Math.min(innerX + innerWidth, innerX + c.textWidth(value.substring(start, selEnd)));
+				if (selX2 > selX1) {
+					c.fill(selX1, y + 3, selX2, y + h - 3, CRTEditorTheme.ACCENT_SOFT);
+				}
 			}
 			final String visibleText = value.substring(Math.min(start, value.length()));
 			c.textClipped(visibleText, innerX, textY, innerWidth - 1, CRTEditorTheme.TEXT);
@@ -1125,7 +1515,7 @@ public final class CRTEditorWidgets {
 				}
 				accumulated += charWidth;
 			}
-			cursor = best;
+			editor.setCursor(best);
 			blinkStart = System.currentTimeMillis();
 			c.host.requestFocus(this);
 			return true;
@@ -1133,45 +1523,22 @@ public final class CRTEditorWidgets {
 
 		@Override
 		public boolean keyPressed(Ctx c, int keyCode, int scanCode, int modifiers) {
-			final String value = currentText();
+			currentText();
+			// 方向键 / Home / End / 退格 / 删除 / 剪贴板 / 本地撤销，全部在输入框内消化
+			if (editor.handleKey(keyCode, modifiers, code -> acceptChar((char) code))) {
+				if (editor.consumeChanged()) {
+					notifyChange();
+				}
+				blinkStart = System.currentTimeMillis();
+				return true;
+			}
 			switch (keyCode) {
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE:
-					if (cursor > 0) {
-						final int pos = cursor;
-						text = value.substring(0, pos - 1) + value.substring(pos);
-						cursor = pos - 1;
-						notifyChange();
-					}
-					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE:
-					if (cursor < value.length()) {
-						final int pos = cursor;
-						text = value.substring(0, pos) + value.substring(pos + 1);
-						notifyChange();
-					}
-					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT:
-					if (cursor > 0) {
-						cursor--;
-					}
-					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT:
-					if (cursor < value.length()) {
-						cursor++;
-					}
-					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_HOME:
-					cursor = 0;
-					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_END:
-					cursor = value.length();
-					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER:
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER:
+				case GLFW.GLFW_KEY_ENTER:
+				case GLFW.GLFW_KEY_KP_ENTER:
 					commit(c);
 					return true;
-				case org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE:
-					text = null;
+				case GLFW.GLFW_KEY_ESCAPE:
+					editing = false;
 					c.host.clearFocus();
 					return true;
 				default:
@@ -1184,15 +1551,12 @@ public final class CRTEditorWidgets {
 			if (!enabled || !acceptChar(chr)) {
 				return false;
 			}
-			final String value = currentText();
-			if (value.length() >= maxLength) {
-				return true;
+			currentText();
+			editor.insert(String.valueOf(chr), code -> acceptChar((char) code));
+			if (editor.consumeChanged()) {
+				blinkStart = System.currentTimeMillis();
+				notifyChange();
 			}
-			final int pos = Math.min(cursor, value.length());
-			text = value.substring(0, pos) + chr + value.substring(pos);
-			cursor = pos + 1;
-			blinkStart = System.currentTimeMillis();
-			notifyChange();
 			return true;
 		}
 
@@ -1207,15 +1571,16 @@ public final class CRTEditorWidgets {
 		}
 
 		private void notifyChange() {
-			if (onChange != null && text != null) {
-				onChange.accept(text);
+			if (onChange != null && editing) {
+				onChange.accept(editor.text());
 			}
 		}
 
 		private void commit(Ctx c) {
-			notifyChange();
-			text = null;
-			cursor = 0;
+			if (editing) {
+				notifyChange();
+				editing = false;
+			}
 			if (onCommit != null) {
 				onCommit.run();
 			}

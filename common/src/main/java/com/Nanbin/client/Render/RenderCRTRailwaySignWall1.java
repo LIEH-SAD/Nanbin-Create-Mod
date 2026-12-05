@@ -7,6 +7,7 @@ import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTLegacySignView;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTJsLayoutBake;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignDataResolver;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutPainter;
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.JavaScriptSupport.JSDrawSink;
 import com.Nanbin.client.JavaScriptSupport.JSSignConfig;
@@ -19,7 +20,6 @@ import mtr.client.ClientData;
 import mtr.client.CustomResources;
 import mtr.client.IDrawing;
 import mtr.data.Station;
-import mtr.render.MoreRenderLayers;
 import mtr.render.RenderRailwaySign;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.render.RenderLayer;
@@ -43,7 +43,7 @@ import java.util.Map;
  * 墙挂铁路指示牌渲染基类：内容几何与光照做成可覆盖字段，{@link RenderCRTRailwaySignWall2} 继承后单独调自己的模型。
  *
  * <p>MTR 4 → 3.6.3 适配：{@code BlockEntityRenderer} → 原版接口（matrices + vertexConsumers）；
- * {@code MainRenderer.scheduleRender} → 用 {@link MoreRenderLayers} + {@link IDrawing} 直接绘制；
+ * {@code MainRenderer.scheduleRender} → 用 {@link CrtRenderLayers} + {@link IDrawing} 直接绘制；
  * {@code SignResource} → {@link CustomResources.CustomSign}；{@code getWorld2/getPos2} → {@code getWorld/getPos}；
  * 车站查询用 MTR 3 的 {@link ClientData}（来源的 ClientPacketHelper.findStationForSelectionCached 在目标侧尚未提供）。</p>
  */
@@ -120,6 +120,17 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 		final String signLayoutJson = entity.getSignLayout();
 		final CRTSignLayout layout = CRTSignLayout.fromJson(signLayoutJson);
 		if (allEmpty && layout == null) {
+			// 无元素 / 未设置内容：整块纯 #313131，而不是什么都不画（只剩深灰边框）
+			final GraphicsHolder emptyHolder = new GraphicsHolder(matrices, vertexConsumers);
+			emptyHolder.push();
+			emptyHolder.translate(0.5D, baseY, 0.5D);
+			emptyHolder.rotateYDegrees(-facing.asRotation());
+			emptyHolder.rotateZDegrees(180.0F);
+			emptyHolder.translate(contentOffsetX, 0.0D, contentOffsetZ);
+			drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.0F,
+					(float) cellCount * cellWidth, contentHeight, facing,
+					CrtRenderLayers.EMPTY_PLATE_COLOR, GraphicsHolder.getDefaultLight());
+			emptyHolder.pop();
 			return;
 		}
 
@@ -163,6 +174,11 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 					if (baked != null) {
 						final float plateWidth = (float) cellCount * cellWidth;
 						final float plateHeight = contentHeight;
+						// 布局里一个元素都没有（或元素全部丢失、只烘出底色）：整块纯 #313131
+						if (baked.isFlatColor(layout.backgroundColor | 0xFF000000)) {
+							drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.0F, plateWidth, plateHeight, facing, CrtRenderLayers.EMPTY_PLATE_COLOR, contentLight);
+							return;
+						}
 						// 不能用 Math.max(1.0F, ...) 夹取：JS 样式的烘焙尺寸是世界单位（高只有 0.5），
 						// 被抬到 1.0 会让 fitScale 变成 0.5，表现为「内容缩小居中、四周留白」。
 						final float designWidth = Math.max(1.0E-4F, baked.width);
@@ -173,8 +189,8 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 						final float drawX = (plateWidth - drawWidth) / 2.0F;
 						final float drawY = (plateHeight - drawHeight) / 2.0F;
 						final int layoutBackground = layout.backgroundColor | 0xFF000000;
-						drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.003125F, plateWidth, plateHeight, facing, layoutBackground, contentLight, false);
-						drawTexturedRectZ(matrices, vertexConsumers, baked.identifier, drawX, drawY, 0.0F, drawWidth, drawHeight, facing, -1, contentLight, true);
+						drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.003125F, plateWidth, plateHeight, facing, layoutBackground, contentLight);
+						drawTexturedRectZ(matrices, vertexConsumers, baked.identifier, drawX, drawY, 0.0F, drawWidth, drawHeight, facing, -1, contentLight);
 						return;
 					}
 
@@ -182,7 +198,7 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 						// JS 样式烘焙失败：只画牌面底色，不回退旧格子渲染（与编辑器预览一致）
 						final float jsPlateWidth = (float) cellCount * cellWidth;
 						final int layoutBackground = layout.backgroundColor | 0xFF000000;
-						drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.003125F, jsPlateWidth, contentHeight, facing, layoutBackground, contentLight, false);
+						drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.003125F, jsPlateWidth, contentHeight, facing, layoutBackground, contentLight);
 						return;
 					}
 				} catch (Throwable e) {
@@ -192,7 +208,7 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 			}
 
 			// 牌面底板：与旧牌一致放在不写深度的 LIGHT_TRANSLUCENT，并先于内容绘制。
-			drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.003125F, (float) cellCount * cellWidth, contentHeight, facing, backgroundColor, contentLight, false);
+			drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.003125F, (float) cellCount * cellWidth, contentHeight, facing, backgroundColor, contentLight);
 
 			final String styleScriptId = JSSignConfig.getStyleScriptId(signIds);
 			if (styleScriptId != null) {
@@ -222,10 +238,12 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 	}
 
 	/** 用当前矩阵栈直接绘制一块带 z 偏移的贴图（来源的 MainRenderer.scheduleRender 在目标侧的等价写法）。 */
-	private static void drawTexturedRectZ(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float z, float width, float height, Direction facing, int color, int light, boolean translucent) {
+	private static void drawTexturedRectZ(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float z, float width, float height, Direction facing, int color, int light) {
 		matrices.push();
 		matrices.translate(0.0F, 0.0F, z);
-		final RenderLayer renderLayer = translucent ? MoreRenderLayers.getLight(textureId, true) : MoreRenderLayers.getLight(textureId, false);
+		// 自发光实体层：普通实体层会按法线做方向光衰减（白底压成 #BABABA），
+		// MoreRenderLayers.getLight 又是方块格式的信标光柱层，两者都不能用于牌面。
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 		IDrawing.drawTexture(matrices, vertexConsumer, x, y, width, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, color, light);
 		matrices.pop();

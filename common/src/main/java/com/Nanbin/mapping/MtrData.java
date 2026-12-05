@@ -20,9 +20,10 @@ import java.util.Map;
  * 不存在的语义，集中在这里补齐，避免每个渲染类各写一份：</p>
  *
  * <ul>
- *   <li><b>线路编号</b>：MTR 4.0 的 {@code Route.getRouteNumber()} 在 3.6.3 没有对应字段，
- *       退化为 {@code lightRailRouteNumber} → 从线路名推导（{@link #deriveRouteNumberFromName}）
- *       → 去掉「号线／线」后缀（{@link #cleanRouteNumber}）；</li>
+ *   <li><b>线路编号</b>：MTR 4.0 的 {@code Route.getRouteNumber()} 在 3.x 没有对应字段，
+ *       3.x 的 {@code Route} 上唯一的编号字段是 {@code lightRailRouteNumber}；吊板线路图按
+ *       {@link #routeMapLineNumber} 的阶梯取值（线路 id 的真实编号 → 站台关联线路的真实编号 →
+ *       线路名推导），最后才用 {@link #cleanRouteNumber} 去掉「号线／线」；</li>
  *   <li><b>线路走向（SimplifiedRoute）</b>：3.6.3 没有 {@code SimplifiedRoute} 类，
  *       站台维度用 {@link ClientCache#requestPlatformIdToRoutes(long)}（返回
  *       {@code PlatformRouteDetails}），线路维度用 {@code ClientData.ROUTES} +
@@ -398,14 +399,17 @@ public final class MtrData {
 	// ═══════════════════════════════════════════════════════════════
 
 	/**
-	 * 线路编号（MTR 4.0 {@code Route.getRouteNumber()} 的等价物）。
+	 * 单条线路的编号快捷方式（MTR 4.0 {@code Route.getRouteNumber()} 的等价物）。
 	 *
-	 * <p>3.6.3 没有 {@code routeNumber} 字段，回退顺序：</p>
+	 * <p>MTR 3.x 没有 {@code routeNumber} 字段，只有 {@code lightRailRouteNumber}，回退顺序：</p>
 	 * <ol>
-	 *   <li>{@code route.lightRailRouteNumber}（3.6.3 里唯一的编号字段，轻轨线路用）；</li>
+	 *   <li>{@code route.lightRailRouteNumber}（3.x 里唯一的真实编号字段）；</li>
 	 *   <li>从 {@code route.name} 按 MTR 名称规则推导（{@link #deriveRouteNumberFromName}）；</li>
 	 *   <li>去掉「号线／线」后缀（{@link #cleanRouteNumber}）。</li>
 	 * </ol>
+	 *
+	 * <p>吊板线路图不要直接用这个方法：它拿不到「该站台其它线路」的兜底，请走
+	 * {@link #routeMapLineNumber} / {@link #routeMapInterchangeNumber} 的编号阶梯。</p>
 	 *
 	 * <p>返回空串表示未知（不会返回 null，方便直接拼文本）。</p>
 	 */
@@ -413,9 +417,9 @@ public final class MtrData {
 		if (route == null) {
 			return "";
 		}
-		final String lightRailNumber = route.lightRailRouteNumber;
-		if (lightRailNumber != null && !lightRailNumber.trim().isEmpty()) {
-			return cleanRouteNumber(lightRailNumber);
+		final String realNumber = realRouteNumber(route);
+		if (!realNumber.isEmpty()) {
+			return realNumber;
 		}
 		return cleanRouteNumber(deriveRouteNumberFromName(route.name));
 	}
@@ -423,6 +427,166 @@ public final class MtrData {
 	/** 按线路颜色取线路编号（等价 MTR 4.0 里 {@code findRoute(color).getRouteNumber()}）；未知返回空串。 */
 	public static String routeNumberByColor(int color) {
 		return routeNumber(routeByColor(color));
+	}
+
+	// ───────────────────────────────────────────────────────────────
+	// 线路图编号阶梯（CRT 吊板线路图专用；1.19.2 / 1.20.1 两条分支语义一致）
+	// ───────────────────────────────────────────────────────────────
+
+	/**
+	 * 真实编号字段：{@code Route.lightRailRouteNumber}。
+	 *
+	 * <p>MTR 3.x（3.6.6.1-patched / 3.2.2-hotfix-1）的 {@code mtr.data.Route} 上并没有 4.0 的
+	 * {@code getRouteNumber()}，唯一的编号字段就是这个 {@code lightRailRouteNumber}
+	 * （MTR 3.x 只在「轻轨线路」的编辑界面提供这个输入框，普通线路该字段为空）。
+	 * 所以 3.x 的普通线路没有可用的编号数据，阶梯最后一步只能按线路名推导；
+	 * 本类所有阶梯里的「真实编号」都指这个字段，绝不是从线路名推算出来的。</p>
+	 *
+	 * @return 清洗后的编号；route 为 null、数据未同步或字段为空时返回空串（不会返回 null）
+	 */
+	public static String realRouteNumber(@Nullable Route route) {
+		if (route == null) {
+			return "";
+		}
+		try {
+			final String number = route.lightRailRouteNumber;
+			return number == null || number.trim().isEmpty() ? "" : cleanRouteNumber(number);
+		} catch (Throwable ignored) {
+			return "";
+		}
+	}
+
+	/**
+	 * 全部同色线路（{@code ClientData.ROUTES} + {@code routeIdMap} 兜底）。
+	 * 返回值可能有重复项，调用方只取第一个有效值即可。
+	 */
+	public static List<Route> routesByColor(int color) {
+		final int rgb = color & 0xFFFFFF;
+		final List<Route> routes = new ArrayList<>();
+		try {
+			for (final Route route : ClientData.ROUTES) {
+				if (route != null && (route.color & 0xFFFFFF) == rgb) {
+					routes.add(route);
+				}
+			}
+			for (final Route route : ClientData.DATA_CACHE.routeIdMap.values()) {
+				if (route != null && (route.color & 0xFFFFFF) == rgb) {
+					routes.add(route);
+				}
+			}
+		} catch (Throwable ignored) {
+			// 数据尚未同步完成
+		}
+		return routes;
+	}
+
+	/**
+	 * 同色线路里第一个非空的真实编号。
+	 *
+	 * <p>必须<b>遍历所有同色线路</b>，不能只取 {@link #routeByColor(int)} 返回的第一条：
+	 * 同色线路可能有多条，第一条未必填了编号。</p>
+	 *
+	 * @return 编号；没有同色线路或都没填编号时返回空串
+	 */
+	public static String realRouteNumberByColor(int color) {
+		for (final Route route : routesByColor(color)) {
+			final String number = realRouteNumber(route);
+			if (!number.isEmpty()) {
+				return number;
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * 站台关联线路里的真实编号：{@link #routeViewsForPlatform(long)} 给出带 route id 的走向，
+	 * 再 {@link #routeById(long)} 取回完整 Route 读 {@code lightRailRouteNumber}。
+	 *
+	 * <p>{@code ClientCache.requestPlatformIdToRoutes} 返回的 {@code PlatformRouteDetails}
+	 * 只有颜色和名称、没有 route id，所以这里用它保留了 id 的等价重建结果。</p>
+	 *
+	 * @param sameColorOnly true = 只认同色线路；false = 任意同站台线路
+	 */
+	private static String platformRealRouteNumber(long platformId, int preferredColor, boolean sameColorOnly) {
+		if (platformId == 0L) {
+			return "";
+		}
+		final int rgb = preferredColor & 0xFFFFFF;
+		for (final RouteView view : routeViewsForPlatform(platformId)) {
+			if (sameColorOnly && (view.color() & 0xFFFFFF) != rgb) {
+				continue;
+			}
+			final String number = realRouteNumber(routeById(view.routeId()));
+			if (!number.isEmpty()) {
+				return number;
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * 吊板线路图的线路编号阶梯（主线 / 支线共用），按顺序取、拿到非空立即返回，每步 null 安全且不外抛：
+	 * <ol>
+	 *   <li><b>按线路 id 找真实 Route</b>：{@link #routeById(long)} → {@link #realRouteNumber}；</li>
+	 *   <li><b>该站台关联的线路</b>：{@link #routeViewsForPlatform(long)}，先同色、后任意
+	 *       （仅当 {@code allowAnyRouteAtPlatform}）→ {@link #realRouteNumber}；</li>
+	 *   <li>都取不到时返回空串 —— <b>严格只用 MTR 数据，不按线路名推测</b>。</li>
+	 * </ol>
+	 *
+	 * <p>严格只用 MTR 数据：两步都取不到就返回空串，<b>不按线路名推测</b>（MTR 3.x 普通线路没有编号字段，圆徽宁可不显示数字）。</p>
+	 *
+	 * <p>第 2 步的「任意同站台线路」只给主线开 —— 客户端 sync 重建期间真实编号会短暂为空，
+	 * 用同站台其它线路兜底可避免编号闪烁；支线传 false，因为异色走向是另一条线路，
+	 * 拿它的编号会直接画错。</p>
+	 *
+	 * @param routeId                 线路 id；0 表示未知（跳过第 1 步）
+	 * @param platformId              当前绘制的站台 id；0 表示未知（跳过第 2 步）
+	 * @param preferredColor          优先匹配的线路颜色（RGB / ARGB 均可）
+	 * @param allowAnyRouteAtPlatform 第 2 步是否允许退回「任意同站台线路」
+	 * @return 编号；全部取不到时返回空串（不会返回 null）
+	 */
+	public static String routeMapLineNumber(long routeId, long platformId, int preferredColor,
+			boolean allowAnyRouteAtPlatform) {
+		if (routeId != 0L) {
+			final String byRouteId = realRouteNumber(routeById(routeId));
+			if (!byRouteId.isEmpty()) {
+				return byRouteId;
+			}
+		}
+		final String byPlatformSameColor = platformRealRouteNumber(platformId, preferredColor, true);
+		if (!byPlatformSameColor.isEmpty()) {
+			return byPlatformSameColor;
+		}
+		if (allowAnyRouteAtPlatform) {
+			final String byPlatformAnyColor = platformRealRouteNumber(platformId, preferredColor, false);
+			if (!byPlatformAnyColor.isEmpty()) {
+				return byPlatformAnyColor;
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * 吊板线路图换乘圆徽的编号阶梯。换乘表只有「颜色 + 名称」、没有 route id，所以按颜色认线路：
+	 * <ol>
+	 *   <li><b>遍历全部同色线路</b>（{@link #realRouteNumberByColor(int)}），第一个填了
+	 *       {@code lightRailRouteNumber} 的就是它；</li>
+	 *   <li>该站台同色关联线路的真实编号（换乘线路偶尔不在可见的 {@code ClientData.ROUTES} 副本里）；</li>
+	 *   <li>都取不到时返回空串 —— <b>严格只用 MTR 数据，不按线路名推测</b>。</li>
+	 * </ol>
+	 *
+	 * <p>这里绝不退回「异色线路」：颜色就是换乘线路的身份，取异色线路的编号一定是错的。</p>
+	 */
+	public static String routeMapInterchangeNumber(int color, long platformId) {
+		final String byColor = realRouteNumberByColor(color);
+		if (!byColor.isEmpty()) {
+			return byColor;
+		}
+		final String byPlatformColor = platformRealRouteNumber(platformId, color, true);
+		if (!byPlatformColor.isEmpty()) {
+			return byPlatformColor;
+		}
+		return "";
 	}
 
 	/**
@@ -442,17 +606,41 @@ public final class MtrData {
 
 	/**
 	 * 圆徽/编号里只放纯线路编号：MTR 的编号字段为空时会退回线路名（如「8线」「1号线」），
-	 * 这里剥掉「号线／线」后缀。与来源工程 {@code RouteMapGenerator.cleanRouteNumber} 逐字一致。
+	 * 这里剥掉「号线／线」后缀 —— 但只有<b>剥完剩下的部分里还有 ASCII 字母／数字</b>时才剥。
+	 * 否则中文线路名会被截断（「环线」以前会被截成「环」）。
+	 *
+	 * <p>示例：{@code 1号线 → 1}、{@code 8线 → 8}、{@code A线 → A}、{@code S1线 → S1}、
+	 * {@code 宝山1号线 → 宝山1}、{@code 环线 → 环线}。</p>
 	 */
 	public static String cleanRouteNumber(@Nullable String routeNumber) {
 		if (routeNumber == null) {
 			return "";
 		}
 		final String trimmed = routeNumber.trim();
-		if (trimmed.endsWith("号线")) {
-			return trimmed.substring(0, trimmed.length() - 2);
+		final String stripped;
+		if (trimmed.length() > 2 && trimmed.endsWith("号线")) {
+			stripped = trimmed.substring(0, trimmed.length() - 2);
+		} else if (trimmed.length() > 1 && trimmed.endsWith("线")) {
+			stripped = trimmed.substring(0, trimmed.length() - 1);
+		} else {
+			return trimmed;
 		}
-		return trimmed.length() > 1 && trimmed.endsWith("线") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+		// 只有剥完仍是纯 ASCII 字母／数字才剥（防止「环线」被截成「环」）
+		if (!hasAsciiAlphanumeric(stripped)) {
+			return trimmed;
+		}
+		return stripped;
+	}
+
+	/** 是否含 ASCII 字母或数字（用来判断线路名里是否真的带编号）。 */
+	private static boolean hasAsciiAlphanumeric(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			final char c = value.charAt(i);
+			if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	// ═══════════════════════════════════════════════════════════════

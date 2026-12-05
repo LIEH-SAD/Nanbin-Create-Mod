@@ -5,6 +5,7 @@ import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySign;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTJsLayoutBake;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignDataResolver;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignLayoutPainter;
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.Drawing.FontRenderUtils;
 import com.Nanbin.client.Drawing.SignTextStyleConfig;
@@ -241,14 +242,14 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 						matrices.translate((float) block.getXStart() / 16.0F - 0.5F, 0.0F, SIGN_Z_OFFSET);
 						// 背景：沿 z 后移 0.003125，使背景平面与格子内容平面存在稳定深度差，
 						// 内容画在背景前，避免半透明层内互相闪烁。
-						// 渲染层必须用「实体顶点格式」：
+						// 渲染层必须是「实体顶点格式 + 自发光」：
 						//   不能用 MoreRenderLayers.getLight()——它实际是 RenderLayer.getBeaconBeam()
 						//   （信标光柱层：方块顶点格式、不写深度、关背面剔除），
 						//   而 IDrawing.drawTexture 写出的是实体格式顶点（含 overlay / normal），格式不匹配。
-						//   A/B 实测该层会让白底板变成不透明的死白、并破坏与内容的深度关系。
+						//   也不能用普通 getEntityTranslucent——方向光会按法线把白底压成 #BABABA（发灰）。
 						matrices.push();
 						matrices.translate(0.0F, 0.0F, 0.003125F);
-						final RenderLayer bgLayer = RenderLayer.getEntityTranslucent(WHITE_TEXTURE);
+						final RenderLayer bgLayer = CrtRenderLayers.emissive(WHITE_TEXTURE);
 						final VertexConsumer bgConsumer = vertexConsumers.getBuffer(bgLayer);
 						IDrawing.drawTexture(matrices, bgConsumer, 0.0F, 0.0F, 0.5F * (float) signIds.length, 0.5F, 0.0F, 0.0F, 1.0F, 1.0F, facing, newBackgroundColor, 15728880);
 						matrices.pop();
@@ -324,6 +325,15 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	 * 被抬到 1.0 会让 fitScale 变成 0.5，表现为「内容缩小居中、四周留白」（与来源一致）。</p>
 	 */
 	private static void drawLayoutPlate(MatrixStack matrices, VertexConsumerProvider vertexConsumers, CRTSignLayout layout, JSSignTextureBaker.Baked baked, float plateWidth, float plateHeight, Direction facing) {
+		// 布局里一个元素都没有（或元素全部丢失、只烘出底色）：整块纯 #313131。
+		// 注意 isFlatColor 以 layout.backgroundColor 为基准，元素画出来任何异色都会返回 false。
+		if (baked.isFlatColor(layout.backgroundColor | 0xFF000000)) {
+			matrices.push();
+			matrices.translate(0.0F, 0.0F, 0.003125F);
+			drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, plateWidth, plateHeight, 0.0F, 0.0F, 1.0F, 1.0F, facing, CrtRenderLayers.EMPTY_PLATE_COLOR, 15728880);
+			matrices.pop();
+			return;
+		}
 		drawLayoutBackground(matrices, vertexConsumers, layout, plateWidth, plateHeight, facing);
 		final float designWidth = Math.max(1.0E-4F, baked.width);
 		final float designHeight = Math.max(1.0E-4F, baked.height);
@@ -390,10 +400,11 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	}
 
 	/**
-	 * 「未设置内容」占位牌面：浅灰底 + 深灰描边。
+	 * 「未设置内容 / 无元素」占位牌面：整块纯 {@code #313131}。
 	 *
-	 * <p>一块刚放下、还没用编辑器设计过的导视牌，在世界里本来只是深灰框子。
-	 * 用户分不清「还没设置内容」和「渲染坏了」，所以这里给一个明确的占位底板。</p>
+	 * <p>一块刚放下、还没用编辑器设计过的导视牌，或者布局里一个元素都没有的牌，
+	 * 世界渲染应当是一块整色 {@code #313131} 的底板（与帧/边框的深灰一致），
+	 * 而不是白底或浅灰占位，否则用户会误以为「渲染坏了」。</p>
 	 *
 	 * <p>要点：底板沿 z 后移 0.003125（与 {@link #drawLayoutBackground} 一致），
 	 * 保证牌面模型和内容之间的深度关系稳定。</p>
@@ -402,23 +413,15 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 			BlockRailwaySign block, int cellCount, Direction facing) {
 		final float width = 0.5F * Math.max(1, cellCount);
 		final float height = 0.5F;
-		final int placeholderBackground = 0xFFE3E7EC;
-		final int placeholderBorder = 0xFF6B7280;
 		matrices.push();
 		matrices.translate(0.5, 0.53125, 0.5);
 		matrices.multiply(new Quaternionf().rotationY(MathHelper.RADIANS_PER_DEGREE * -facing.asRotation()));
 		matrices.multiply(new Quaternionf().rotationZ(MathHelper.RADIANS_PER_DEGREE * 180.0F));
 		matrices.translate((float) block.getXStart() / 16.0F - 0.5F, 0.0F, SIGN_Z_OFFSET);
-		// 底板（z 后移，保证内容画在它前面）
+		// 整块纯色底板（不再画描边：无元素状态就是全灰 #313131）
 		matrices.push();
 		matrices.translate(0.0F, 0.0F, 0.003125F);
-		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, width, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBackground, 15728880);
-		// 描边（4 条细矩形）
-		final float border = 0.025F;
-		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, width, border, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBorder, 15728880);
-		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, height - border, width, border, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBorder, 15728880);
-		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, border, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBorder, 15728880);
-		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, width - border, 0.0F, border, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, placeholderBorder, 15728880);
+		drawTexturedRect(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, width, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, CrtRenderLayers.EMPTY_PLATE_COLOR, 15728880);
 		matrices.pop();
 		matrices.pop();
 	}
@@ -455,10 +458,10 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	/**
 	 * 绘制带 UV 的矩形。
 	 *
-	 * <p><b>渲染层必须是「实体顶点格式」的层，例如
-	 * {@link RenderLayer#getEntityTranslucent(Identifier)}。</b></p>
+	 * <p><b>渲染层必须是「实体顶点格式 + 自发光」的层：
+	 * {@link RenderLayer#getEntityTranslucentEmissive(Identifier)}（见 {@link CrtRenderLayers#emissive}）。</b></p>
 	 *
-	 * <p>原因：{@link IDrawing#drawTexture} 写出的是实体格式顶点
+	 * <p>原因一（顶点格式）：{@link IDrawing#drawTexture} 写出的是实体格式顶点
 	 * （position + color + uv + overlay + light + normal 六个元素；javap 可验证它会调用
 	 * {@code overlay(OverlayTexture.DEFAULT_UV)} 与 {@code normal(Matrix3f,…)}）。
 	 * 而 {@code MoreRenderLayers.getLight(texture, boolean)} 实际返回的是
@@ -467,11 +470,13 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	 * 关背面剔除。顶点格式与 {@code IDrawing} 的输出不匹配，
 	 * 且会把白底板画成不透明的死白、破坏底板与内容的深度关系。</p>
 	 *
-	 * <p>本工程其它渲染器（{@code RenderCRTStationName1/2}、{@code RenderRoadNameBlock} 等）
-	 * 一直用原版 {@code getEntityTranslucent} + {@code IDrawing.drawTexture}，在任何客户端上都是正常的。</p>
+	 * <p>原因二（颜色）：普通实体层 {@code getEntityTranslucent} 跑 {@code rendertype_entity_translucent}，
+	 * 会按顶点法线做 {@code minecraft_mix_light} 方向光衰减；导视牌的法线来自朝向，
+	 * 朝北/朝南会被压到约 0.73，白底变 #BABABA、黄底变 #B89D00 —— 就是「颜色发灰」。
+	 * 自发光层不采样 lightmap、不做 mix_light，牌面颜色与编辑器预览一致，且夜间自发光。</p>
 	 */
 	private static void drawTexturedRect(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float w, float h, float u1, float v1, float u2, float v2, Direction facing, int color, int light) {
-		final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(textureId);
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 		IDrawing.drawTexture(matrices, vertexConsumer, x, y, w, h, u1, v1, u2, v2, facing, color, light);
 	}
@@ -1088,7 +1093,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 				return;
 			}
 			matrices.push();
-			final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(WHITE_TEXTURE);
+			final RenderLayer renderLayer = CrtRenderLayers.emissive(WHITE_TEXTURE);
 			final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 			matrices.translate(midX, midY, 0.0F);
 			matrices.multiply(new Quaternionf().rotationZ(angle));

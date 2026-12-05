@@ -1238,7 +1238,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		}
 		final CRTSignElement prototype = new CRTSignElement(item.type);
 		if (item.iconId != null) {
-			prototype.icon = item.iconId;
+			prototype.setIcon(item.iconId);
 		}
 		item.prototype = prototype;
 	}
@@ -1653,7 +1653,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		if (prototype == null) {
 			prototype = new CRTSignElement(type);
 			if (iconId != null) {
-				prototype.icon = iconId;
+				prototype.setIcon(iconId);
 			}
 			thumbnailPrototypes.put(key, prototype);
 		}
@@ -2127,6 +2127,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		if (targetRow != null) {
 			targetRow.elements.addAll(elements);
 		}
+		logCreatedElements(elements);
 		selectNewElements(elements);
 		markEdited(true);
 		saveNow();
@@ -2154,11 +2155,18 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		} else {
 			final CRTSignElement element = new CRTSignElement(item.type);
 			if (item.iconId != null) {
-				element.icon = item.iconId;
+				element.setIcon(item.iconId);
 			}
 			elements.add(element);
 		}
 		return elements;
+	}
+
+	/** 新建元素日志：每条只打一次（元素真正插入布局时），不参与渲染循环。 */
+	private static void logCreatedElements(List<CRTSignElement> elements) {
+		for (final CRTSignElement created : elements) {
+			created.logCreated();
+		}
 	}
 
 	/** 选中刚添加的元素（多元素时主选中为第一个），方便一次性拖动/调整。 */
@@ -2196,6 +2204,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		for (int i = 0; i < elements.size(); i++) {
 			row.elements.add(CRTEditorWidgets.clamp(insertAt + i, 0, row.elements.size()), elements.get(i));
 		}
+		logCreatedElements(elements);
 		selectNewElements(elements);
 		markEdited(true);
 		saveNow();
@@ -3714,7 +3723,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 			c.dashedRect(thumbX + 2, thumbY + 2, thumbX + thumbW - 2, thumbY + thumbH - 2, CRTEditorTheme.BORDER);
 		};
 		final CRTEditorWidgets.Card card = new CRTEditorWidgets.Card(w, h, "", null, thumb,
-				() -> editDiscrete(null, () -> element.icon = iconId));
+				() -> editDiscrete(null, () -> element.setIcon(iconId)));
 		card.selected = iconId.equals(element.icon);
 		card.tooltip = iconId;
 		card.setBounds(x, y, w);
@@ -5900,11 +5909,15 @@ case EXIT_INFO:
 				return true;
 			}
 			if (focusedWidget.wantsKeyboard()) {
-				// 输入控件内不触发全局快捷键（与网页一致），避免打字时误删/误移动元素
+				// 输入控件内不触发全局快捷键（与网页一致），避免打字时误删/误移动元素。
+				// 方向键 / Home / End / 退格 / 删除 / Ctrl+X 先交给控件自己处理（光标移动、选区、剪贴板、
+				// 文本框本地撤销）；控件不认领时也只是吞掉，不会切换焦点或移动牌面上的元素。
 				if (control || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE
 						|| keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE
 						|| keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT
 						|| keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT
+						|| keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_HOME
+						|| keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_END
 						|| keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_UP
 						|| keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN
 						|| keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER

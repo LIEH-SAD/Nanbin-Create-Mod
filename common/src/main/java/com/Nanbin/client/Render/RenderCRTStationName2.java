@@ -1,6 +1,7 @@
 package com.Nanbin.client.Render;
 
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName2;
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FontType;
 import mtr.client.ClientData;
@@ -165,10 +166,21 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 		final StoredMatrixTransformations matrix = baseMatrix.copy();
 		matrix.add(graphics -> graphics.translate(0, 0, Z_FROM_CENTER));
 
-		final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(textureId);
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 
 		matrix.transform(matrices);
+		// 牌面底板由渲染器自己画（自发光），不再依赖方块模型的白色面板；无站名时整块 #313131。
+		final boolean empty = stationName == null || stationName.isEmpty();
+		final VertexConsumer plateConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(new net.minecraft.util.Identifier("mtr", "textures/block/white.png")));
+		final float plateWidth = BG_WIDTH * TEXT_SCALE;
+		final float plateHeight = BG_HEIGHT * TEXT_SCALE;
+		IDrawing.drawTexture(matrices, plateConsumer, -plateWidth / 2.0F, -plateHeight / 2.0F, plateWidth, plateHeight, 0F, 0F, 1F, 1F, facing,
+				empty ? CrtRenderLayers.EMPTY_PLATE_COLOR : 0xFFFFFFFF, 15728880);
+		if (empty) {
+			matrices.pop();
+			return;
+		}
 		IDrawing.drawTexture(matrices, vertexConsumer, textX, textY, textWidth, textHeight, 0F, 0F, 1F, 1F, facing, shadingColor, light);
 		matrices.pop();
 	}

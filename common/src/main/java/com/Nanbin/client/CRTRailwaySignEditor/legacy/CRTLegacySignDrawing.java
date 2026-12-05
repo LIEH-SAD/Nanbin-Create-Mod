@@ -1,5 +1,6 @@
 package com.Nanbin.client.CRTRailwaySignEditor.legacy;
 
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.JavaScriptSupport.JSDrawSink;
 import com.Nanbin.client.Render.RenderCRTRailwaySign;
 import com.Nanbin.mapping.GraphicsHolder;
@@ -7,7 +8,6 @@ import mtr.client.ClientData;
 import mtr.client.CustomResources;
 import mtr.client.IDrawing;
 import mtr.data.Route;
-import mtr.render.MoreRenderLayers;
 import mtr.render.RenderRailwaySign;
 import mtr.render.StoredMatrixTransformations;
 import net.minecraft.client.render.RenderLayer;
@@ -177,7 +177,7 @@ public final class CRTLegacySignDrawing {
 	/** 世界模式同步绘制贴图（MTR 3.6.3 无 MainRenderer，按目标 RenderCRTRailwaySign.drawTexturedRect 的直接绘制写法）。 */
 	private static void drawWorldTexture(GraphicsHolder graphicsHolder, Identifier textureId, float x, float y, float width, float height, float u1, float v1, float u2, float v2, Direction facing, int color) {
 		final MatrixStack matrices = graphicsHolder.getMatrices();
-		final RenderLayer renderLayer = MoreRenderLayers.getLight(textureId, true);
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = graphicsHolder.getVertexConsumers().getBuffer(renderLayer);
 		IDrawing.drawTexture(matrices, vertexConsumer, x, y, width, height, u1, v1, u2, v2, facing, color, GraphicsHolder.getDefaultLight());
 	}
@@ -196,7 +196,7 @@ public final class CRTLegacySignDrawing {
 		final MatrixStack matrices = graphicsHolder.getMatrices();
 		matrices.push();
 		matrices.translate(0.0F, 0.0F, z1);
-		final RenderLayer renderLayer = MoreRenderLayers.getLight(texture, false);
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(texture);
 		final VertexConsumer vertexConsumer = graphicsHolder.getVertexConsumers().getBuffer(renderLayer);
 		IDrawing.drawTexture(matrices, vertexConsumer, x1, y1, x2 - x1, y2 - y1, 0.0F, 0.0F, 1.0F, 1.0F, facing, color, GraphicsHolder.getDefaultLight());
 		matrices.pop();

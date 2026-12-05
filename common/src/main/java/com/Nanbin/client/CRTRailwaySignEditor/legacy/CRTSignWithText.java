@@ -4,6 +4,7 @@ import com.Nanbin.client.Drawing.FontRenderUtils;
 import com.Nanbin.client.Drawing.SignTextStyleConfig;
 import com.Nanbin.signage.crt.CRTSignElement;
 import com.Nanbin.signage.crt.CRTSignElementType;
+import com.Nanbin.signage.crt.CRTSignPaddingConfig;
 import mtr.client.CustomResources;
 
 import javax.annotation.Nullable;
@@ -78,6 +79,7 @@ public final class CRTSignWithText {
 		}
 		final CRTSignElement icon = createIconElement(signId, sign);
 		final CRTSignElement text = createTextElement(signId, sign);
+		logExpand(signId);
 		final List<CRTSignElement> elements = new ArrayList<>(text == null ? 1 : 2);
 		if (text != null && sign.flipCustomText) {
 			// 旧渲染：flipCustomText 时文字画在贴图左侧
@@ -129,9 +131,18 @@ public final class CRTSignWithText {
 	/** 图标元素：{@code small} 贴图 0.75 格、其余铺满行高；保留标志自带底色。 */
 	private static CRTSignElement createIconElement(String signId, CustomResources.CustomSign sign) {
 		final CRTSignElement icon = new CRTSignElement(CRTSignElementType.ICON);
-		icon.icon = signId;
+		icon.setIcon(signId);
 		icon.paddingAuto = false;
-		if (sign.small) {
+		// signs.json 给这个标志显式配了 padding 时以用户的配置为准（四边 + 基准一起同步，语义同 setIcon）；
+		// 没配的标志沿用下面的旧渲染硬编码值，避免 49 个带文字预设的外观集体突变。
+		final CRTSignPaddingConfig.Padding configured = CRTSignPaddingConfig.signPadding(signId);
+		if (configured != null) {
+			icon.paddingTop = configured.top;
+			icon.paddingRight = configured.right;
+			icon.paddingBottom = configured.bottom;
+			icon.paddingLeft = configured.left;
+			icon.paddingBase = configured.base;
+		} else if (sign.small) {
 			icon.paddingTop = SMALL_ICON_PADDING;
 			icon.paddingBottom = SMALL_ICON_PADDING;
 			icon.paddingLeft = SMALL_ICON_PADDING;
@@ -161,8 +172,12 @@ public final class CRTSignWithText {
 		// 旧渲染两行都左对齐（flip 时右对齐）
 		text.align = sign.flipCustomText ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT;
 		text.paddingAuto = false;
-		text.paddingTop = TEXT_PADDING_VERTICAL;
-		text.paddingBottom = TEXT_PADDING_VERTICAL;
+		// 竖向：只有在 signs.json 的 defaults 里显式写了 textSignPadding 时才覆盖，缺省仍是旧硬编码 0.15；
+		// 横向没有对应配置键（文字左右是排版留白，不是标志外观），保持 0.08 不变。
+		final CRTSignPaddingConfig.Padding textSignPadding = CRTSignPaddingConfig.textSignPadding();
+		final float verticalPadding = textSignPadding == null ? TEXT_PADDING_VERTICAL : textSignPadding.base;
+		text.paddingTop = verticalPadding;
+		text.paddingBottom = verticalPadding;
 		text.paddingLeft = TEXT_PADDING_HORIZONTAL;
 		text.paddingRight = TEXT_PADDING_HORIZONTAL;
 		final SignTextStyleConfig.SignTextStyle style = SignTextStyleConfig.get(signId);
@@ -178,6 +193,41 @@ public final class CRTSignWithText {
 		}
 		text.bold = style != null && style.textBold;
 		return text;
+	}
+
+	/**
+	 * 新建「图标 + 文字」元素时的汇总日志：每次 expand 只打一行（图标 + 文字合并成一条，四段文字牌同样一行）。
+	 *
+	 * <pre>
+	 * CRT sign-with-text expand id=&lt;signId&gt; iconPadding=&lt;值|legacy&gt; textPadding=&lt;值|legacy&gt; source=&lt;signs:id|legacy&gt;
+	 * </pre>
+	 *
+	 * <p>非等比 padding 的 iconPadding 打印为 {@code top/right/bottom/left}；source 只在这两个值里有配置时
+	 * 才不是 {@code legacy}（仅配了 {@code defaults.textSignPadding} 时记为 {@code defaults.textSignPadding}）。</p>
+	 */
+	private static void logExpand(String signId) {
+		final CRTSignPaddingConfig.Padding iconPadding = CRTSignPaddingConfig.signPadding(signId);
+		final CRTSignPaddingConfig.Padding textPadding = CRTSignPaddingConfig.textSignPadding();
+		final String iconText;
+		if (iconPadding == null) {
+			iconText = "legacy";
+		} else if (iconPadding.top == iconPadding.right && iconPadding.top == iconPadding.bottom
+				&& iconPadding.top == iconPadding.left) {
+			iconText = format(iconPadding.top);
+		} else {
+			iconText = format(iconPadding.top) + "/" + format(iconPadding.right) + "/"
+					+ format(iconPadding.bottom) + "/" + format(iconPadding.left);
+		}
+		final String textText = textPadding == null ? "legacy" : format(textPadding.base);
+		final String source = iconPadding != null ? "signs:" + signId
+				: textPadding != null ? "defaults.textSignPadding" : "legacy";
+		com.Nanbin.Init.LOGGER.info("CRT sign-with-text expand id={} iconPadding={} textPadding={} source={}",
+				signId, iconText, textText, source);
+	}
+
+	/** 日志用的小数格式化（4 位以内，去掉多余的 0）。 */
+	private static String format(float value) {
+		return String.valueOf(Math.round(value * 10000.0F) / 10000.0F);
 	}
 
 	/** 与旧渲染 {@code RenderCRTRailwaySign.isLightBackground} 同一套亮度判断；未设底色按白底处理。 */

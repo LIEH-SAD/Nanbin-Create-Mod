@@ -12,14 +12,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * 离线绘制测试：不开 Minecraft，把吊板线路图渲染成 PNG，用于调比例/排版与回归比对。
- *
- * <p>移植自 MTR 4.0 分支的 {@code fabric/src/test/java/com/Nanbin/dev/LineMapDrawTest.java}；
- * 仅把字体路径改成「先试 common 工程目录、再试仓库根目录」，用例与参数保持一致。</p>
- *
- * <p>运行：{@code .\gradlew.bat :common:drawTest}（输出在 {@code common/build/draw-test}）。</p>
- */
 public final class LineMapDrawTest {
 
 	private LineMapDrawTest() {
@@ -40,12 +32,10 @@ public final class LineMapDrawTest {
 		outDir.mkdirs();
 		final int height = args.length > 1 ? Integer.parseInt(args[1]) : 768;
 
-		final Font nameFont = loadFont("src/main/resources/assets/nanbin/font/sourcehansanssc_bold.otf",
-				"common/src/main/resources/assets/nanbin/font/sourcehansanssc_bold.otf");
-		final Font numberFont = loadFont("src/main/resources/assets/nanbin/font/sourcesans3_bold.otf",
-				"common/src/main/resources/assets/nanbin/font/sourcesans3_bold.otf",
-				"src/main/resources/assets/nanbin/font/sourcesans3_regular.otf",
-				"common/src/main/resources/assets/nanbin/font/sourcesans3_regular.otf");
+		final Font nameFont = loadFont("src/main/resources/assets/nanbin/font/sourcehansanshwsc_regular.otf",
+				"common/src/main/resources/assets/nanbin/font/sourcehansanshwsc_regular.otf");
+		final Font numberFont = loadFont("src/main/resources/assets/nanbin/font/sourcesans3_regular.ttf",
+				"common/src/main/resources/assets/nanbin/font/sourcesans3_regular.ttf");
 
 		// 无支线（对照组）
 		draw(outDir, "01-no-branch", height, nameFont, numberFont, new LineMapData(LINE_COLOR, "1", 4, mainStations(), Collections.emptyList()));
@@ -77,6 +67,32 @@ public final class LineMapDrawTest {
 		draw(outDir, "10-loop-reversed", height, nameFont, numberFont, true,
 				new LineMapData(LINE_COLOR, "环线", 9, loopStations(12), Collections.emptyList(), true));
 
+		final List<LineMapData.Station> branchOnly = Arrays.asList(station("支线换乘站|Branch Transfer", "07",
+				interchange(0xFF0077CC, "15"), interchange(0xFF9F2453, "21"), interchange(0xFF00884A, "28")));
+		draw(outDir, "12-branch-transfer", height, nameFont, numberFont, new LineMapData(LINE_COLOR, "1", 1,
+				Arrays.asList(station("首站|Origin", "01"), station("分叉站|Junction", "02"), station("末站|Terminus", "03")),
+				Arrays.asList(new LineMapData.Branch(1, LINE_COLOR, "1", branchOnly, Collections.emptyList()))));
+
+		draw(outDir, "13-edge-long-first", height, nameFont, numberFont, new LineMapData(LINE_COLOR, "1", 0, longNameStations(), Collections.emptyList()));
+		draw(outDir, "14-edge-long-first-reverse", height, nameFont, numberFont, true, new LineMapData(LINE_COLOR, "1", 0, longNameStations(), Collections.emptyList()));
+
+		final BufferedImage door = com.Nanbin.client.Drawing.PSDCRTStationSignRenderer.renderImage(
+				"小什字|Xiaoshizi", "上新街|Shangxinjie", "朝天门|Chaotianmen", "1", "05", LINE_COLOR, TEXT_COLOR,
+				2F, BAND_HEIGHT, nameFont, numberFont, numberFont, 114, 48, 60, LATIN_FONT_RATIO, GAP_RATIO, false, height);
+		if (door == null || door.getRGB(0, 0) != 0 || door.getRGB(door.getWidth() / 2, doorBadgeY(door)) != 0) {
+			throw new IllegalStateException("DOOR background or badge divider is not transparent");
+		}
+		save(outDir, "11-door", door);
+
+		final BufferedImage referenceDoor = com.Nanbin.client.Drawing.PSDCRTStationSignRenderer.renderImage(
+				"两路口|Lianglukou", "鹅岭|Eling", "七星岗|Qixinggang", "1", "05", LINE_COLOR, TEXT_COLOR,
+				2F, BAND_HEIGHT, nameFont, nameFont, numberFont, 114, 48, 60, LATIN_FONT_RATIO, GAP_RATIO, false, height);
+		if (referenceDoor == null) throw new IllegalStateException("reference door render failed");
+		save(outDir, "15-reference-door", referenceDoor);
+		draw(outDir, "16-reference-map", height, nameFont, numberFont, new LineMapData(LINE_COLOR, "1", 1,
+				Arrays.asList(station("鹅岭|Eling", "04"), station("两路口|Lianglukou", "05", interchange(0xFF1E6ECE, "3")),
+						station("七星岗|Qixinggang", "06"), station("朝天门|Chaotianmen", "09")), Collections.emptyList()));
+		ReferenceInkTest.check(outDir);
 		System.out.println("draw test done -> " + outDir.getAbsolutePath());
 	}
 
@@ -144,8 +160,25 @@ public final class LineMapDrawTest {
 		final BufferedImage image = FasciaCRTRouteMapRenderer.renderImage(data, GROUP_BLOCKS, BAND_HEIGHT, height,
 				nameFont, NAME_FONT_SIZE, numberFont, NUMBER_FONT_SIZE, LATIN_FONT_RATIO, GAP_RATIO, TEXT_COLOR, reverse);
 		if (image == null) {
-			System.out.println("!! " + name + " 渲染失败");
-			return;
+			throw new IllegalStateException(name + " 渲染失败");
+		}
+		save(outDir, name, image);
+	}
+
+	private static int doorBadgeY(BufferedImage door) {
+		final double scale = Math.min(door.getWidth() / 1600D, door.getHeight() / 465D);
+		return (door.getHeight() - (int) Math.round(465 * scale)) / 2 + (int) Math.round((465 - 158 - 30) * scale);
+	}
+
+	private static void save(File outDir, String name, BufferedImage image) throws Exception {
+		for (int y = 0; y < image.getHeight(); y++) {
+			for (int x = 0; x < image.getWidth(); x++) {
+				final int argb = image.getRGB(x, y);
+				// Ignore near-transparent rounding artifacts from texture resampling.
+				if ((argb >>> 24) >= 8 && (argb & 0xFFFFFF) == 0xFFFFFF) {
+					throw new IllegalStateException(name + " has visible white at " + x + ", " + y);
+				}
+			}
 		}
 		final File file = new File(outDir, name + ".png");
 		ImageIO.write(image, "png", file);

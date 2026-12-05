@@ -6,17 +6,16 @@ import net.minecraft.client.texture.NativeImage;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 
 import static com.Nanbin.Init.LOGGER;
 
 public final class PSDCRTStationSignRenderer {
 
-	private static final float BADGE_CENTER_Y_RATIO = 0.53F;
-	private static final float BADGE_RADIUS_RATIO = 0.135F;
-	private static final float RING_RADIUS_RATIO = 0.10F;
-	private static final float BADGE_TEXT_RADIUS_RATIO = 0.66F;
-	private static final float BAR_HEIGHT_RATIO = 0.125F;
-	private static final float BAR_EDGE_RATIO = 0.04F;
+	private static final int BADGE_DIAMETER_MM = 161;
+	private static final int BADGE_STROKE_PT = 18;
+	private static final int BADGE_NUMBER_PT = 215;
 	private static final float ARROW_SLANT_BAR_RATIO = 1.2F;
 	private static final int NON_TRAVEL_COLOR = 0xFF68645E;
 	private static final float NAME_ZONE_WIDTH_RATIO = 0.94F;
@@ -30,13 +29,27 @@ public final class PSDCRTStationSignRenderer {
 
 	public static NativeImage render(String stationName, String prevStationName, String nextStationName, String routeNumber, String stationNumber,
 			int lineColor, int textColor, float groupWidth, float bandHeight,
+			Font rawFont, Font circleNumberFont, int fontSize, int prevFontSize, int badgeFontSize,
+			float latinFontRatio, float gapRatio, boolean reverse) {
+		return render(stationName, prevStationName, nextStationName, routeNumber, stationNumber, lineColor, textColor, groupWidth, bandHeight, rawFont, rawFont, circleNumberFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
+	}
+
+	public static NativeImage render(String stationName, String prevStationName, String nextStationName, String routeNumber, String stationNumber,
+			int lineColor, int textColor, float groupWidth, float bandHeight,
 			Font rawFont, Font latinRawFont, Font circleNumberFont, int fontSize, int prevFontSize, int badgeFontSize,
 			float latinFontRatio, float gapRatio, boolean reverse) {
+		final BufferedImage image = renderImage(stationName, prevStationName, nextStationName, routeNumber, stationNumber, lineColor, textColor, groupWidth, bandHeight, rawFont, latinRawFont, circleNumberFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse, FontRenderUtils.getTextureHeight());
+		return image == null ? null : FontRenderUtils.toNativeImage(image);
+	}
+
+	public static BufferedImage renderImage(String stationName, String prevStationName, String nextStationName, String routeNumber, String stationNumber,
+			int lineColor, int textColor, float groupWidth, float bandHeight,
+			Font rawFont, Font latinRawFont, Font circleNumberFont, int fontSize, int prevFontSize, int badgeFontSize,
+			float latinFontRatio, float gapRatio, boolean reverse, int baseHeight) {
 		try {
-			// 纹理高按 MTR 精细度缩放，封顶 768px：站牌在 res7 下也不会生成巨型纹理。
-			final int H = Math.min(FontRenderUtils.getTextureHeight(), 768);
-			final float resolutionScale = H / 512.0F;
-			final int W = Math.max(1, Math.round(H * groupWidth / bandHeight));
+			// 先按设计尺寸排版，再适配游戏中的吊板比例。
+			final int H = CRTFasciaLayout.HEIGHT_MM;
+			final int W = CRTFasciaLayout.STATION_SIGN_WIDTH_MM;
 
 			final BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
 			final Graphics2D g = img.createGraphics();
@@ -49,39 +62,29 @@ public final class PSDCRTStationSignRenderer {
 			final Color textAwt = new Color(textColor, true);
 			final Color nonTravelAwt = new Color(NON_TRAVEL_COLOR, true);
 
-			// 底色：白色
-			g.setColor(Color.WHITE);
-			g.fillRect(0, 0, W, H);
-
 			final int badgeCx = W / 2;
-			final int badgeCy = Math.round(H * BADGE_CENTER_Y_RATIO);
-			final int badgeR = Math.max(2, Math.round(H * BADGE_RADIUS_RATIO));
-			final int barH = Math.max(1, Math.round(H * BAR_HEIGHT_RATIO));
-			final int barTop = badgeCy - barH / 2;
-			// 色带两端一直画到圆心 X：两段在圆正中相接，接缝由后画的圆（含最外层白线）盖住，
-			// 于是色带看起来是「钻进圆下面」，圆最外面那圈白线也完整露出来
+			final int barH = CRTFasciaLayout.ARROW_HEIGHT_MM;
+			final int barTop = H - CRTFasciaLayout.ARROW_BOTTOM_MM - barH;
+			final int badgeCy = barTop + barH / 2;
+			final int badgeR = Math.round(BADGE_DIAMETER_MM / 2F);
+			// 两段色带在圆心相接，由圆徽及透明描边分隔。
 			final int triW = Math.max(2, Math.round(barH * ARROW_SLANT_BAR_RATIO));
-			final int leftBarX0 = Math.round(W * BAR_EDGE_RATIO);
+			final int leftBarX0 = CRTFasciaLayout.ARROW_SIDE_MM;
 			final int leftBarX1 = badgeCx;
 			final int rightBarX0 = badgeCx;
-			final int tipX = W - Math.round(W * BAR_EDGE_RATIO);
+			final int tipX = W - CRTFasciaLayout.ARROW_SIDE_MM;
 			final boolean hasNext = nextStationName != null && !nextStationName.isEmpty();
 
 			final int rightBarX1 = hasNext ? tipX - triW : tipX;
 
-			// 站名：底边贴住圆徽（含白色外圈）顶部，只留一道窄缝 —— 实拍里站名/拼音几乎压在圆徽上
+			// 站名：底边贴住圆徽顶部，只留一道窄缝 —— 实拍里站名/拼音几乎压在圆徽上
 			final int badgeTop = badgeCy - Math.round(badgeR * 1.05F);
 			final int nameZoneTop = Math.round(H * NAME_TOP_RATIO);
 			final int nameZoneBottom = badgeTop - Math.round(H * NAME_BADGE_GAP_RATIO);
 			final int nameZoneH = Math.max(1, nameZoneBottom - nameZoneTop);
 			final int nameZoneW = Math.round(W * NAME_ZONE_WIDTH_RATIO);
-			final StationInfoBandRenderer.TextBlock mainText = StationInfoBandRenderer.buildTextBlock(stationName, rawFont, latinRawFont, fontSize, latinFontRatio, gapRatio, textAwt, resolutionScale, nameZoneW, false, false);
-			if (mainText.height > 0) {
-				final float scale = Math.min(1.0F, Math.min((float) nameZoneW / mainText.width, (float) nameZoneH / mainText.height));
-				final int drawW = Math.max(1, Math.round(mainText.width * scale));
-				final int drawH = Math.max(1, Math.round(mainText.height * scale));
-				StationInfoBandRenderer.drawTextBlock(g, mainText, Math.round((W - drawW) / 2.0F), nameZoneBottom - drawH, scale, drawW);
-			}
+			drawName(g, CRTFasciaType.DOOR_CURRENT, stationName, rawFont, latinRawFont, textAwt,
+					W / 2, nameZoneBottom, nameZoneW, nameZoneH, 0, true);
 
 			// 线路色带：行进方向（下一站一侧）用线路色；非行进方向（上一站一侧）用 #68645E，且不画箭头
 			g.setColor(nonTravelAwt);
@@ -97,43 +100,41 @@ public final class PSDCRTStationSignRenderer {
 				g.fillPolygon(tip);
 			}
 
-			// 圆徽：线色圆底 + 白色描边/分线/数字（实拍：上半为线路号、下半为车站号），故用反色版
-			final int fittedBadgeFontSize = Math.max(4, Math.min(Math.round(badgeFontSize * resolutionScale), Math.round(badgeR * BADGE_TEXT_RADIUS_RATIO)));
-			RoundMapDrawingInverse.draw(g, badgeCx, badgeCy, badgeR, Math.max(1, Math.round(badgeR * RING_RADIUS_RATIO)), lineAwt, lineAwt,
-					circleNumberFont.deriveFont(Font.PLAIN, (float) fittedBadgeFontSize), rawFont.deriveFont(Font.PLAIN, (float) fittedBadgeFontSize),
-					MtrData.cleanRouteNumber(routeNumber), stationNumber);
+			// 圆徽：线路色圆底，原白色区域挖空。
+			final float fittedBadgeFontSize = Math.min(CRTFasciaLayout.ptToMm(BADGE_NUMBER_PT), badgeR * 0.66F);
+			// 圆徽里的线路号与站号用粗体：设计原图笔画/字高 0.167，常规字重只有 0.118，明显偏细
+			RoundMapDrawingInverse.draw(g, badgeCx, badgeCy, badgeR, Math.round(CRTFasciaLayout.ptToMm(BADGE_STROKE_PT)), lineAwt, lineAwt,
+					circleNumberFont.deriveFont(Font.BOLD, fittedBadgeFontSize), rawFont.deriveFont(Font.BOLD, fittedBadgeFontSize),
+					MtrData.cleanRouteNumber(routeNumber), stationNumber, true);
 
 			// 上一站名
 			final int sideNameTop = barTop + barH + Math.round(H * SIDE_NAME_GAP_RATIO);
 			final int sideNameH = Math.max(1, H - Math.round(H * NAME_BOTTOM_MARGIN_RATIO) - sideNameTop);
 			final int prevAnchorX = mx(leftBarX0, reverse, W);
 			final int nextAnchorX = mx(tipX, reverse, W);
-			drawSideName(g, prevStationName, rawFont, latinRawFont, prevFontSize, latinFontRatio, nonTravelAwt, resolutionScale,
-					sideNameTop, sideNameH, leftBarX1 - leftBarX0, prevAnchorX, !reverse);
-			drawSideName(g, nextStationName, rawFont, latinRawFont, prevFontSize, latinFontRatio, lineAwt, resolutionScale,
-					sideNameTop, sideNameH, tipX - rightBarX0, nextAnchorX, reverse);
+			drawName(g, CRTFasciaType.DOOR_NEIGHBOR, prevStationName, rawFont, latinRawFont, nonTravelAwt,
+					prevAnchorX, sideNameTop + sideNameH / 2, leftBarX1 - leftBarX0, sideNameH, reverse ? 1 : -1, false);
+			drawName(g, CRTFasciaType.DOOR_NEIGHBOR, nextStationName, rawFont, latinRawFont, lineAwt,
+					nextAnchorX, sideNameTop + sideNameH / 2, tipX - rightBarX0, sideNameH, reverse ? -1 : 1, false);
 
 			g.dispose();
-			return FontRenderUtils.toNativeImage(img);
+			return CRTFasciaLayout.fitPanel(img, groupWidth, bandHeight, baseHeight);
 		} catch (Exception e) {
 			LOGGER.error("Failed to render PSD station sign for \"{}\" / \"{}\"", stationName, prevStationName, e);
 			return null;
 		}
 	}
 
-	private static void drawSideName(Graphics2D g, String text, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, Color color,
-			float resolutionScale, int zoneTop, int zoneH, int zoneW, int anchorX, boolean leftAlign) {
-		if (text == null || text.isEmpty()) {
-			return;
-		}
-		final int width = Math.max(1, zoneW);
-		final StationInfoBandRenderer.TextBlock block = StationInfoBandRenderer.buildTextBlock(text, rawFont, latinRawFont, fontSize, latinFontRatio, 0F, color, resolutionScale, width, leftAlign, !leftAlign);
-		if (block.height <= 0) {
-			return;
-		}
-		final float scale = Math.min(1.0F, Math.min((float) width / block.width, (float) zoneH / block.height));
-		final int drawH = Math.max(1, Math.round(block.height * scale));
-		StationInfoBandRenderer.drawTextBlock(g, block, anchorX, zoneTop + Math.round((zoneH - drawH) / 2.0F), scale, width);
+	private static void drawName(Graphics2D g, CRTFasciaType type, String text, Font cjk, Font latin, Color color,
+			int x, int y, int width, int height, int align, boolean bottomAnchor) {
+		final Shape label = type.label(g, text, cjk, latin, align, width, false);
+		final Rectangle2D ink = label.getBounds2D();
+		if (ink.isEmpty()) return;
+		final double scale = Math.min(1, Math.min(width / ink.getWidth(), height / ink.getHeight()));
+		final AffineTransform at = AffineTransform.getTranslateInstance(x, y - scale * (bottomAnchor ? ink.getMaxY() : ink.getCenterY()));
+		at.scale(scale, scale);
+		g.setColor(color);
+		g.fill(at.createTransformedShape(label));
 	}
 
 	private static void fillRect(Graphics2D g, int x, int y, int w, int h) {

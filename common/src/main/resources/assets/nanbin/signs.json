@@ -1,5 +1,6 @@
 {
-  "_comment": "接口名：id/textureResource/backgroundColor/customText/flipTexture/flipCustomText/small/textColor(hex)/textSize/textBold",
+  "_comment": "接口名：id/textureResource/backgroundColor/customText/flipTexture/flipCustomText/small/textColor(hex)/textSize/textBold；扩展（本 mod 专用，MTR 忽略）：defaults.textPadding/defaults.iconPadding/defaults.adjacentScale 与 signs[].padding",
+  "defaults": { "textPadding": 0.2, "iconPadding": 0.15, "adjacentScale": 0.5 },
   "signs": [
     {
       "id": "nanbin_arrow",

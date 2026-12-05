@@ -11,6 +11,7 @@ import com.Nanbin.client.JavaScriptSupport.JSSignLoader;
 import com.Nanbin.client.Registry.BlockColor;
 import com.Nanbin.client.Registry.BlockEntityRender;
 import com.Nanbin.client.Registry.RenderLayerReg;
+import com.Nanbin.signage.crt.CRTSignPaddingConfig;
 import com.Nanbin.packet.PacketOpenScreen;
 import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.MinecraftClient;
@@ -53,6 +54,8 @@ public class InitClient {
         ClientinitSteps.put("BlockColor", BlockColor::init);
         // 自定义导视标志：来源用 CRTSignLoaderMixin 钩 MTR4 的资源重载，MTR3 直接用 CustomResources.registerReloadListener
         ClientinitSteps.put("CRTSignRegistry", CRTSignRegistry::register);
+        // CRT 元素默认内边距（signs.json 的 defaults / signs[].padding），随资源重载刷新
+        ClientinitSteps.put("CRTSignPaddingConfig", CRTSignPaddingConfig::register);
         // 资源包字体覆盖：资源重载时清空字体/文字贴图缓存（F3+T 后新字体生效）。
         // 注意：这里只注册回调；不能在初始化阶段触碰 CustomFontTextureCache ——
         // 该类初始化会建 GL 兜底纹理，渲染上下文就绪前调用 GL 会直接崩溃（lwjgl_opengl）。

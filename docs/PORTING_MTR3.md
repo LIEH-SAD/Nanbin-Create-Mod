@@ -1,6 +1,8 @@
-# 移植台账：Nanbin MTR 4.0 (3.1) → MC 1.20.1 + YMTR 3.6.3
+# 移植台账：Nanbin MTR 4.0 (3.1) → MC 1.20.1 + YMTR 3.6.x（现 3.6.6.1）
 
 > 本文是所有移植成员的唯一约定来源。开工前必读；发现约定不成立时先改本文，再改代码。
+>
+> 依赖版本升级记录见 [`MTR_UPGRADE_3.6.6.1.md`](MTR_UPGRADE_3.6.6.1.md)（3.6.3 → 3.6.6.1 的 libs、API 差异与渲染适配）。
 
 ## 1. 方向与两端
 
@@ -8,7 +10,7 @@
 |---|---|---|
 | 路径 | `D:\NCM+mtr4.0\Nanbin` | `D:\NCMOD1.20.1\ymtr\Nanbin` |
 | 分支 / 提交 | `mtr4.0` @ `e34adcb`（3.1最终功能性提交） | `1.20.1+ymtr`（自 `1.20.1+mtr3` @ `27e355c`） |
-| MTR | 4.0.5，`org.mtr.mapping.* / org.mtr.core.* / org.mtr.mod.*` | YMTR 3.6.3，`mtr.*` + 原生 `net.minecraft.*` |
+| MTR | 4.0.5，`org.mtr.mapping.* / org.mtr.core.* / org.mtr.mod.*` | YMTR 3.6.x（当前 3.6.6.1），`mtr.*` + 原生 `net.minecraft.*` |
 | MC / 映射 | 1.20.1 + Yarn（Stonecutter active=1.20.1） | 1.20.1 + Yarn（Architectury） |
 | 构建 | `.\gradlew.bat :fabric:1.20.1:build` | `.\gradlew.bat :common:compileJava` / `build` |
 | 权威源码 | `fabric/src/main/java` + `fabric/src/main/resources`（forge 是构建期同步副本） | `common/src/main/java` + `common/src/main/resources` |

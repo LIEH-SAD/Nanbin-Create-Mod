@@ -473,9 +473,8 @@ public class CustomFontTextureCache {
 		if (rawFont == null || circleRawFont == null) {
 			id = fallbackTex();
 		} else {
-			final Font psdLatinRawFont = getRawFont(FontType.SOURCE_SANS_REGULAR);
 			final NativeImage nativeImage = PSDCRTStationSignRenderer.render(displayText, extractVisibleText(prevStationName), extractVisibleText(nextStationName), routeNumber, stationNumber,
-					lineColor, textColor, groupWidth, bandHeight, rawFont, psdLatinRawFont, circleRawFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
+					lineColor, textColor, groupWidth, bandHeight, rawFont, circleRawFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
 			id = nativeImage == null ? fallbackTex() : registerTexture(nativeImage, "psd");
 		}
 

@@ -2,6 +2,7 @@ package com.Nanbin.client.Render;
 
 import com.Nanbin.Init;
 import com.Nanbin.Registry.RegBlock.BlockRoadName;
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FittedTextTexture;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FontType;
@@ -211,7 +212,7 @@ public class RenderRoadNameBlock implements BlockEntityRenderer<BlockRoadName.Bl
 
 		// 不使用 RenderTrains.scheduleRender 队列（该队列只在渲染列车/座位实体时才冲刷，无列车时文字不显示），
 		// 而是直接用 vanilla 渲染管线：根据动态纹理创建 RenderLayer，从 VertexConsumerProvider 获取 buffer。
-		final RenderLayer renderLayer = RenderLayer.getEntityTranslucent(fitted.identifier);
+		final RenderLayer renderLayer = CrtRenderLayers.emissive(fitted.identifier);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 
 		// StoredMatrixTransformations.transform 内部会 push，因此绘制后需要 pop

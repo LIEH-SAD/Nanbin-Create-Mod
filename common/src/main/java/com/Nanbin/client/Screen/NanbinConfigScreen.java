@@ -4,7 +4,6 @@ import com.Nanbin.Init;
 import com.Nanbin.client.ClientData.NanbinClientConfig;
 import com.Nanbin.client.Drawing.RouteMapOverride;
 import com.Nanbin.uiHelper.NanbinUIScreen;
-import com.Nanbin.uiHelper.NanbinUISelectButtonItem;
 import com.Nanbin.uiHelper.NanbinUITextFieldItem;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.DrawContext;
@@ -56,8 +55,8 @@ public class NanbinConfigScreen extends NanbinUIScreen {
                 .setSuggestion(ROUTE_MAP_URL_SUGGESTION);
 
         // 外观：深色模式开关（使用 uiHelper 的贴图按钮）
-        addComponent(new NanbinUISelectButtonItem(Text.translatable("gui.nanbin.config.dark_mode"),
-                NanbinClientConfig::isDarkMode, this::toggleDarkMode));
+        addSelectButton(Text.translatable("gui.nanbin.config.dark_mode"),
+                NanbinClientConfig::isDarkMode, this::toggleDarkMode);
 
         // 贡献者
         addTitle(Text.translatable("gui.nanbin.config.contributors"));
@@ -171,19 +170,19 @@ public class NanbinConfigScreen extends NanbinUIScreen {
         if (Init.IS_TEST_VERSION) {
             matrices.push();
             final int line0Width = this.textRenderer.getWidth(line0);
-            matrices.translate((float) (centerX - line0Width / 2), (float) (startY + lineSpacing), 0.0);
+            matrices.translate(centerX - line0Width / 2.0F, (float) (startY + lineSpacing), 0.0);
             context.drawTextWithShadow(this.textRenderer, line0, 0, 0, 154);
             matrices.pop();
         } else {
             matrices.push();
             final int line1Width = this.textRenderer.getWidth(line1);
-            matrices.translate((float) (centerX - line1Width / 2), (float) startY, 0.0);
+            matrices.translate(centerX - line1Width / 2.0F, (float) startY, 0.0);
             context.drawTextWithShadow(this.textRenderer, line1, 0, 0, -1);
             matrices.pop();
 
             matrices.push();
             final int line2Width = this.textRenderer.getWidth(line2);
-            matrices.translate((float) (centerX - line2Width / 2), (float) (startY + lineSpacing), 0.0);
+            matrices.translate(centerX - line2Width / 2.0F, (float) (startY + lineSpacing), 0.0);
             context.drawTextWithShadow(this.textRenderer, line2, 0, 0, -1);
             matrices.pop();
         }
