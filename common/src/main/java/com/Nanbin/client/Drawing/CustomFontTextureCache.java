@@ -8,6 +8,8 @@ import net.minecraft.util.Identifier;
 import org.mtr.client.DynamicTextureCache;
 import org.mtr.config.Config;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
@@ -15,6 +17,7 @@ import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -38,7 +41,15 @@ public class CustomFontTextureCache {
 	public enum FontType {
 		ALIBABA("Alibaba PuHuiTi", "/assets/nanbin/font/alibabapuhuiti_regular.ttf"),
 		SOURCE_HAN("Source Han Sans SC Bold", "/assets/nanbin/font/sourcehansanssc_bold.otf"),
-		SOURCE_SANS_3("Source Sans 3", "/assets/nanbin/font/sourcesans3_regular.otf");
+		SOURCE_SANS_3("Source Sans 3", "/assets/nanbin/font/sourcesans3_regular.otf"),
+		/** 思源黑体 常规字重（导视牌中文行）。 */
+		SOURCE_HAN_REGULAR("Source Han Sans HW SC Regular", "/assets/nanbin/font/sourcehansanshwsc_regular.otf"),
+		/** 思源黑体 加粗（导视牌中文行粗体）。 */
+		SOURCE_HAN_BOLD("Source Han Sans SC Bold", "/assets/nanbin/font/sourcehansanssc_bold.otf"),
+		/** Source Sans 3 常规（导视牌英文/数字行）。 */
+		SOURCE_SANS_REGULAR("Source Sans 3", "/assets/nanbin/font/sourcesans3_regular.otf"),
+		/** Source Sans 3 半粗（导视牌英文/数字粗体）。 */
+		SOURCE_SANS_SEMIBOLD("Source Sans 3 SemiBold", "/assets/nanbin/font/sourcesans3_semibold.ttf");
 
 		public final String displayName;
 		public final String path;
@@ -46,6 +57,38 @@ public class CustomFontTextureCache {
 		FontType(String displayName, String path) {
 			this.displayName = displayName;
 			this.path = path;
+		}
+
+		/** 该字体是否属于「加粗」字重。 */
+		public boolean isBoldWeight() {
+			return this == SOURCE_HAN_BOLD || this == SOURCE_SANS_SEMIBOLD || this == SOURCE_HAN;
+		}
+
+		/** 是否是中文字体（含 CJK 字形，可回退画拉丁）。 */
+		public boolean isCjkFont() {
+			return this == SOURCE_HAN_REGULAR || this == SOURCE_HAN_BOLD || this == SOURCE_HAN;
+		}
+
+		/**
+		 * 按文本内容选字体：含 CJK → 中文字体（按 {@code bold} 选常规/粗体）；
+		 * 纯英文/数字 → Source Sans 3（按 {@code bold} 选 Regular/SemiBold）。
+		 */
+		public static FontType forText(@Nullable String text, boolean bold) {
+			if (text != null && !text.isEmpty() && FontRenderUtils.containsCjk(text)) {
+				return bold ? SOURCE_HAN_BOLD : SOURCE_HAN_REGULAR;
+			}
+			return bold ? SOURCE_SANS_SEMIBOLD : SOURCE_SANS_REGULAR;
+		}
+
+		/**
+		 * 在「调用方指定字重」的前提下按内容选字体：CJK 文本保留调用方字体的字重，
+		 * 拉丁/数字文本换成 Source Sans 3 的对应字重（全项目英文/数字统一用 Source Sans 3）。
+		 *
+		 * <p>导视牌渲染（{@code CRTSignLayoutPainter}）与 1.20.1 走同一套规则，
+		 * 保证「编辑器预览 / 世界渲染 / 站名牌」用同一字体。</p>
+		 */
+		public static FontType resolve(@Nullable FontType requested, @Nullable String text) {
+			return forText(text, requested != null && requested.isBoldWeight());
 		}
 	}
 
@@ -233,6 +276,103 @@ public class CustomFontTextureCache {
 		return id;
 	}
 
+	/**
+	 * 屏蔽门吊板上方的门牌纹理（PSD 站牌）：本站名 + 上一站 / 下一站 + 线路色带 + 圆徽。
+	 * 按整组宽度生成再按格切片，缓存键含分辨率、字体、全部布局参数与文案。
+	 */
+	public Identifier getPSDStationSignTexture(String stationName, String prevStationName, String nextStationName, String routeNumber, String stationNumber,
+			int lineColor, int textColor, float groupWidth, float bandHeight,
+			FontType fontType, FontType circleFontType, int fontSize, int prevFontSize, int badgeFontSize,
+			float latinFontRatio, float gapRatio, boolean reverse) {
+		final String displayText = extractVisibleText(stationName);
+		if (displayText.isEmpty()) {
+			return DynamicTextureCache.instance.getStationName(stationName, groupWidth / bandHeight).identifier;
+		}
+
+		final int resolution = Config.getClient().getDynamicTextureResolution();
+		final String cacheKey = "res" + resolution + "|psd|" + fontType.name() + "|" + circleFontType.name() + "|" + displayText + "|" + prevStationName + "|" + nextStationName + "|" + routeNumber + "|" + stationNumber + "|" + lineColor + "|" + textColor + "|" + groupWidth + "|" + bandHeight + "|" + fontSize + "|" + prevFontSize + "|" + badgeFontSize + "|" + latinFontRatio + "|" + gapRatio + "|" + reverse;
+		final Identifier cached = psdStationSignCache.get(cacheKey);
+		if (cached != null) {
+			return cached;
+		}
+
+		final Identifier id;
+		final Font rawFont = getRawFont(fontType);
+		final Font circleRawFont = getRawFont(circleFontType);
+		if (rawFont == null || circleRawFont == null) {
+			id = DynamicTextureCache.instance.getStationName(stationName, groupWidth / bandHeight).identifier;
+		} else {
+			final NativeImage nativeImage = PSDCRTStationSignRenderer.render(displayText, extractVisibleText(prevStationName), extractVisibleText(nextStationName), routeNumber, stationNumber,
+					lineColor, textColor, groupWidth, bandHeight, rawFont, circleRawFont, fontSize, prevFontSize, badgeFontSize, latinFontRatio, gapRatio, reverse);
+			if (nativeImage == null) {
+				id = DynamicTextureCache.instance.getStationName(stationName, groupWidth / bandHeight).identifier;
+			} else {
+				id = registerTexture(nativeImage, "psd");
+			}
+		}
+
+		psdStationSignCache.put(cacheKey, id);
+		return id;
+	}
+
+	/**
+	 * 屏蔽门吊板线路图纹理：整条线路（含支线）按整组宽度生成一张图，渲染器再按格切 UV。
+	 * 缓存键包含整条线路的所有车站名/编号/换乘与支线结构，线路数据一变就重新生成。
+	 */
+	public Identifier getFasciaLineMapTexture(LineMapData data, float groupBlocks, float bandHeight,
+			FontType nameFontType, FontType numberFontType, int nameFontSize, int numberFontSize,
+			float latinFontRatio, float gapRatio, int textColor, boolean reverse) {
+		final StringBuilder keyBuilder = new StringBuilder();
+		keyBuilder.append("res").append(Config.getClient().getDynamicTextureResolution())
+				.append("|map|").append(nameFontType.name()).append('|').append(numberFontType.name())
+				.append('|').append(groupBlocks).append('|').append(bandHeight)
+				.append('|').append(nameFontSize).append('|').append(numberFontSize)
+				.append('|').append(latinFontRatio).append('|').append(gapRatio).append('|').append(textColor)
+				.append('|').append(reverse)
+				.append("|loop").append(data.loop())
+				.append('|').append(data.lineColor()).append('|').append(data.lineNumber()).append('|').append(data.currentIndex());
+		for (final LineMapData.Station station : data.stations()) {
+			keyBuilder.append('|').append(station.name()).append('~').append(station.number());
+			for (final LineMapData.Interchange interchange : station.interchanges()) {
+				keyBuilder.append('~').append(interchange.color()).append(':').append(interchange.number());
+			}
+		}
+		for (final LineMapData.Branch branch : data.branches()) {
+			keyBuilder.append("|B").append(branch.forkIndex()).append('@').append(branch.lineColor()).append('/').append(branch.lineNumber());
+			for (final List<LineMapData.Station> branchStations : Arrays.asList(branch.afterStations(), branch.beforeStations())) {
+				keyBuilder.append('#');
+				for (final LineMapData.Station station : branchStations) {
+					keyBuilder.append('|').append(station.name()).append('~').append(station.number());
+					for (final LineMapData.Interchange interchange : station.interchanges()) {
+						keyBuilder.append('~').append(interchange.color()).append(':').append(interchange.number());
+					}
+				}
+			}
+		}
+		final String cacheKey = keyBuilder.toString();
+
+		final Identifier cached = fasciaLineMapCache.get(cacheKey);
+		if (cached != null) {
+			return cached;
+		}
+
+		final Identifier id;
+		final Font nameFont = getRawFont(nameFontType);
+		final Font numberFont = getRawFont(numberFontType);
+		if (nameFont == null || numberFont == null) {
+			id = DynamicTextureCache.instance.getStationName(data.stations().get(0).name(), groupBlocks / bandHeight).identifier;
+		} else {
+			final NativeImage nativeImage = FasciaCRTRouteMapRenderer.render(data, groupBlocks, bandHeight, nameFont, nameFontSize, numberFont, numberFontSize, latinFontRatio, gapRatio, textColor, reverse);
+			if (nativeImage == null) {
+				id = DynamicTextureCache.instance.getStationName(data.stations().get(0).name(), groupBlocks / bandHeight).identifier;
+			} else {
+				id = registerTexture(nativeImage, "map");
+			}
+		}
+
+		fasciaLineMapCache.put(cacheKey, id);
+		return id;
+	}
 	/** 屏蔽门编号铭牌纹理：线路色正方形 + 白色编号，按编号与颜色缓存。 */
 	public Identifier getDoorNumberPlateTexture(int number, int lineColor) {
 		final int resolution = Config.getClient().getDynamicTextureResolution();
@@ -288,6 +428,18 @@ public class CustomFontTextureCache {
 		return text;
 	}
 
+	/**
+	 * 取某个字体族的 {@link java.awt.Font}（未派生字号），供文本测量/逐字墨区排版使用。
+	 *
+	 * <p>导视牌布局要用 AWT 的真实墨区度量（{@code CRTSignTextMetrics}），
+	 * 与贴图生成走同一份字体对象，避免「测量用 A、绘制用 B」导致宽度对不上。</p>
+	 *
+	 * @return 字体对象；资源缺失/加载失败时返回 null（调用方应回退到近似度量）
+	 */
+	public Font getJavaFont(FontType fontType) {
+		return fontType == null ? null : getRawFont(fontType);
+	}
+
 	private Font getRawFont(FontType fontType) {
 		Font rawFont = rawFonts.get(fontType);
 		if (rawFont == null) {
@@ -334,6 +486,12 @@ public class CustomFontTextureCache {
 	 */
 	private final Map<String, Identifier> doorNumberPlateCache = new HashMap<>();
 
+	/** 屏蔽门吊板门牌纹理缓存：key(res|psd|…) -> Identifier（与门牌一样不参与 clearFittedTextureCache）。 */
+	private final Map<String, Identifier> psdStationSignCache = new HashMap<>();
+
+	/** 屏蔽门吊板线路图纹理缓存：key(res|map|…) -> Identifier。 */
+	private final Map<String, Identifier> fasciaLineMapCache = new HashMap<>();
+
 	/** 获取一张纯色纹理（1×1 像素，拉伸绘制即实心矩形），按颜色缓存。必须在渲染线程调用。 */
 	public Identifier getSolidColorTexture(int color) {
 		final Identifier cached = solidColorCache.get(color);
@@ -355,10 +513,14 @@ public class CustomFontTextureCache {
 		fittedTextureCache.values().forEach(value -> textures.add(value.identifier));
 		textures.addAll(solidColorCache.values());
 		textures.addAll(doorNumberPlateCache.values());
+		textures.addAll(psdStationSignCache.values());
+		textures.addAll(fasciaLineMapCache.values());
 		textureCache.clear();
 		fittedTextureCache.clear();
 		solidColorCache.clear();
 		doorNumberPlateCache.clear();
+		psdStationSignCache.clear();
+		fasciaLineMapCache.clear();
 		rawFonts.clear();
 		enqueueTexturesForDestroy(textures);
 	}

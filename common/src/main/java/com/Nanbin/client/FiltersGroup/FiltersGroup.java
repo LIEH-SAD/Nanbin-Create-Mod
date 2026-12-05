@@ -79,6 +79,8 @@ public final class FiltersGroup {
 				.addItems(Blocks.CRT_RAILWAY_SIGN_10_ODD.get().asItem())
 				.addItems(Blocks.CRT_RAILWAY_SIGN_11_EVEN.get().asItem())
 				.addItems(Blocks.CRT_RAILWAY_SIGN_11_ODD.get().asItem())
+				.addItems(Blocks.CRT_RAILWAY_SIGN_WALL_1.get().asItem())
+				.addItems(Blocks.CRT_RAILWAY_SIGN_WALL_2.get().asItem())
 				.addItems(Blocks.CRT_RAILWAY_SIGN_POLE.get().asItem())
 				.addItems(Blocks.CRT_STATION_INFO_1.get().asItem())
 				.addItems(Blocks.CRT_STATION_INFO_1_DOUBLE.get().asItem());
@@ -90,7 +92,8 @@ public final class FiltersGroup {
 				.addItems(Blocks.CRT_TICKET_2_EXIT.get().asItem())
 				.addItems(Blocks.CRT_TICKET_3_ENTER.get().asItem())
 				.addItems(Blocks.CRT_TICKET_3_EXIT.get().asItem())
-				.addItems(Blocks.CRT_TICKET_MACHINE_1.get().asItem());
+				.addItems(Blocks.CRT_TICKET_MACHINE_1.get().asItem())
+				.addItems(Blocks.CRT_TICKET_DISPLAY_1.get().asItem());
 
 		CRT_DOOR = FilterBuilder.registerFilter(crtTab, Text.translatable("FiltersGroup.nanbin.crt_door"), icon(Blocks.CRT_APG_CAB_DOOR_NEW.get().asItem()))
 				.addItems(Blocks.CRT_APG_CAB_DOOR_OLD.get().asItem())
@@ -102,7 +105,11 @@ public final class FiltersGroup {
 				.addItems(Items.CRT_APG_GLASS_END_1.get())
 				.addItems(Items.CRT_APG_DOOR_2.get())
 				.addItems(Items.CRT_APG_GLASS_2.get())
-				.addItems(Items.CRT_APG_GLASS_END_2.get());
+				.addItems(Items.CRT_APG_GLASS_END_2.get())
+				.addItems(Items.CRT_PSD_DOOR_1.get())
+				.addItems(Items.CRT_PSD_GLASS_1.get())
+				.addItems(Items.CRT_PSD_GLASS_END_1.get())
+				.addItems(Items.CRT_PSD_TOP_1.get());
 
 		COMMON_BUILDING_BLOCKS = FilterBuilder.registerFilter(cityTab, Text.translatable("FiltersGroup.nanbin.common_building_blocks"), icon(Blocks.NANBIN_BLUE_BLOCK.get().asItem()))
 				.addItems(Blocks.NANBIN_WHITE_BLOCK.get().asItem())

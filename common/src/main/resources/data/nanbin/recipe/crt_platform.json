@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SSS",
+    "III",
+    "SSS"
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:stone"
+    },
+    "I": {
+      "tag": "c:iron_ingots"
+    }
+  },
+  "result": { "id": "nanbin:crt_platform",
+    "count": 6
+  }
+}

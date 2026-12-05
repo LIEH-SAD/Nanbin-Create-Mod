@@ -5,6 +5,8 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Direction;
 import org.mtr.render.StoredMatrixTransformations;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
  * JS 指示牌每帧绘制的上下文（ctx）。
  * <p>
@@ -55,21 +57,97 @@ public final class JSDrawContext {
 		return cellSize;
 	}
 
+	/**
+	 * 当前是否处于「离屏烘焙画布」会话（{@code JSSignTextureBaker} 设置）。
+	 *
+	 * <p>JS 整牌样式有两条路径：世界渲染（有真实矩阵，走延后队列）与离屏烘焙
+	 * （编辑器预览、世界渲染的 JS 贴图；<b>没有</b>世界矩阵，只能画进画布）。
+	 * 以前两者共用延后队列，烘焙时带着 null 矩阵排队，回调执行时必崩。</p>
+	 */
+	@Nullable
+	private static JSDrawSink canvas() {
+		return JSDrawSink.current();
+	}
+
+	/** 既没有画布也没有世界矩阵时只警告一次（内容被丢弃，但绝不崩溃）。 */
+	private static final java.util.Set<String> REPORTED_DROPPED = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+	private static void reportDropped(String primitive) {
+		if (REPORTED_DROPPED.add(primitive)) {
+			com.Nanbin.Init.LOGGER.warn("JSDrawContext.{} dropped a draw: no bake canvas (JSDrawSink) and no StoredMatrixTransformations. "
+					+ "JS sign content will be missing until a draw target is supplied.", primitive);
+		}
+	}
+
 	public void drawText(String text, double x, double y, double w, double h, double color, double scale, boolean bold, boolean centered) {
+		final JSDrawSink canvas = canvas();
+		if (canvas != null) {
+			SignDrawing.drawTextInBox(text, SignDrawing.canvas(canvas), startX + (float) x, startY + (float) y,
+					(float) w, (float) h, normalizeColor(toArgb(color)), (float) scale, bold, centered);
+			return;
+		}
+		if (storedMatrixTransformations == null) {
+			reportDropped("drawText");
+			return;
+		}
 		SignDrawing.drawTextInBox(text, storedMatrixTransformations, startX + (float) x, startY + (float) y, (float) w, (float) h, normalizeColor(toArgb(color)), (float) scale, bold, centered);
 	}
 
 	public void drawTexture(String identifier, double x, double y, double w, double h, double color) {
+		final JSDrawSink canvas = canvas();
+		if (canvas != null) {
+			canvas.drawTexture(Identifier.of(identifier), startX + (float) x, startY + (float) y, (float) w, (float) h, toArgb(color));
+			return;
+		}
+		if (storedMatrixTransformations == null) {
+			reportDropped("drawTexture");
+			return;
+		}
 		SignDrawing.scheduleTexture(storedMatrixTransformations, Identifier.of(identifier), true, org.mtr.render.QueuedRenderLayer.LIGHT_TRANSLUCENT,
 				startX + (float) x, startY + (float) y, (float) w, (float) h, 0, 0, 1, 1, toArgb(color), SignDrawing.defaultLight());
 	}
 
 	public void drawRect(double x, double y, double w, double h, double color) {
+		final JSDrawSink canvas = canvas();
+		if (canvas != null) {
+			canvas.fillRect(startX + (float) x, startY + (float) y, (float) w, (float) h, normalizeColor(toArgb(color)));
+			return;
+		}
+		if (storedMatrixTransformations == null) {
+			reportDropped("drawRect");
+			return;
+		}
 		SignDrawing.scheduleRect(storedMatrixTransformations, startX + (float) x, startY + (float) y, (float) w, (float) h, normalizeColor(toArgb(color)), SignDrawing.defaultLight());
 	}
 
 	public void drawLine(double x1, double y1, double x2, double y2, double thickness, double color) {
-		SignDrawing.scheduleLine(storedMatrixTransformations, startX + (float) x1, startY + (float) y1, startX + (float) x2, startY + (float) y2, (float) thickness, normalizeColor(toArgb(color)));
+		final float lx1 = startX + (float) x1;
+		final float ly1 = startY + (float) y1;
+		final float lx2 = startX + (float) x2;
+		final float ly2 = startY + (float) y2;
+		final JSDrawSink canvas = canvas();
+		if (canvas != null) {
+			// 画布侧没有「线段」图元：按有向矩形折成多边形（与延后路径的旋转矩形等价）
+			final float dx = lx2 - lx1;
+			final float dy = ly2 - ly1;
+			final double length = Math.sqrt(dx * (double) dx + dy * (double) dy);
+			if (length <= 1.0E-4D || thickness <= 0.0D) {
+				return;
+			}
+			final float half = (float) thickness / 2.0F;
+			final float nx = (float) (-dy / length) * half;
+			final float ny = (float) (dx / length) * half;
+			canvas.fillPolygon(
+					new float[]{lx1 + nx, lx2 + nx, lx2 - nx, lx1 - nx},
+					new float[]{ly1 + ny, ly2 + ny, ly2 - ny, ly1 - ny},
+					normalizeColor(toArgb(color)));
+			return;
+		}
+		if (storedMatrixTransformations == null) {
+			reportDropped("drawLine");
+			return;
+		}
+		SignDrawing.scheduleLine(storedMatrixTransformations, lx1, ly1, lx2, ly2, (float) thickness, normalizeColor(toArgb(color)));
 	}
 
 	/**

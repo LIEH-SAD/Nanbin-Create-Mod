@@ -4,10 +4,14 @@ import com.Nanbin.Blocks.Blocks;
 import com.Nanbin.Init;
 import com.Nanbin.Registry.RegBlock.BlockBusTicketProcessor;
 import com.Nanbin.Registry.RegBlock.BlockCRTAPGDoor1;
+import com.Nanbin.Registry.RegBlock.BlockCRTPSDDoor1;
+import com.Nanbin.Registry.RegBlock.BlockCRTPSDTop1;
 import com.Nanbin.Registry.RegBlock.BlockCRTAPGDoor2;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName2;
 import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySign;
+import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1;
+import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall2;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationInfoBase;
 import com.Nanbin.Registry.RegBlock.BlockOrdinaryStationName;
 import com.Nanbin.Registry.RegBlock.BlockPSDTOP;
@@ -26,6 +30,8 @@ public class BlockEntityTypes {
 	public static final ObjectHolder<BlockEntityType<BlockCRTStationName2.BlockEntity>> CRT_STATION_NAME_2;
 	public static final ObjectHolder<BlockEntityType<BlockOrdinaryStationName.BlockEntity>> ORDINARY_STATION_NAME;
 	public static final ObjectHolder<BlockEntityType<BlockCRTAPGDoor1.BlockEntity>> CRT_APG_DOOR_1;
+	public static final ObjectHolder<BlockEntityType<BlockCRTPSDDoor1.BlockEntity>> CRT_PSD_DOOR_1;
+	public static final ObjectHolder<BlockEntityType<BlockCRTPSDTop1.BlockEntity>> CRT_PSD_TOP_1;
 	public static final ObjectHolder<BlockEntityType<BlockCRTAPGDoor2.BlockEntity>> CRT_APG_DOOR_2;
 	public static final ObjectHolder<BlockEntityType<BlockCRTRailwaySign.BlockEntityCRTRailwaySign>> CRT_RAILWAY_SIGN_3_EVEN;
 	public static final ObjectHolder<BlockEntityType<BlockCRTRailwaySign.BlockEntityCRTRailwaySign>> CRT_RAILWAY_SIGN_3_ODD;
@@ -47,6 +53,8 @@ public class BlockEntityTypes {
 	public static final ObjectHolder<BlockEntityType<BlockCRTRailwaySign.BlockEntityCRTRailwaySign>> CRT_RAILWAY_SIGN_11_ODD;
 	public static final ObjectHolder<BlockEntityType<BlockCRTStationInfoBase.BlockEntityBase>> CRT_STATION_INFO_1;
 	public static final ObjectHolder<BlockEntityType<BlockCRTStationInfoBase.BlockEntityBase>> CRT_STATION_INFO_1_DOUBLE;
+	public static final ObjectHolder<BlockEntityType<BlockCRTRailwaySignWall1.BlockEntity>> CRT_RAILWAY_SIGN_WALL_1;
+	public static final ObjectHolder<BlockEntityType<BlockCRTRailwaySignWall2.BlockEntity>> CRT_RAILWAY_SIGN_WALL_2;
 
 	static {
 		PSD_TOP = Registry.registerBlockEntityType("psd_top", BlockPSDTOP.BlockEntity::new, Blocks.PSD_TOP::get);
@@ -56,6 +64,8 @@ public class BlockEntityTypes {
 		CRT_STATION_NAME_2 = Registry.registerBlockEntityType("crt_station_name_2", BlockCRTStationName2.BlockEntity::new, Blocks.CRT_STATION_NAME_2::get);
 		ORDINARY_STATION_NAME = Registry.registerBlockEntityType("ordinary_station_name", BlockOrdinaryStationName.BlockEntity::new, Blocks.ORDINARY_STATION_NAME::get);
 		CRT_APG_DOOR_1 = Registry.registerBlockEntityType("crt_apg_door_1", BlockCRTAPGDoor1.BlockEntity::new, Blocks.CRT_APG_DOOR_1::get);
+		CRT_PSD_DOOR_1 = Registry.registerBlockEntityType("crt_psd_door_1", BlockCRTPSDDoor1.BlockEntity::new, Blocks.CRT_PSD_DOOR_1::get);
+		CRT_PSD_TOP_1 = Registry.registerBlockEntityType("crt_psd_top_1", BlockCRTPSDTop1.BlockEntity::new, Blocks.CRT_PSD_TOP_1::get);
 		CRT_APG_DOOR_2 = Registry.registerBlockEntityType("crt_apg_door_2", BlockCRTAPGDoor2.BlockEntity::new, Blocks.CRT_APG_DOOR_2::get);
 		CRT_RAILWAY_SIGN_3_EVEN = signType("crt_railway_sign_3_even", 3, false);
 		CRT_RAILWAY_SIGN_3_ODD = signType("crt_railway_sign_3_odd", 3, true);
@@ -77,6 +87,8 @@ public class BlockEntityTypes {
 		CRT_RAILWAY_SIGN_11_ODD = signType("crt_railway_sign_11_odd", 11, true);
 		CRT_STATION_INFO_1 = Registry.registerBlockEntityType("crt_station_info_1", BlockCRTStationInfoBase.BlockEntitySingle::new, Blocks.CRT_STATION_INFO_1::get);
 		CRT_STATION_INFO_1_DOUBLE = Registry.registerBlockEntityType("crt_station_info_1_double", BlockCRTStationInfoBase.BlockEntityDouble::new, Blocks.CRT_STATION_INFO_1_DOUBLE::get);
+		CRT_RAILWAY_SIGN_WALL_1 = Registry.registerBlockEntityType("crt_railway_sign_wall_1", BlockCRTRailwaySignWall1.BlockEntity::new, Blocks.CRT_RAILWAY_SIGN_WALL_1::get);
+		CRT_RAILWAY_SIGN_WALL_2 = Registry.registerBlockEntityType("crt_railway_sign_wall_2", BlockCRTRailwaySignWall2.BlockEntity::new, Blocks.CRT_RAILWAY_SIGN_WALL_2::get);
 	}
 
 	private static ObjectHolder<BlockEntityType<BlockCRTRailwaySign.BlockEntityCRTRailwaySign>> signType(String path, int length, boolean isOdd) {

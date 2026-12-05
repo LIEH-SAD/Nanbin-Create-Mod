@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IBI",
+    "IBI"
+  ],
+  "key": {
+    "I": {
+      "tag": "c:iron_ingots"
+    },
+    "B": {
+      "item": "minecraft:iron_bars"
+    }
+  },
+  "result": { "id": "nanbin:crt_fence_1",
+    "count": 8
+  }
+}

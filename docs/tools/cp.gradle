@@ -1,0 +1,11 @@
+gradle.allprojects { p ->
+	p.tasks.register('printRuntimeCp') {
+		doLast {
+			def ss = p.extensions.findByName('sourceSets')
+			if (ss != null) {
+				new File(p.rootDir, 'docs/tools/cpr.txt').text = ss.getByName('main').runtimeClasspath.asPath
+				println 'WROTE_RT_FOR_' + p.path
+			}
+		}
+	}
+}

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:crt_psd_top_1"
+    }
+  ],
+  "result": { "id": "nanbin:psd_top",
+    "count": 1
+  }
+}

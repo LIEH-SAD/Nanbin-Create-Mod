@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:yellow_tactile_paving"
+    }
+  ],
+  "result": { "id": "nanbin:yellow_tactile_paving_connect",
+    "count": 1
+  }
+}

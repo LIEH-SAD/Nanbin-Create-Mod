@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BIB",
+    "BIB"
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:iron_bars"
+    },
+    "I": {
+      "tag": "c:iron_ingots"
+    }
+  },
+  "result": { "id": "nanbin:crt_apg_cab_fence_old",
+    "count": 8
+  }
+}

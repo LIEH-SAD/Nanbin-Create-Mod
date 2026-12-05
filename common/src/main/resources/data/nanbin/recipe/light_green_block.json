@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:green_block"
+    },
+    {
+      "tag": "c:glowstone_dusts"
+    }
+  ],
+  "result": { "id": "nanbin:light_green_block",
+    "count": 2
+  }
+}

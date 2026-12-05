@@ -16,14 +16,21 @@ import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignMiddle;
 import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignPole;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationInfo1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationInfo1Double;
+import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1;
+import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall2;
 import com.Nanbin.Registry.RegBlock.BlockCRTAPGDoor1;
 import com.Nanbin.Registry.RegBlock.BlockCRTAPGDoor2;
+import com.Nanbin.Registry.RegBlock.BlockCRTPSDDoor1;
+import com.Nanbin.Registry.RegBlock.BlockCRTPSDGlass1;
+import com.Nanbin.Registry.RegBlock.BlockCRTPSDGlassEnd1;
+import com.Nanbin.Registry.RegBlock.BlockCRTPSDTop1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName2;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketBarrier1;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketBarrier2;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketBarrier3;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketMachine1;
+import com.Nanbin.Registry.RegBlock.BlockCRTTicketDisplay1;
 import com.Nanbin.Registry.RegBlock.BlockCRTTicketMachine2;
 import com.Nanbin.Registry.RegBlock.BlockCeiling;
 import com.Nanbin.Registry.RegBlock.BlockCeilingLight;
@@ -171,6 +178,7 @@ public class Blocks {
 	public static final ObjectHolder<Block> NRT_TICKET_1_ENTER;
 	public static final ObjectHolder<Block> NRT_TICKET_1_EXIT;
 	public static final ObjectHolder<Block> CRT_TICKET_MACHINE_1;
+	public static final ObjectHolder<Block> CRT_TICKET_DISPLAY_1;
 	public static final ObjectHolder<Block> CRT_TICKET_MACHINE_2;
 	public static final ObjectHolder<Block> ORDINARY_PSD_CAB_DOOR;
 	public static final ObjectHolder<Block> CRT_PSD_CAB_DOOR;
@@ -179,6 +187,10 @@ public class Blocks {
 	public static final ObjectHolder<Block> CRT_APG_CAB_FENCE_OLD_CONNECT;
 	public static final ObjectHolder<Block> CRT_APG_CAB_DOOR_NEW;
 	public static final ObjectHolder<Block> CRT_APG_GLASS_1;
+	public static final ObjectHolder<Block> CRT_PSD_DOOR_1;
+	public static final ObjectHolder<Block> CRT_PSD_GLASS_1;
+	public static final ObjectHolder<Block> CRT_PSD_GLASS_END_1;
+	public static final ObjectHolder<Block> CRT_PSD_TOP_1;
 	public static final ObjectHolder<Block> CRT_APG_GLASS_2;
 	public static final ObjectHolder<Block> PSD_TOP;
 	public static final ObjectHolder<Block> CRT_PSD_TOP;
@@ -215,6 +227,8 @@ public class Blocks {
 	public static final ObjectHolder<Block> CRT_RAILWAY_SIGN_MIDDLE_COMMON;
 	public static final ObjectHolder<Block> CRT_STATION_INFO_1;
 	public static final ObjectHolder<Block> CRT_STATION_INFO_1_DOUBLE;
+	public static final ObjectHolder<Block> CRT_RAILWAY_SIGN_WALL_1;
+	public static final ObjectHolder<Block> CRT_RAILWAY_SIGN_WALL_2;
 
 	static {
 		CRT_LOGO = item("crt_logo", settings -> new BlockCRTLogo(settings.luminance(LIGHT_10).nonOpaque()), ItemsGroup.CRT);
@@ -317,6 +331,7 @@ public class Blocks {
 		NRT_TICKET_1_ENTER = item("nrt_barrier_entrance_1", settings -> new BlockNRTTicketBarrier1(settings, true), ItemsGroup.NRT);
 		NRT_TICKET_1_EXIT = item("nrt_barrier_exit_1", settings -> new BlockNRTTicketBarrier1(settings, false), ItemsGroup.NRT);
 		CRT_TICKET_MACHINE_1 = item("crt_ticket_machine_1", settings -> new BlockCRTTicketMachine1(settings.nonOpaque()), ItemsGroup.CRT);
+		CRT_TICKET_DISPLAY_1 = item("crt_ticket_display_1", settings -> new BlockCRTTicketDisplay1(settings), ItemsGroup.CRT);
 		CRT_TICKET_MACHINE_2 = item("crt_ticket_machine_2", settings -> new BlockCRTTicketMachine2(settings.nonOpaque()), ItemsGroup.CRT);
 		BUS_TICKET_PROCESSOR = item("bus_ticket_processor", settings -> new BlockBusTicketProcessor(settings), ItemsGroup.CITY_BUILDING_BLOCKS);
 		ORDINARY_PSD_CAB_DOOR = item("ordinary_psd_cab_door", settings -> new BlockOrdinaryPSDCabDoor(settings), ItemsGroup.USING_STATION_BUILDING_BLOCKS);
@@ -326,6 +341,10 @@ public class Blocks {
 		CRT_APG_CAB_FENCE_OLD_CONNECT = item("crt_apg_cab_fence_old_connect", settings -> new BlockCRTCabFenceConnect(settings), ItemsGroup.CRT);
 		CRT_APG_CAB_DOOR_NEW = item("crt_apg_cab_door_new", settings -> new BlockOrdinaryAPGCabDoor(settings), ItemsGroup.CRT);
 		CRT_APG_GLASS_1 = Registry.registerBlock("crt_apg_glass_1", settings -> new BlockCRTAPGGlass1(settings));
+		CRT_PSD_DOOR_1 = Registry.registerBlock("crt_psd_door_1", settings -> new BlockCRTPSDDoor1(settings));
+		CRT_PSD_GLASS_1 = Registry.registerBlock("crt_psd_glass_1", settings -> new BlockCRTPSDGlass1(settings));
+		CRT_PSD_GLASS_END_1 = Registry.registerBlock("crt_psd_glass_end_1", settings -> new BlockCRTPSDGlassEnd1(settings));
+		CRT_PSD_TOP_1 = Registry.registerBlock("crt_psd_top_1", settings -> new BlockCRTPSDTop1(settings));
 		CRT_APG_GLASS_2 = Registry.registerBlock("crt_apg_glass_2", settings -> new BlockCRTAPGGlass2(settings));
 		PSD_TOP = item("psd_top", settings -> new BlockPSDTOP(settings), ItemsGroup.USING_STATION_BUILDING_BLOCKS);
 		CRT_PSD_TOP = Registry.registerBlock("crt_psd_top", settings -> new BlockCRTAPGGlass2(settings));
@@ -361,6 +380,8 @@ public class Blocks {
 		CRT_RAILWAY_SIGN_MIDDLE_COMMON = Registry.registerBlock("crt_railway_sign_middle_common", BlockCRTRailwaySignMiddle::new);
 		CRT_STATION_INFO_1 = item("crt_station_info_1", BlockCRTStationInfo1::new, ItemsGroup.CRT);
 		CRT_STATION_INFO_1_DOUBLE = item("crt_station_info_1_double", BlockCRTStationInfo1Double::new, ItemsGroup.CRT);
+		CRT_RAILWAY_SIGN_WALL_1 = item("crt_railway_sign_wall_1", BlockCRTRailwaySignWall1::new, ItemsGroup.CRT);
+		CRT_RAILWAY_SIGN_WALL_2 = item("crt_railway_sign_wall_2", BlockCRTRailwaySignWall2::new, ItemsGroup.CRT);
 	}
 
 	/**

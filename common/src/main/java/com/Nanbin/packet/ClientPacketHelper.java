@@ -10,6 +10,8 @@ import org.mtr.libraries.it.unimi.dsi.fastutil.objects.ObjectArraySet;
 import org.mtr.client.MinecraftClientData;
 import org.mtr.MTRClient;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -63,12 +65,92 @@ public final class ClientPacketHelper {
 	 */
 	public static void openRailwaySignScreen(BlockPos blockPos) {
 		final net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
-		if (client != null && client.world != null
-				&& client.world.getBlockEntity(blockPos) instanceof com.Nanbin.Registry.RegBlock.BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity) {
-			openRailwaySignEditor(client.currentScreen, blockPos, entity);
-			return;
+		if (client != null && client.player != null && client.world != null) {
+			// ── 防「自己反复弹出」的两道闸（1.21.1 实测问题） ──────────────
+			// 编辑器已开着：服务器再发一次开屏包时不要叠加出第二层界面，
+			// 否则关掉一层后露出另一层，看起来就是「关不掉 / 自动重开」。
+			if (client.currentScreen instanceof com.Nanbin.client.Screen.CRTSignEditorScreen) {
+				return;
+			}
+			// 刚在同一块牌上关过界面：短时间内忽略重开请求。
+			// 根因是原版「使用键」的松键事件被打开中的界面吞掉，关闭后 doItemUse 仍按
+			// 「键按下」继续触发右键 → 服务端再发一次开屏包 → 立刻又打开。
+			if (lastClosedPos != null && lastClosedPos.equals(blockPos)
+					&& System.currentTimeMillis() - lastClosedAt < REOPEN_GUARD_MS) {
+				return;
+			}
+			// 只允许「玩家就在方块旁边」时打开：即便收到残留/异常包，也不会在远处或进入世界时弹窗
+			if (client.player.getBlockPos().getManhattanDistance(blockPos) > 8) {
+				Init.LOGGER.warn("Ignoring CRT sign editor open for far block {} (player at {})", blockPos.toShortString(), client.player.getBlockPos().toShortString());
+				return;
+			}
+			final net.minecraft.block.entity.BlockEntity blockEntity = client.world.getBlockEntity(blockPos);
+
+			// 墙挂牌：整条牌从左端方块定位，数据存左端实体，格数 = 方块数 × 每块格数
+			if (blockEntity instanceof com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1.BlockEntity) {
+				final net.minecraft.block.BlockState state = client.world.getBlockState(blockPos);
+				final BlockPos start = com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1.findStart(client.world, blockPos, state);
+				final net.minecraft.block.entity.BlockEntity startEntity = client.world.getBlockEntity(start);
+				final String layoutJson = startEntity instanceof com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1.BlockEntity wallSign
+						? wallSign.getSignLayout() : "";
+				final int cells = Math.max(1, com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1.collectRun(client.world, start).size()
+						* com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1.CELLS_PER_BLOCK);
+				logOpen("wall", start, cells);
+				// 4.1：完整参考移植的编辑器（三栏 + 元素/预设 tab + 画布拖拽 + 属性面板 + JSON 屏幕）
+				final com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1.BlockEntity wallEntity =
+						startEntity instanceof com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1.BlockEntity found ? found : null;
+				openLayoutEditor(start, layoutJson,
+						wallEntity == null ? null : wallEntity.getSignIds(),
+						wallEntity == null ? null : wallEntity.getSelectedIds());
+				return;
+			}
+
+			// CRT 铁路告示牌：格数 = 方块 length，布局存在自己的方块实体里
+			if (blockEntity instanceof com.Nanbin.Registry.RegBlock.BlockCRTRailwaySign.BlockEntityCRTRailwaySign signEntity
+					&& client.world.getBlockState(blockPos).getBlock() instanceof org.mtr.block.BlockRailwaySign railwaySign) {
+				logOpen("railway_sign", blockPos, railwaySign.length);
+				// 铁路牌的 selectedIds 是「逐格」数组，旧档转换需要合并成一份选择集
+				final org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongAVLTreeSet merged = new org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongAVLTreeSet();
+				final org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongAVLTreeSet[] perCell = signEntity.getSelectedIds();
+				if (perCell != null) {
+					for (final org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongAVLTreeSet cell : perCell) {
+						if (cell != null) {
+							merged.addAll(cell);
+						}
+					}
+				}
+				openLayoutEditor(blockPos, signEntity.getSignLayout(), signEntity.getSignIds(), merged);
+				return;
+			}
 		}
 		org.mtr.packet.ClientPacketHelper.openBlockEntityScreen(blockPos);
+	}
+
+	/**
+	 * 打开 4.1 的完整布局编辑器（{@link com.Nanbin.client.Screen.CRTSignEditorScreen}）。
+	 *
+	 * <p>旧存档没有 {@code crt_sign_layout} 时，用 {@code signIds} + {@code selectedIds}
+	 * 通过 {@link com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignLegacyImporter} 转一份布局；
+	 * 转换结果同时作为保存基线，所以「只打开看一眼、不做任何编辑」不会把旧牌写回成布局模式。</p>
+	 *
+	 * @param signPos      牌面起始方块
+	 * @param layoutJson   方块实体里的布局 JSON（可为空）
+	 * @param signIds      旧格数据的标志 id（可为 null）
+	 * @param selectedIds  旧格数据的数据选择（可为 null）
+	 */
+	private static void openLayoutEditor(BlockPos signPos, String layoutJson, String[] signIds,
+			org.mtr.libraries.it.unimi.dsi.fastutil.longs.LongAVLTreeSet selectedIds) {
+		final com.Nanbin.signage.crt.CRTSignLayout parsed = com.Nanbin.signage.crt.CRTSignLayout.fromJson(layoutJson);
+		final com.Nanbin.signage.crt.CRTSignLayout layout = parsed != null ? parsed
+				: com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignLegacyImporter.convert(signIds, selectedIds, null);
+		// 基线：原本就有布局 → 原 JSON；旧档转换而来 → 转换结果（避免「只看一眼」触发回写）
+		final String baseline = parsed != null ? layoutJson : layout.toJson();
+		final com.Nanbin.client.CRTRailwaySignEditor.editor.CRTSignEditorHostImpl host =
+				new com.Nanbin.client.CRTRailwaySignEditor.editor.CRTSignEditorHostImpl(signPos, baseline);
+		layout.normalizeGeometry(host.getSignCells());
+		final net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+		openScreen(new com.Nanbin.client.Screen.CRTSignEditorScreen(client == null ? null : client.currentScreen,
+				signPos, layout, host.getResolver(), host));
 	}
 
 	/** CRT 铁路告示牌：数据直接改方块实体里的活数组，保存时整块发回服务端。 */
@@ -82,6 +164,55 @@ public final class ClientPacketHelper {
 		final List<LongAVLTreeSet> selectedIds = new ArrayList<>(Arrays.asList(entity.getSelectedIds()));
 		com.Nanbin.mapping.PlatformHolder.get().openRailwaySignEditor(parent, blockPos, signIdArray.length, signIds, selectedIds, entity.getRouteNumbers(), () ->
 				Registry.sendPacketToServer(new org.mtr.packet.PacketUpdateRailwaySignConfig(blockPos, selectedIds.toArray(new LongAVLTreeSet[0]), signIds[0])));
+	}
+
+
+	/**
+	 * 记录编辑器打开来源。若日志里在没有交互的情况下出现这一行，
+	 * 看 caller= 后面的三帧即可定位是谁在发打开包。
+	 */
+	/** 关闭界面后的重开封禁时长（毫秒）：足够覆盖原版「使用键」的重复触发节奏，又不会影响正常再次右键。 */
+	private static final long REOPEN_GUARD_MS = 450L;
+	/** 最近关闭编辑器的方块位置与时刻。 */
+	@Nullable
+	private static BlockPos lastClosedPos;
+	private static long lastClosedAt;
+
+	/**
+	 * 由编辑器在 {@code close()} 里调用：记下关闭位置，并复位原版的「使用」键状态。
+	 *
+	 * <p><b>为什么要复位按键：</b>界面打开期间原版不会更新按键绑定，玩家松手时的
+	 * key-up 事件被界面吞掉，{@code GameOptions.useKey} 会一直停留在「按下」状态；
+	 * 界面一关，{@code MinecraftClient.doItemUse()} 立刻又判定为右键，
+	 * 服务端收到新的交互 → 再发一次开屏包 → 编辑器瞬间重开（实测 13s / 23s 间隔即界面停留时长）。</p>
+	 *
+	 * @param signPos 刚关闭的那块牌（可为 null）
+	 */
+	public static void notifyEditorClosed(@Nullable BlockPos signPos) {
+		lastClosedPos = signPos == null ? null : signPos.toImmutable();
+		lastClosedAt = System.currentTimeMillis();
+		try {
+			final net.minecraft.client.MinecraftClient client = net.minecraft.client.MinecraftClient.getInstance();
+			if (client != null) {
+				client.options.useKey.setPressed(false);
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+	private static void logOpen(String kind, BlockPos blockPos, int cells) {
+		try {
+			final StackTraceElement[] stack = new Throwable().getStackTrace();
+			final StringBuilder caller = new StringBuilder();
+			for (int i = 2; i < Math.min(stack.length, 5); i++) {
+				if (caller.length() > 0) {
+					caller.append(" <- ");
+				}
+				caller.append(stack[i].getClassName()).append('.').append(stack[i].getMethodName());
+			}
+			Init.LOGGER.info("Opening CRT sign editor ({}) at {} cells={} caller={}", kind, blockPos.toShortString(), cells, caller);
+		} catch (Throwable ignored) {
+		}
 	}
 
 	public static void openRoadNameScreen(BlockPos blockPos, String[] texts) {

@@ -3,6 +3,7 @@ package com.Nanbin.mixin;
 import com.Nanbin.Init;
 import com.Nanbin.client.Drawing.SignTextStyleConfig;
 import com.Nanbin.client.JavaScriptSupport.JSSignLoader;
+import com.Nanbin.signage.crt.CRTSignPaddingConfig;
 import net.minecraft.util.Identifier;
 import org.mtr.core.serializer.JsonReader;
 import org.mtr.config.Config;
@@ -45,6 +46,9 @@ public class CustomResourceLoaderMixin {
 
 	@Inject(method = "reload", at = @At("RETURN"), remap = false)
 	private static void nanbin$addCustomSigns(CallbackInfo ci) {
+		// 本模组自用：先解析 signs.json 的 defaults / signs[].padding 内边距配置。
+		// 放在最前面，即使下面 MTR 的字段反射失败，内边距配置也已经读到；MTR 完全看不见这些新键。
+		nanbin$reloadPaddingConfig();
 		try {
 			final List<SignResource> signs = findSignResourceField(Collection.class);
 			final Map<String, SignResource> signsCache = findSignResourceField(Map.class);
@@ -78,6 +82,22 @@ public class CustomResourceLoaderMixin {
 			JSSignLoader.reload();
 		} catch (ReflectiveOperationException | RuntimeException e) {
 			throw new RuntimeException("Failed to register Nanbin custom railway signs", e);
+		}
+	}
+
+	/** 读取 signs.json 的内边距配置（只读 defaults / signs[].padding，不改动 MTR 既有键）。 */
+	private static void nanbin$reloadPaddingConfig() {
+		try {
+			ResourceManagerHelper.readAllResources(CUSTOM_SIGNS_ID, inputStream -> {
+				try {
+					// MTR 是影子 gson：先转字符串，交给本 mod 的 gson 解析
+					CRTSignPaddingConfig.parseJson(String.valueOf(Config.readResource(inputStream)));
+				} catch (Exception e) {
+					CRTSignPaddingConfig.fail(e);
+				}
+			});
+		} catch (RuntimeException e) {
+			CRTSignPaddingConfig.fail(e);
 		}
 	}
 

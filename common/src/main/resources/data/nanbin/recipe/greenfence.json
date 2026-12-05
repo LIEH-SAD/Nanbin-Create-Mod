@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:metalfence"
+    },
+    {
+      "tag": "c:green_dyes"
+    }
+  ],
+  "result": { "id": "nanbin:greenfence",
+    "count": 2
+  }
+}

@@ -102,8 +102,12 @@ public class RenderCRTRailwaySign extends BlockEntityRendererExtension<BlockCRTR
 		if (signIds == null || signIds.length != blockRailwaySign.length) {
 			return;
 		}
-		// 整块全空时不渲染（MTR 4.1 自己的渲染器也会在这种情况下画不出东西）
-		if (allCellsEmpty(signIds)) {
+		// 自由布局优先：编辑器保存过 crt_sign_layout 时整块牌按布局渲染
+		final com.Nanbin.signage.crt.CRTSignLayout layout =
+				com.Nanbin.signage.crt.CRTSignLayout.fromJson(entity.getSignLayout());
+		final boolean hasLayout = layout != null && !layout.isBlank();
+		// 整块全空且没有布局时不渲染（MTR 4.1 自己的渲染器也会在这种情况下画不出东西）
+		if (!hasLayout && allCellsEmpty(signIds)) {
 			return;
 		}
 
@@ -114,6 +118,17 @@ public class RenderCRTRailwaySign extends BlockEntityRendererExtension<BlockCRTR
 		Drawing.rotateYDegrees(matrixStack, -DirectionHelper.asRotation(facing));
 		Drawing.rotateZDegrees(matrixStack, 180);
 		matrixStack.translate(blockRailwaySign.getXStart() / 16.0F - 0.5F, -0.53125, -0.0625F - IGui.SMALL_OFFSET);
+
+		if (hasLayout) {
+			try {
+				CRTSignLayoutRenderer.render(matrixStack, vertexConsumerProvider, blockRailwaySign.length * SIGN_SIZE, SIGN_SIZE,
+						layout, facing, blockRailwaySign.length, pos, light);
+			} catch (Exception e) {
+				com.Nanbin.Init.LOGGER.error("[RenderCRTRailwaySign] 布局绘制失败 at {}", pos.toShortString(), e);
+			}
+			matrixStack.pop();
+			return;
+		}
 
 		final String styleScriptId = JSSignConfig.getStyleScriptId(signIds);
 		if (styleScriptId != null) {

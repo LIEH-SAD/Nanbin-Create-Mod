@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BBB",
+    "BDB",
+    "BBB"
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:stone"
+    },
+    "D": {
+      "tag": "c:white_dyes"
+    }
+  },
+  "result": { "id": "nanbin:white_block",
+    "count": 8
+  }
+}

@@ -113,6 +113,10 @@ public class NanbinUIScreen extends Screen {
 	 * 按顺序加入一个文本框类型的配置项（label 为 null 时文本框占满整行）。
 	 * 只能在 {@link #buildComponents()} 之后调用（需要已初始化的文本渲染器）。
 	 */
+	public NanbinUISelectButtonItem addSelectButton(MutableText label, java.util.function.BooleanSupplier selected, Runnable onClick) {
+		return addComponent(new NanbinUISelectButtonItem(label, selected, onClick));
+	}
+
 	public NanbinUITextFieldItem addTextField(MutableText label, String value, int maxLength) {
 		return addComponent(new NanbinUITextFieldItem(this, label, value, maxLength));
 	}

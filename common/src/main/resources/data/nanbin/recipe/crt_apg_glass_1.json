@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:crt_apg_door_1"
+    }
+  ],
+  "result": { "id": "nanbin:crt_apg_glass_1",
+    "count": 1
+  }
+}

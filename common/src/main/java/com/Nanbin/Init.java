@@ -16,6 +16,7 @@ import com.Nanbin.packet.PacketOpenTicketMachineScreen;
 import com.Nanbin.packet.PacketSyncCustomBalance;
 import com.Nanbin.packet.PacketUpdateBusTicketProcessor;
 import com.Nanbin.packet.PacketUpdateRoadNameData;
+import com.Nanbin.packet.PacketUpdateCRTSignLayout;
 import com.Nanbin.packet.PacketUpdateRouteNameCell;
 import com.Nanbin.packet.PacketUpdateStationInfoData;
 import com.Nanbin.packet.PacketUpdateStationInfoSignData;
@@ -33,7 +34,7 @@ public final class Init {
 	public static final String MOD_NAME = "Nanbin Create Mod";
 	public static final Logger LOGGER = LogManager.getLogger(MOD_NAME);
 	public static final String VERSION = "3.1";
-	public static final String VERSION_DATA = "261024";
+	public static final String VERSION_DATA = "261205";
 	public static boolean IS_TEST_VERSION = true;
 	public static final String DESIGNED_MTR_VERSION = Keys.MOD_VERSION;
 	public static final String FINAL_VERSION = VERSION + "." + VERSION_DATA + "+MTR" + DESIGNED_MTR_VERSION;
@@ -64,16 +65,6 @@ public final class Init {
 		LOGGER.info("Nanbin Create Mod has successfully registered in {} ms.", System.currentTimeMillis() - startTime);
 	}
 
-	/**
-	 * 注册自定义网络包（复用 MTR 的包通道，按类名查表）。
-	 * <p>
-	 * <b>相对 4.0 少了一个 {@code PacketUpdateCustomColor}：</b>那个包在源项目里就是死代码
-	 * ——只有 {@code Init} 里的一行注册，没有任何发送方，它的唯一消费方
-	 * {@code Registry/RegBlock/base/BlockCustomColorBase} 也没有任何方块继承，
-	 * 而 {@code BlockCustomColorBase} 自己又只引用自己（同组的 {@code util/TextureGenerator}、
-	 * {@code base/BlockRoadNameBase} 同样是零引用）。这些类在 4.0 就不可达，
-	 * 照搬只会带进一堆永不执行的代码，所以本移植不再引入。
-	 */
 	private static void registerPackets() {
 		Registry.registerPacket(PacketOpenBlockEntityScreen.class, PacketOpenBlockEntityScreen::new);
 		Registry.registerPacket(PacketOpenCRTPlatformScreen.class, PacketOpenCRTPlatformScreen::new);
@@ -85,6 +76,7 @@ public final class Init {
 		Registry.registerPacket(PacketSyncCustomBalance.class, PacketSyncCustomBalance::new);
 		Registry.registerPacket(PacketUpdateBusTicketProcessor.class, PacketUpdateBusTicketProcessor::new);
 		Registry.registerPacket(PacketUpdateRoadNameData.class, PacketUpdateRoadNameData::new);
+		Registry.registerPacket(PacketUpdateCRTSignLayout.class, PacketUpdateCRTSignLayout::new);
 		Registry.registerPacket(PacketUpdateTrainArrival.class, PacketUpdateTrainArrival::new);
 		Registry.registerPacket(PacketUpdateStationInfoData.class, PacketUpdateStationInfoData::new);
 		Registry.registerPacket(PacketUpdateStationInfoSignData.class, PacketUpdateStationInfoSignData::new);

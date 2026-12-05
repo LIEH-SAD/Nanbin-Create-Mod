@@ -2,7 +2,10 @@ package com.Nanbin.client.Render;
 
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.Drawing.FontRenderUtils;
+import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.SignTextStyleConfig;
+import com.Nanbin.client.JavaScriptSupport.JSDrawSink;
+import org.mtr.client.IDrawing;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
@@ -13,6 +16,8 @@ import org.mtr.render.QueuedRenderLayer;
 import org.mtr.render.StoredMatrixTransformations;
 import org.mtr.tool.Drawing;
 import org.mtr.tool.GuiHelper;
+
+import org.jetbrains.annotations.Nullable;
 
 import java.awt.Color;
 import java.util.ArrayList;
@@ -72,6 +77,81 @@ public final class SignDrawing {
 				scheduleTexture(storedMatrixTransformations, texture, priority, QueuedRenderLayer.LIGHT_TRANSLUCENT, x, y, width, height, u1, v1, u2, v2, color, light);
 	}
 
+	/**
+	 * 离屏烘焙画布（把 {@link JSDrawSink} 当成 QuadSink 用）。
+	 *
+	 * <p><b>为什么需要它：</b>JS 整牌样式有两条完全不同的绘制路径——</p>
+	 * <ul>
+	 *   <li><b>世界渲染</b>：有真实的 {@link StoredMatrixTransformations}，
+	 *       走 {@link #deferred} 把四边形排进 MTR 的渲染队列；</li>
+	 *   <li><b>离屏烘焙</b>（编辑器预览 / 世界渲染的 JS 样式贴图）：没有世界矩阵，
+	 *       当前正处于 {@code JSSignTextureBaker} 的画布会话里，
+	 *       必须直接画进 {@link JSDrawSink}。</li>
+	 * </ul>
+	 * 以前这两条路混用了同一个入口，烘焙时会带着 null 矩阵去排队，
+	 * 于是 {@code MainRenderer} 真正执行回调时 NPE（见 crash-2026-12-05_13.25.11）。
+	 * 现在由 {@link com.Nanbin.client.JavaScriptSupport.JSDrawContext} 按
+	 * 「有没有画布会话」分流，本方法是那条分流的目标。
+	 */
+	public static QuadSink canvas(@Nullable JSDrawSink sink) {
+		return (texture, x, y, width, height, u1, v1, u2, v2, color, light, priority) -> {
+			if (sink == null || width <= 0.0F || height <= 0.0F) {
+				return;
+			}
+			// 镜像贴图在 MTR 里用 u1 > u2 表示；画布侧有对应入口
+			if (u1 > u2) {
+				sink.drawTextureFlipped(texture, x, y, width, height, color);
+			} else {
+				sink.drawTexture(texture, x, y, width, height, color);
+			}
+		};
+	}
+
+	/** 已报告过「null 矩阵」的调用点（同一处只警告一次，避免每帧刷屏）。 */
+	private static final java.util.Set<String> REPORTED_NULL_MATRIX = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+	/**
+	 * null 矩阵兜底：跳过这次延后绘制并只警告一次。
+	 *
+	 * <p>这<b>不是</b>正常路径——正常情况下离屏烘焙会走 {@link #canvas}，
+	 * 世界渲染一定有矩阵。走到这里说明又有人把 null 传进了世界渲染入口，
+	 * 跳过只是防止崩溃，真正的问题要按日志里的堆栈去修调用点。</p>
+	 */
+	private static void reportNullMatrix(String caller) {
+		if (REPORTED_NULL_MATRIX.add(caller)) {
+			com.Nanbin.Init.LOGGER.warn("SignDrawing.{} called with a null StoredMatrixTransformations; the quad is skipped. "
+					+ "Off-screen baking must draw into JSDrawSink (SignDrawing.canvas) instead of the deferred world queue.",
+					caller, new Throwable("null matrix call site"));
+		}
+	}
+
+	/**
+	 * 世界空间 sink：把牌面贴图画进**实体顶点格式的自发光层**（牌面底色/图标/文字同层）。
+	 *
+	 * <p><b>为什么不能在世界里用 {@link #immediate}：</b>那个 sink 绑定的是
+	 * {@code GuiHelper.getGuiTexturedRenderType} —— GUI 纹理管线。把一张 3072×256 的烘焙贴图
+	 * 铺到世界平面上时，GUI 管线的采样/混合会把「1~2px 细笔画 + 抗锯齿边缘」抹平，
+	 * 而大色块（图标、底色）仍然可见。表现就是「同一张贴图，图标在、文字消失」。</p>
+	 *
+	 * <p>本 sink 用 {@link CrtRenderLayers#emissive}（{@code entity_translucent_emissive}）：
+	 * 实体顶点格式（pos/color/uv0/uv1/uv2/normal）、不做 mix_light、半透明混合、写深度，
+	 * 与项目里所有世界侧牌面绘制保持同一条管线；顶点颜色与贴图 1:1 相乘，
+	 * 因此细笔画的边缘会按贴图原样保留。</p>
+	 *
+	 * @param facing 牌面朝向（{@code IDrawing} 按它写法线，决定朝向光与面朝向）
+	 */
+	public static QuadSink world(net.minecraft.client.util.math.MatrixStack matrixStack,
+			VertexConsumerProvider vertexConsumerProvider, Direction facing) {
+		return (texture, x, y, width, height, u1, v1, u2, v2, color, light, priority) -> {
+			if (width <= 0.0F || height <= 0.0F) {
+				return;
+			}
+			final VertexConsumer vertexConsumer = vertexConsumerProvider.getBuffer(CrtRenderLayers.emissive(texture));
+			IDrawing.drawTexture(matrixStack, vertexConsumer, x, y, width, height, u1, v1, u2, v2,
+					facing == null ? Direction.UP : facing, color, light);
+		};
+	}
+
 	/** 立即绘制（GUI 预览）。 */
 	public static QuadSink immediate(net.minecraft.client.util.math.MatrixStack matrixStack, VertexConsumerProvider vertexConsumerProvider) {
 		return (texture, x, y, width, height, u1, v1, u2, v2, color, light, priority) -> {
@@ -103,6 +183,10 @@ public final class SignDrawing {
 		if (width <= 0 || height <= 0) {
 			return;
 		}
+		if (storedMatrixTransformations == null) {
+			reportNullMatrix("scheduleTexture");
+			return;
+		}
 		MainRenderer.scheduleRender(texture, priority, queuedRenderLayer, (matrixStack, vertexConsumer, offset) -> {
 			storedMatrixTransformations.transform(matrixStack, offset);
 			new Drawing(matrixStack, vertexConsumer)
@@ -130,6 +214,10 @@ public final class SignDrawing {
 		final float dy = y2 - y1;
 		final float length = (float) Math.sqrt(dx * dx + dy * dy);
 		if (length <= 1.0E-4F || thickness <= 0) {
+			return;
+		}
+		if (storedMatrixTransformations == null) {
+			reportNullMatrix("scheduleLine");
 			return;
 		}
 		final float angle = (float) Math.atan2(dy, dx);

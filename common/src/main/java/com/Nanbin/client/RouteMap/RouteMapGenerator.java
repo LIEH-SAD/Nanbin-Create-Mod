@@ -155,6 +155,244 @@ public class RouteMapGenerator {
 		return mainSegment.trim();
 	}
 
+	/**
+	 * 圆徽编号清洗：MTR 的编号字段为空时会退回线路名（「1号线」「8线」），这里剥掉「号线／线」后缀。
+	 * <p>
+	 * 只有「剥掉后缀后剩余部分里还有 ASCII 字母/数字」时才剥 —— 否则「环线」会被截成「环」。
+	 * 「1号线」→「1」、「8线」→「8」、「S1号线」→「S1」、「宝山1号线」→「宝山1」、「环线」→「环线」。
+	 * </p>
+	 */
+	public static String cleanRouteNumber(String routeNumber) {
+		if (routeNumber == null) {
+			return "";
+		}
+		final String trimmed = routeNumber.trim();
+		final String stripped;
+		if (trimmed.length() > 2 && trimmed.endsWith("号线")) {
+			stripped = trimmed.substring(0, trimmed.length() - 2).trim();
+		} else if (trimmed.length() > 1 && trimmed.endsWith("线")) {
+			stripped = trimmed.substring(0, trimmed.length() - 1).trim();
+		} else {
+			return trimmed;
+		}
+		return stripped.isEmpty() || !hasAsciiAlphanumeric(stripped) ? trimmed : stripped;
+	}
+
+	/** 是否含 ASCII 字母或数字（判断线路名里是否真的带编号）。 */
+	private static boolean hasAsciiAlphanumeric(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			final char character = value.charAt(i);
+			if ((character >= '0' && character <= '9') || (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** 按 id 取完整 Route：routeIdMap 由 Data.sync 重建，可能短暂缺项，未命中时再遍历 data.routes 兜底。 */
+	private static Route routeById(long routeId) {
+		final MinecraftClientData clientData = MinecraftClientData.getInstance();
+		final Route fromIdMap = clientData.routeIdMap.get(routeId);
+		if (fromIdMap != null) {
+			return fromIdMap;
+		}
+		for (final Route route : clientData.routes) {
+			if (route.getId() == routeId) {
+				return route;
+			}
+		}
+		return null;
+	}
+
+	/** 真实编号：字段为空时返回空串，由调用方继续走下一级（绝不用线路名覆盖手上的真实编号）。 */
+	private static String realRouteNumber(Route route) {
+		if (route == null) {
+			return "";
+		}
+		final String number = route.getRouteNumber();
+		return number == null ? "" : number.trim();
+	}
+
+	/** 按 id 取真实编号；数据未同步时返回空串，由调用方继续走下一级。 */
+	public static String routeNumberById(long routeId) {
+		return realRouteNumber(routeById(routeId));
+	}
+
+	/**
+	 * 按颜色取真实编号（换乘圆徽用）：同色线路可能不止一条，必须取第一个「真的有编号」的，
+	 * 不能拿到第一条就收工。颜色比较忽略 alpha，与渲染器的线路色比较保持一致。
+	 */
+	public static String routeNumberByColor(int color) {
+		for (final Route route : MinecraftClientData.getInstance().routes) {
+			if ((route.getColor() & 0xFFFFFF) == (color & 0xFFFFFF)) {
+				final String number = realRouteNumber(route);
+				if (!number.isEmpty()) {
+					return number;
+				}
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * 站台关联线路的真实编号：先找同色线路，再退到该站台的任意线路。
+	 * 用于 routeIdMap 尚未同步、但 platform.routes 已经带着服务端编号的那一小段时间。
+	 */
+	public static String routeNumberForPlatform(Platform platform, int preferredColor) {
+		if (platform == null || platform.routes == null) {
+			return "";
+		}
+		for (final Route route : platform.routes) {
+			if ((route.getColor() & 0xFFFFFF) == (preferredColor & 0xFFFFFF)) {
+				final String number = realRouteNumber(route);
+				if (!number.isEmpty()) {
+					return number;
+				}
+			}
+		}
+		for (final Route route : platform.routes) {
+			final String number = realRouteNumber(route);
+			if (!number.isEmpty()) {
+				return number;
+			}
+		}
+		return "";
+	}
+
+	/**
+	 * 吊板线路图的线路编号：严格只用 MTR 数据（线路 id → 同色线路）。
+	 * MTR 里没填线路编号时返回空串 —— 不按线路名推测，圆徽宁可不显示数字。
+	 */
+	public static String resolveLineNumber(long routeId, int color) {
+		final String fromId = routeNumberById(routeId);
+		return fromId.isEmpty() ? routeNumberByColor(color) : fromId;
+	}
+
+	/**
+	 * 吊板门上方站牌所需的显示数据，全部由站台 ID 解析（数据源与 RenderCRTStationName1 同源）。
+	 *
+	 * @param previousStationName 线路上一站名，线路首站（非环线）时为 null
+	 * @param nextStationName     线路下一站名，线路末站（非环线）时为 null
+	 * @param lineColor           线路颜色；无线路数据时回退为站色
+	 */
+	public static final class PSDStationData {
+
+		private final String stationName;
+		private final String previousStationName;
+		private final String nextStationName;
+		private final String routeNumber;
+		private final String stationNumber;
+		private final int lineColor;
+
+		public PSDStationData(String stationName, String previousStationName, String nextStationName, String routeNumber, String stationNumber, int lineColor) {
+			this.stationName = stationName;
+			this.previousStationName = previousStationName;
+			this.nextStationName = nextStationName;
+			this.routeNumber = routeNumber;
+			this.stationNumber = stationNumber;
+			this.lineColor = lineColor;
+		}
+
+		public String stationName() {
+			return stationName;
+		}
+
+		public String previousStationName() {
+			return previousStationName;
+		}
+
+		public String nextStationName() {
+			return nextStationName;
+		}
+
+		public String routeNumber() {
+			return routeNumber;
+		}
+
+		public String stationNumber() {
+			return stationNumber;
+		}
+
+		public int lineColor() {
+			return lineColor;
+		}
+	}
+
+	/**
+	 * 解析吊板门上方站牌所需数据。站名/车站编号取自站台与所属车站，
+	 * 前/后一站取自 platformId 所在 simplifiedRoute 的前后索引（环线首尾相接）。
+	 *
+	 * @return 站台不存在时返回 null（渲染器据此不绘制站牌）
+	 */
+	public static PSDStationData resolvePSDStationData(long platformId) {
+		if (platformId == 0) {
+			return null;
+		}
+		try {
+			final MinecraftClientData clientData = MinecraftClientData.getInstance();
+			final Platform platform = clientData.platformIdMap.get(platformId);
+			if (platform == null) {
+				return null;
+			}
+
+			final Station station = platform.area;
+			final String stationName = station == null ? "" : station.getName();
+			final String stationNumber = platform.getName() == null ? "" : platform.getName();
+			String previousStationName = null;
+			String nextStationName = null;
+			String routeNumber = "";
+			boolean hasRealNumber = false;
+			int lineColor = station == null ? 0 : station.getColor();
+
+			for (final SimplifiedRoute simplifiedRoute : clientData.simplifiedRoutes) {
+				final int index = simplifiedRoute.getPlatformIndex(platformId);
+				if (index < 0) {
+					continue;
+				}
+
+				lineColor = simplifiedRoute.getColor();
+				// 严格只用 MTR 数据：不按线路名推测编号
+				routeNumber = "";
+				final boolean circular = simplifiedRoute.getCircularState() != Route.CircularState.NONE;
+				final int stationCount = simplifiedRoute.getPlatforms().size();
+
+				if (index > 0) {
+					previousStationName = simplifiedRoute.getPlatforms().get(index - 1).getStationName();
+				} else if (index == 0 && circular && stationCount > 0) {
+					// 环线：首站的前一站是末站
+					previousStationName = simplifiedRoute.getPlatforms().get(stationCount - 1).getStationName();
+				}
+
+				if (index + 1 < stationCount) {
+					nextStationName = simplifiedRoute.getPlatforms().get(index + 1).getStationName();
+				} else if (circular && stationCount > 0) {
+					// 环线：末站的后一站是首站
+					nextStationName = simplifiedRoute.getPlatforms().get(0).getStationName();
+				}
+
+				// 按线路 id 取 MTR 真实编号
+				final String realNumber = routeNumberById(simplifiedRoute.getId());
+				if (!realNumber.isEmpty()) {
+					routeNumber = realNumber;
+					hasRealNumber = true;
+				}
+				break;
+			}
+
+			// 兜底：routeIdMap/data.routes 尚未同步时，用 platform.routes 里真实的线路编号字段
+			if (!hasRealNumber) {
+				final String fallbackNumber = routeNumberForPlatform(platform, lineColor);
+				if (!fallbackNumber.isEmpty()) {
+					routeNumber = fallbackNumber;
+				}
+			}
+
+			return new PSDStationData(stationName, previousStationName, nextStationName, routeNumber, stationNumber, lineColor);
+		} catch (Exception e) {
+			InitClient.LOGGER.error("RouteMapGenerator: Error resolving PSD sign data for platform {}", platformId, e);
+			return null;
+		}
+	}
 	public record ResolvedRouteData(int themeColor, int routeColor, String routeNumber) {
 	}
 

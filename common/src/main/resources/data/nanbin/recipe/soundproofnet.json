@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:soundproofnet_base"
+    }
+  ],
+  "result": { "id": "nanbin:soundproofnet",
+    "count": 1
+  }
+}

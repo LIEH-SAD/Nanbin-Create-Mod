@@ -164,7 +164,7 @@ public final class StationInfoBandRenderer {
 	}
 
 	/** 在给定左上角 (x, y) 以 scale 绘制文本块。leftAlign=true 左对齐到 x；rightAlign=true 右对齐到 x；否则在 zoneWidth 内居中。 */
-	private static void drawTextBlock(Graphics2D g, TextBlock block, int x, int y, float scale, float zoneWidth) {
+	static void drawTextBlock(Graphics2D g, TextBlock block, int x, int y, float scale, float zoneWidth) {
 		if (!block.hasCjk && block.latinLines.isEmpty()) {
 			return;
 		}
@@ -237,6 +237,78 @@ public final class StationInfoBandRenderer {
 		return new TextBlock(cjk, cjkF, latinF, latinLines, color, cjkWidth, width, height, gap, hasCjk, leftAlign, rightAlign);
 	}
 
+	/**
+	 * 吊板（门牌 / 线路图）专用重载：中文行与拉丁行分别使用调用方指定的两个字体。
+	 * <p>
+	 * 4.1 的 {@link #render} 只用一种字体，但吊板需要「思源黑体中文 + Source Sans 3 拉丁」混排，
+	 * 所以这里保留 4.0 {@code CRTStationInfoBandRenderer} 的双字体语义与逐行排版算法，
+	 * 供 {@link PSDCRTStationSignRenderer} 与 {@link FasciaCRTRouteMapRenderer} 使用，
+	 * 保证 4.1 与 4.0 的吊板画面完全一致。
+	 */
+	static TextBlock buildTextBlock(String text, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, float gapRatio, Color color, float resolutionScale, int wrapMaxWidthPx, boolean leftAlign, boolean rightAlign) {
+		final String[] segments = text.split("\\|", -1);
+		final StringBuilder cjkBuilder = new StringBuilder();
+		final StringBuilder latinBuilder = new StringBuilder();
+		for (final String segment : segments) {
+			if (segment.isEmpty()) {
+				continue;
+			}
+			if (FontRenderUtils.containsCjk(segment)) {
+				cjkBuilder.append(segment);
+			} else {
+				if (latinBuilder.length() > 0) {
+					latinBuilder.append(' ');
+				}
+				latinBuilder.append(segment);
+			}
+		}
+		final String cjk = cjkBuilder.toString();
+		final String latin = latinBuilder.toString();
+		final boolean hasCjk = cjk.length() > 0;
+		final boolean hasLatin = latin.length() > 0;
+		if (!hasCjk && !hasLatin) {
+			return new TextBlock("", cjkFont(rawFont, fontSize, resolutionScale), latinFont(latinRawFont == null ? rawFont : latinRawFont, fontSize, latinFontRatio, resolutionScale), Collections.emptyList(), color, 0, 0, 0, 0, false, leftAlign, rightAlign);
+		}
+
+		final Font cjkF = cjkFont(rawFont, fontSize, resolutionScale);
+		final Font latinF = latinFont(latinRawFont == null ? rawFont : latinRawFont, fontSize, latinFontRatio, resolutionScale);
+		final List<String> latinLines = hasLatin ? wrapLatinForBand(latin, latinF, wrapMaxWidthPx) : Collections.emptyList();
+
+		final int cjkW = hasCjk ? FontRenderUtils.getStringWidth(cjk, cjkF) : 0;
+		int latinMaxW = 0;
+		for (final String line : latinLines) {
+			latinMaxW = Math.max(latinMaxW, FontRenderUtils.getStringWidth(line, latinF));
+		}
+		final int gap = hasCjk && hasLatin ? Math.max(0, Math.round(fontSize * gapRatio * resolutionScale)) : 0;
+		final int width = Math.max(cjkW, latinMaxW);
+		final int height = (hasCjk ? FontRenderUtils.getFontHeight(cjkF) : 0) + gap + (hasLatin ? FontRenderUtils.getFontHeight(latinF) * latinLines.size() : 0);
+		return new TextBlock(cjk, cjkF, latinF, latinLines, color, cjkW, width, height, gap, hasCjk, leftAlign, rightAlign);
+	}
+
+	/** 4.0 的贪心折行：单词放不下就另起一行（单行不够时把余下内容全塞进第二行，最多两行）。 */
+	private static List<String> wrapLatinForBand(String text, Font font, int maxWidth) {
+		final List<String> lines = new ArrayList<>();
+		if (text == null || text.trim().isEmpty()) {
+			return lines;
+		}
+		final String[] words = text.trim().split("\\s+");
+		final int limit = Math.max(1, maxWidth);
+		StringBuilder current = new StringBuilder();
+		for (final String word : words) {
+			final String candidate = current.length() == 0 ? word : current + " " + word;
+			if (current.length() > 0 && FontRenderUtils.getStringWidth(candidate, font) > limit) {
+				lines.add(current.toString());
+				current = new StringBuilder(word);
+			} else {
+				current = new StringBuilder(candidate);
+			}
+		}
+		if (current.length() > 0) {
+			lines.add(current.toString());
+		}
+		return lines;
+	}
+
 	private static Font cjkFont(Font rawFont, int fontSize, float resolutionScale) {
 		return rawFont.deriveFont(Font.PLAIN, Math.max(1, Math.round(fontSize * resolutionScale)));
 	}
@@ -273,7 +345,7 @@ public final class StationInfoBandRenderer {
 	}
 
 	/** 文本块数据：CJK 单行 + 拉丁多行，颜色统一，含整体测量尺寸。 */
-	private static final class TextBlock {
+	static final class TextBlock {
 		final String cjk;
 		final Font cjkFont;
 		final Font latinFont;

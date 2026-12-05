@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:pink_block"
+    }
+  ],
+  "result": { "id": "nanbin:crt_pink_wall_block",
+    "count": 1
+  }
+}

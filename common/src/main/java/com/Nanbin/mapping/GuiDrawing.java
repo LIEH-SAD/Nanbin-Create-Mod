@@ -63,6 +63,15 @@ public final class GuiDrawing {
 	public void finishDrawingRectangle() {
 	}
 
+	/**
+	 * 浮点矩形重载：导视牌编辑器的画布按设计像素（浮点）布局，
+	 * 1.20.1 的 GUI 映射层本来就有这一重载，4.1 只暴露整数版，这里补回来，
+	 * 避免编辑器里到处手动 Math.round。
+	 */
+	public void drawRectangle(float x1, float y1, float x2, float y2, int color) {
+		drawRectangle(Math.round(x1), Math.round(y1), Math.round(x2), Math.round(y2), color);
+	}
+
 	public void drawRectangle(int x1, int y1, int x2, int y2, int color) {
 		context.fill(x1, y1, x2, y2, color);
 	}

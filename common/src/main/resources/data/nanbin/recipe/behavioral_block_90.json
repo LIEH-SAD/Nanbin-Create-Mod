@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:behavioral_block"
+    }
+  ],
+  "result": { "id": "nanbin:behavioral_block_90",
+    "count": 1
+  }
+}

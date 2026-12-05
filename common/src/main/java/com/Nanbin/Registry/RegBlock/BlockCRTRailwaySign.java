@@ -21,6 +21,8 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.state.property.Properties;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.shape.VoxelShape;
@@ -62,6 +64,30 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 	@Override
 	public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
 		return new BlockEntityCRTRailwaySign(length, isOdd, pos, state);
+	}
+
+	/**
+	 * 手持刷子右键告示牌端部：打开本项目的 CRT 导视编辑器。
+	 * 4.1 的 BlockRailwaySign 自己的 onUse 会发 MTR 的打开包，客户端弹的是 MTR 的 elementa 界面（没有自由布局能力）。
+	 * 这里在「刷子 + 点正面/背面」时改成发本项目的 PacketOpenBlockEntityScreen，其余情况仍交给父类。
+	 */
+	@Override
+	protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, BlockHitResult hit) {
+		// 打开包只能由服务端发（客户端预测路径里 player 是 ClientPlayerEntity，不能强转）
+		if (world.isClient) {
+			return super.onUse(state, world, pos, player, hit);
+		}
+		final Direction facing = IBlock.getStatePropertySafe(state, Properties.HORIZONTAL_FACING);
+		final Direction hitSide = hit.getSide();
+		if (hitSide == facing || hitSide == facing.getOpposite()) {
+			final BlockPos checkPos = findEndWithDirectionCRT(world, pos, hitSide.getOpposite(), false);
+			if (checkPos != null) {
+				return IBlock.checkHoldingBrush(world, player, () -> com.Nanbin.mapping.Registry.sendPacketToClient(
+						(net.minecraft.server.network.ServerPlayerEntity) player,
+						new com.Nanbin.packet.PacketOpenBlockEntityScreen(checkPos)));
+			}
+		}
+		return super.onUse(state, world, pos, player, hit);
 	}
 
 	/**
@@ -202,6 +228,10 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 		 */
 		private final Long2ObjectOpenHashMap<String> routeNumbers = new Long2ObjectOpenHashMap<>();
 
+		/** 网页编辑器式自由布局（JSON）；空串 = 继续用旧格子数据。 */
+		private static final String KEY_SIGN_LAYOUT = "crt_sign_layout";
+		private String crtSignLayout = "";
+
 		public BlockEntityCRTRailwaySign(int length, boolean isOdd, BlockPos pos, BlockState state) {
 			// 注意参数里的 ensureMtrSignTypesAcceptCrtBlocks：父类 MTR 的构造函数会先用
 			// length/isOdd 解析出一个 MTR 自己的方块实体类型，而 NeoForge 在 BlockEntity 的
@@ -243,6 +273,28 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 				}
 			}
 			Init.LOGGER.warn("BlockCRTRailwaySign: Unable to find block entity type field at {}", getPos());
+		}
+
+		/** 自由布局 JSON；空 = 未使用新编辑器。 */
+		public String getSignLayout() {
+			return crtSignLayout == null ? "" : crtSignLayout;
+		}
+
+		/** 客户端本地写入（保存后立刻可见；服务端以网络回包为准）。 */
+		public void setSignLayoutLocal(String layoutJson) {
+			crtSignLayout = layoutJson == null ? "" : layoutJson;
+		}
+
+		/** 服务端写入自由布局并同步给客户端。 */
+		public void setSignLayout(String layoutJson) {
+			crtSignLayout = layoutJson == null ? "" : layoutJson;
+			BlockEntityHelper.markDirty(this);
+			try {
+				if (getWorld() != null && !getWorld().isClient()) {
+					getWorld().updateListeners(getPos(), getCachedState(), getCachedState(), net.minecraft.block.Block.NOTIFY_LISTENERS);
+				}
+			} catch (Exception ignored) {
+			}
 		}
 
 		/** 全部格子的线路编号，按格子顺序返回（无编号的颜色会被跳过）。 */
@@ -321,6 +373,7 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 		@Override
 		protected void readNbt(NbtCompound nbtCompound) {
 			super.readNbt(nbtCompound);
+			crtSignLayout = nbtCompound.getString(KEY_SIGN_LAYOUT);
 			routeNumbers.clear();
 			final long[] colors = nbtCompound.getLongArray(KEY_ROUTE_COLORS);
 			final String joined = nbtCompound.getString(KEY_ROUTE_NUMBERS);
@@ -335,6 +388,7 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 		@Override
 		protected void writeNbt(NbtCompound nbtCompound) {
 			super.writeNbt(nbtCompound);
+			nbtCompound.putString(KEY_SIGN_LAYOUT, crtSignLayout == null ? "" : crtSignLayout);
 			final long[] colors = routeNumbers.keySet().toLongArray();
 			final StringBuilder stringBuilder = new StringBuilder();
 			for (int i = 0; i < colors.length; i++) {

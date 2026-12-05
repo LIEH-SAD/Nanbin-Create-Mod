@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "tag": "c:redstone_dusts"
+    },
+    {
+      "item": "minecraft:iron_door"
+    },
+    {
+      "tag": "c:glowstone_dusts"
+    },
+    {
+      "item": "minecraft:glass_pane"
+    }
+  ],
+  "result": { "id": "nanbin:ordinary_psd_cab_door",
+    "count": 4
+  }
+}

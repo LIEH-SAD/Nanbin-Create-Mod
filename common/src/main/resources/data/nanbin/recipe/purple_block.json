@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "BBB",
+    "BDB",
+    "BBB"
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:stone"
+    },
+    "D": {
+      "tag": "c:purple_dyes"
+    }
+  },
+  "result": { "id": "nanbin:purple_block",
+    "count": 8
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:crt_ticket_machine_1"
+    }
+  ],
+  "result": { "id": "nanbin:crt_ticket_machine_2",
+    "count": 1
+  }
+}

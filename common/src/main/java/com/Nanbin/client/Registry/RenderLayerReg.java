@@ -28,6 +28,7 @@ public class RenderLayerReg {
 		put(Blocks.CRT_TICKET_3_ENTER);
 		put(Blocks.CRT_TICKET_3_EXIT);
 		put(Blocks.CRT_TICKET_MACHINE_1);
+		put(Blocks.CRT_TICKET_DISPLAY_1);
 		put(Blocks.BLUEFENCE);
 		put(Blocks.BLUEFENCE_TOP);
 		put(Blocks.GREENFENCE);
@@ -48,6 +49,9 @@ public class RenderLayerReg {
 		put(Blocks.ORDINARY_STATION_NAME);
 		put(Blocks.CRT_APG_DOOR_1);
 		put(Blocks.CRT_APG_GLASS_1);
+		put(Blocks.CRT_PSD_DOOR_1);
+		put(Blocks.CRT_PSD_GLASS_1);
+		put(Blocks.CRT_PSD_GLASS_END_1);
 		put(Blocks.CRT_APG_GLASS_END_1);
 		put(Blocks.CRT_APG_DOOR_2);
 		put(Blocks.CRT_APG_GLASS_2);

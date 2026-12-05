@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:crt_fence_ticket_flipped"
+    }
+  ],
+  "result": { "id": "nanbin:crt_fence_ticket",
+    "count": 1
+  }
+}

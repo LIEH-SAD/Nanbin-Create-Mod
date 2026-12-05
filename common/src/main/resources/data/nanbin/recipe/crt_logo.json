@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:logo"
+    }
+  ],
+  "result": { "id": "nanbin:crt_logo",
+    "count": 1
+  }
+}

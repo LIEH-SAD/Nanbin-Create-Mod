@@ -1,5 +1,7 @@
 package com.Nanbin;
 
+import com.Nanbin.client.ClientData.NanbinClientConfig;
+import com.Nanbin.client.Drawing.RouteMapOverride;
 import com.Nanbin.client.FiltersGroup.FiltersGroup;
 import com.Nanbin.client.FiltersGroup.FiltersMenu;
 import com.Nanbin.client.Registry.BlockColor;
@@ -13,6 +15,9 @@ import java.util.Map;
 public final class InitClient {
 	public static final Logger LOGGER = Init.LOGGER;
 	private static boolean filtersInitialized;
+	private static boolean routeMapInitialized;
+	/** 导视标志白名单是否已加载（资源管理器就绪后加载一次）。 */
+	private static boolean signRegistryInitialized;
 
 	private InitClient() {
 	}
@@ -35,6 +40,21 @@ public final class InitClient {
 	}
 
 	public static void onClientTick() {
+		if (!routeMapInitialized) {
+			routeMapInitialized = true;
+			RouteMapOverride.apply(NanbinClientConfig.getRouteMapUrl());
+		}
+		RouteMapOverride.tick();
+		// 导视标志白名单 / 文字样式：等资源管理器就绪后加载一次
+		// （4.1 的标志本体由 MTR 的 CustomResourceLoader 提供，本类只补白名单与私有样式键）
+		if (!signRegistryInitialized && net.minecraft.client.MinecraftClient.getInstance().getResourceManager() != null) {
+			signRegistryInitialized = true;
+			try {
+				com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignRegistry.reload();
+			} catch (Exception e) {
+				LOGGER.error("CRT sign registry reload failed.", e);
+			}
+		}
 		if (filtersInitialized) {
 			return;
 		}

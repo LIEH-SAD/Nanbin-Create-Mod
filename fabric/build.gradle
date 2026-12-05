@@ -60,6 +60,10 @@ dependencies {
     // 由 common/build.gradle 在配置期解到根目录的 .mtr-nested-jars，这里只用于编译界面源码
     // （见 Platform#openSignEditor）
     modCompileOnly fileTree(rootProject.file('.mtr-nested-jars')) { include '*.jar' }
+    // dev 运行时：MTR 的嵌套库（elementa / kotlin-stdlib / universalcraft）在开发环境不会由
+    // loader 从 MTR jar 的 META-INF/jars 里自动加载，必须显式补进运行期 classpath，
+    // 否则 Platform#openSignEditor 会 NoClassDefFoundError: gg/essential/elementa/WindowScreen
+    modLocalRuntime fileTree(rootProject.file('.mtr-nested-jars')) { include '*.jar' }
 
     common(project(path: ':common', configuration: 'namedElements')) { transitive = false }
     shadowBundle project(path: ':common', configuration: 'transformProductionFabric')
@@ -85,3 +89,4 @@ shadowJar {
 remapJar {
     inputFile.set shadowJar.archiveFile
 }
+

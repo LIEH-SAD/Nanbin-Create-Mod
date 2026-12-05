@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_door"
+    },
+    {
+      "item": "minecraft:glass_pane"
+    },
+    {
+      "tag": "c:redstone_dusts"
+    }
+  ],
+  "result": { "id": "nanbin:crt_psd_door_1",
+    "count": 2
+  }
+}

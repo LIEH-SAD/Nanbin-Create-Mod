@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "nanbin:metalfence"
+    },
+    {
+      "tag": "c:blue_dyes"
+    }
+  ],
+  "result": { "id": "nanbin:bluefence",
+    "count": 2
+  }
+}
