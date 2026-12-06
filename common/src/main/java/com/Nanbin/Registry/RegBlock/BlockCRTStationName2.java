@@ -115,6 +115,9 @@ public class BlockCRTStationName2 extends HorizontalFacingBlock implements Block
 
 		/**
 		 * 解析指定站台的线路信息（主题色、线路色、线路编号）。
+		 *
+		 * <p><b>仅限客户端渲染调用</b>：内部依赖 mtr.client.ClientData（专用服务器不存在）。
+		 * 服务端逻辑请改用 {@link com.Nanbin.util.ServerSignData}，不得调用本方法。</p>
 		 * 选中站台（platformId != 0）即视为有线路接入：从途经线路解析线路颜色，
 		 * 即使未输入编号也显示线路色；圆形序号优先级：
 		 * ① 用户输入编号 > ② 轻轨线路编号（lightRailRouteNumber）> ③ 从线路名推导。
@@ -198,12 +201,6 @@ public class BlockCRTStationName2 extends HorizontalFacingBlock implements Block
 			return mainSegment.trim();
 		}
 
-		/** 根据站台 ID 获取站名（找不到返回空串）。 */
-		public static String getStationName(long platformId) {
-			final Platform platform = ClientData.DATA_CACHE.platformIdMap.get(platformId);
-			final Station station = platform == null ? null : ClientData.DATA_CACHE.platformIdToStation.get(platformId);
-			return station == null ? "" : station.name;
-		}
 
 		/** 线路渲染数据解析结果：主题色、线路色、线路编号。 */
 		public record ResolvedRouteData(int themeColor, int routeColor, String routeNumber) { }

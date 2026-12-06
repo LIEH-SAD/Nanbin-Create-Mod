@@ -440,7 +440,7 @@ public class BlockCRTStationInfo1Double extends BlockDirectionalMapper implement
 			if (!allPlatformIds.isEmpty()) {
 				try {
 					for (final long platformId : allPlatformIds) {
-						final String number = BlockCRTStationInfo1.BlockEntity.resolveRouteNumber(platformId);
+						final String number = BlockCRTStationInfo1.BlockEntity.resolveRouteNumber(getWorld(), platformId);
 						if (!number.isEmpty()) {
 							targetNumbers.put(platformId, number);
 						}
