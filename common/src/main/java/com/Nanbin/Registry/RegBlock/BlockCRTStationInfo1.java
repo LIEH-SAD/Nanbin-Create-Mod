@@ -5,13 +5,11 @@ import com.Nanbin.entity.BlockEntityTypes;
 import com.Nanbin.mapping.Registry;
 import com.Nanbin.mapping.TranslationProvider;
 import com.Nanbin.packet.PacketHandler;
+import com.Nanbin.util.ServerSignData;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import mtr.Items;
 import mtr.block.IBlock;
-import mtr.client.ClientData;
-import mtr.data.Platform;
-import mtr.data.Route;
 import mtr.mappings.BlockDirectionalMapper;
 import mtr.mappings.BlockEntityClientSerializableMapper;
 import mtr.mappings.BlockEntityMapper;
@@ -411,7 +409,7 @@ public class BlockCRTStationInfo1 extends BlockDirectionalMapper implements Enti
 			if (!allPlatformIds.isEmpty()) {
 				try {
 					for (final long platformId : allPlatformIds) {
-						final String number = resolveRouteNumber(platformId);
+						final String number = resolveRouteNumber(getWorld(), platformId);
 						if (!number.isEmpty()) {
 							routeNumbers.put(platformId, number);
 						}
@@ -423,21 +421,9 @@ public class BlockCRTStationInfo1 extends BlockDirectionalMapper implements Enti
 			markDirty();
 		}
 
-		/** 由站台 ID 找到途经线路并取其显示编号。 */
-		public static String resolveRouteNumber(long platformId) {
-			final Platform platform = ClientData.DATA_CACHE.platformIdMap.get(platformId);
-			if (platform == null) {
-				return "";
-			}
-			for (final Route route : ClientData.ROUTES) {
-				if (route.getPlatformIdIndex(platformId) >= 0) {
-					final String number = BlockCRTStationName1.BlockEntity.routeNumberOf(route);
-					if (!number.isEmpty()) {
-						return number;
-					}
-				}
-			}
-			return "";
+		/** 由站台 ID 找到途经线路并取其显示编号（服务端，只用 mtr.data）。 */
+		public static String resolveRouteNumber(World world, long platformId) {
+			return ServerSignData.resolvePlatformRouteNumber(world, platformId);
 		}
 
 		private BlockPos findBottomLeftPosition() {

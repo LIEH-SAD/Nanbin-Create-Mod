@@ -6,13 +6,11 @@ import com.Nanbin.entity.BlockEntityTypes;
 import com.Nanbin.mapping.Registry;
 import com.Nanbin.mapping.TranslationProvider;
 import com.Nanbin.packet.PacketHandler;
+import com.Nanbin.util.ServerSignData;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import mtr.block.BlockRailwaySign;
 import mtr.block.IBlock;
-import mtr.client.ClientData;
-import mtr.data.Platform;
-import mtr.data.Route;
 import mtr.data.Station;
 import mtr.mappings.BlockEntityMapper;
 import net.minecraft.block.Block;
@@ -45,7 +43,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -380,8 +377,11 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 		}
 
 		/**
-		 * 解析所选颜色对应的线路编号。客户端数据（ClientData.ROUTES）包含 lightRailRouteNumber，
-		 * 因此直接在客户端解析并写入 routeNumbers，供渲染器使用。
+		 * 服务端解析所选颜色对应的线路编号并写入 NBT，随方块实体同步给渲染端。
+		 *
+		 * <p>只能用 mtr.data（{@link com.Nanbin.util.ServerSignData}）：专用服务器不含
+		 * mtr.client.ClientData 所依赖的客户端类（ClientPlayerEntity 等），一旦引用就抛
+		 * NoClassDefFoundError。</p>
 		 */
 		private void updateRouteNumbersFromServer() {
 			routeNumbers.clear();
@@ -406,42 +406,14 @@ public class BlockCRTRailwaySign extends BlockRailwaySign {
 			}
 			try {
 				// 找到告示牌所在站点，收集途经线路的线路编号
-				final BlockPos pos = getPos();
-				final Station station = findStationAt(pos);
+				final Station station = ServerSignData.findStationAt(getWorld(), getPos());
 				if (station != null) {
-					for (final Platform platform : ClientData.DATA_CACHE.platformIdToStation.entrySet().stream().filter(e -> e.getValue() == station).map(Map.Entry::getKey).map(ClientData.DATA_CACHE.platformIdMap::get).filter(java.util.Objects::nonNull).toList()) {
-						// platformId -> routes
-						for (final Route route : ClientData.ROUTES) {
-							if (route.getPlatformIdIndex(platform.id) >= 0) {
-								final long color = route.color;
-								if (allColors.contains(color) && !routeNumbers.containsKey(color)) {
-									final String number = route.lightRailRouteNumber;
-									if (number != null && !number.isEmpty()) {
-										routeNumbers.put(color, number);
-									}
-								}
-							}
-						}
-					}
+					ServerSignData.collectRouteNumbers(getWorld(), station, allColors, routeNumbers);
 				}
 			} catch (Exception e) {
 				Init.LOGGER.error("[BlockCRTRailwaySign]: Failed to resolve route numbers at {}", getPos().toShortString(), e);
 			}
 			markDirty();
-		}
-
-		/** 按方块坐标就近查找所属车站（客户端数据缓存）。 */
-		private static Station findStationAt(BlockPos pos) {
-			final Station direct = ClientData.DATA_CACHE.blockPosToStation.get(pos);
-			if (direct != null) {
-				return direct;
-			}
-			for (final Station station : ClientData.STATIONS) {
-				if (station.inArea(pos.getX(), pos.getZ())) {
-					return station;
-				}
-			}
-			return null;
 		}
 	}
 

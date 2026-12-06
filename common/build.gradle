@@ -38,3 +38,12 @@ tasks.register('drawTest', JavaExec) {
 tasks.named('test', Test) {
     failOnNoDiscoveredTests = false
 }
+
+// 版本号唯一来源：gradle.properties 的 mod_version（根 build.gradle 里赋给 project.version）。
+// 这里把它展开进 resources，运行期由 com.Nanbin.Init 读取，Java 源码里不再手写版本号。
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('nanbin_version.properties') {
+        expand version: project.version
+    }
+}

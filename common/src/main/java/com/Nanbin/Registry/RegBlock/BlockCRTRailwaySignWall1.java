@@ -5,12 +5,10 @@ import com.Nanbin.entity.BlockEntityTypes;
 import com.Nanbin.mapping.Registry;
 import com.Nanbin.mapping.TranslationProvider;
 import com.Nanbin.packet.PacketHandler;
+import com.Nanbin.util.ServerSignData;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import mtr.block.IBlock;
-import mtr.client.ClientData;
-import mtr.data.Platform;
-import mtr.data.Route;
 import mtr.data.Station;
 import mtr.mappings.BlockDirectionalMapper;
 import mtr.mappings.BlockEntityClientSerializableMapper;
@@ -51,7 +49,7 @@ import java.util.List;
  * <p>MTR 4 → MTR 3.6.3 适配要点：{@code BlockExtension + BlockWithEntity} → {@link BlockDirectionalMapper}
  * + {@link EntityBlockMapper}；{@code BlockEntityExtension} → {@link BlockEntityClientSerializableMapper}；
  * {@code DirectionHelper.FACING} → 原版 {@code HorizontalFacingBlock.FACING}；
- * {@code markDirty2()} → {@code markDirty()}；线路编号在客户端数据 {@link ClientData} 上解析（MTR 4 走服务端反射）。</p>
+ * {@code markDirty2()} → {@code markDirty()}；线路编号由服务端经 mtr.data（RailwayData）解析后随 NBT 同步（与 MTR 4 分支一致）。</p>
  */
 public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements EntityBlockMapper {
 
@@ -334,7 +332,7 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 			return number == null ? "" : number;
 		}
 
-		// 解析所选颜色对应的线路编号（MTR 3 客户端数据 ClientData 已含线路编号，与 BlockCRTRailwaySign 的做法一致）。
+		// 服务端解析所选颜色对应的线路编号（只用 mtr.data：mtr.client 在专用服务器上不存在）
 		private void updateRouteNumbersFromServer() {
 			routeNumbers.clear();
 			if (getWorld() == null || getWorld().isClient || selectedIds.isEmpty()) {
@@ -342,43 +340,14 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 				return;
 			}
 			try {
-				final Station station = findStationAt(getPos());
+				final Station station = ServerSignData.findStationAt(getWorld(), getPos());
 				if (station != null) {
-					for (final Platform platform : ClientData.PLATFORMS) {
-						if (ClientData.DATA_CACHE.platformIdToStation.get(platform.id) != station) {
-							continue;
-						}
-						for (final Route route : ClientData.ROUTES) {
-							if (route.getPlatformIdIndex(platform.id) >= 0) {
-								final long color = route.color;
-								if (selectedIds.contains(color) && !routeNumbers.containsKey(color)) {
-									final String number = route.lightRailRouteNumber;
-									if (number != null && !number.isEmpty()) {
-										routeNumbers.put(color, number);
-									}
-								}
-							}
-						}
-					}
+					ServerSignData.collectRouteNumbers(getWorld(), station, selectedIds, routeNumbers);
 				}
 			} catch (Exception e) {
 				Init.LOGGER.error("BlockCRTRailwaySignWall: Failed to resolve route numbers at {}", getPos().toShortString(), e);
 			}
 			markDirty();
-		}
-
-		/** 按方块坐标就近查找所属车站（客户端数据缓存）。 */
-		private static Station findStationAt(BlockPos pos) {
-			final Station direct = ClientData.DATA_CACHE.blockPosToStation.get(pos);
-			if (direct != null) {
-				return direct;
-			}
-			for (final Station station : ClientData.STATIONS) {
-				if (station.inArea(pos.getX(), pos.getZ())) {
-					return station;
-				}
-			}
-			return null;
 		}
 	}
 }
