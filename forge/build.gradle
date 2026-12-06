@@ -103,6 +103,11 @@ tasks.register("setupFiles") {
 				.replace("@version@", version.toString())
 				.replace("@minecraftVersion@", minecraftVersion)
 				.replace("@mtrVersion@", mtrVersion.toString())
+
+		// 版本号同时写进 resources：运行期由 com.Nanbin.Init 读取，Java 里不再手写。
+		def versionTarget = generatedResources.get().file("nanbin_version.properties").asFile
+		versionTarget.parentFile.mkdirs()
+		versionTarget.text = "version=${version}\n"
 	}
 }
 
