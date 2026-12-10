@@ -12,8 +12,11 @@ dependencies {
 	implementation "org.mtr:Minecraft-Mod-API-Tools:0.0.1"
 }
 
-java {
-	toolchain {
-		languageVersion.set(JavaLanguageVersion.of(8))
-	}
+// buildSrc 的字节码目标是 Java 8（它会被构建脚本加载，得保证任何 JDK 8+ 都能读），
+// 但不再用 toolchain 锁死 8：buildSrc 是独立构建，拿不到 settings.gradle 里配置的 foojay
+// toolchain 解析器，而 CI 只装了 JDK 17，于是构建在「编译 buildSrc」这一步就挂掉
+// （Cannot find a Java installation ... languageVersion=8）——CI 从 run #17 起就没绿过。
+// 改成 release=8：字节码仍是 Java 8，编译用的则是运行 Gradle 的那个 JDK，不需要额外装 JDK 8。
+tasks.withType(JavaCompile).configureEach {
+	options.release = 8
 }
