@@ -120,6 +120,17 @@ tasks.named("sourcesJar") {
     dependsOn("setupFiles")
 }
 
+// 焦点宿主契约自检（issue #6 回归）：保证 FocusHost.clearFocus() 是默认方法，
+// 控件库与界面 class 版本错配时最多退化成空操作，不会抛 AbstractMethodError 把游戏带崩
+tasks.register("focusHostTest", JavaExec) {
+    group = "verification"
+    description = "检查 CRT 编辑器焦点宿主契约（issue #6 回归）"
+    dependsOn tasks.named("testClasses")
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = "com.Nanbin.dev.FocusHostContractTest"
+    workingDir = branchDir
+}
+
 // 离线绘制测试：不开游戏把吊板线路图渲染成 PNG（build/draw-test），用于调比例/排版
 tasks.register("drawTest", JavaExec) {
     group = "verification"
