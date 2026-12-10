@@ -101,7 +101,16 @@ public final class CRTEditorWidgets {
 		@Nullable
 		Widget getFocusedWidget();
 
-		void clearFocus();
+		/**
+		 * 清空焦点。
+		 *
+		 * <p>这里给的是默认实现（空操作）而不是抽象方法：控件库和界面如果不是同一批产物
+		 * （例如界面那边还是旧版 class），运行时解析这个接口方法会抛 {@link AbstractMethodError}，
+		 * 表现为在编辑器里点一下文本框就把游戏直接崩掉。默认实现保证这种版本错配最坏只是
+		 * 焦点没被清掉，不会把游戏带崩；正常情况下由 {@code CRTSignEditorScreen} 覆写成真正的清焦点。</p>
+		 */
+		default void clearFocus() {
+		}
 
 		/** 某个控件的尺寸/结构变化，要求屏幕重建控件布局。 */
 		void widgetLayoutChanged();
