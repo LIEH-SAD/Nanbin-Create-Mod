@@ -13,6 +13,58 @@ plugins {
 	id "dev.kikugie.stonecutter" version "0.7.11"
 }
 
+// libs/ 里的 MTR jar 不进 git（体积大 + 第三方代码），按需从 Modrinth 官方 release 下载。
+// 放在 settings 阶段做：forge 端的 fg.deobf 在配置期就要读 MTR jar，等任务执行期再下载来不及。
+// 来源与清单见 libs/README.md。
+def nanbinProperties = new Properties()
+def nanbinPropertiesFile = new File(rootDir, "gradle.properties")
+if (nanbinPropertiesFile.exists()) {
+	nanbinPropertiesFile.withInputStream { nanbinProperties.load(it) }
+}
+def nanbinMtrVersion = nanbinProperties.getProperty("mtrVersion", "4.0.5")
+def nanbinMcVersions = nanbinProperties.getProperty("stonecutterVersions", "").split(",").collect { it.trim() }.findAll { !it.isEmpty() }
+
+/** 从 Modrinth 查 MTR 某个 jar 的直链（按文件名精确匹配）。 */
+def nanbinModrinthFileUrl = { String fileName, String loader, String mc ->
+	final String api = "https://api.modrinth.com/v2/project/minecraft-transit-railway/version"
+			+ "?loaders=%5B%22${loader}%22%5D&game_versions=%5B%22${mc}%22%5D"
+	for (final def version : new groovy.json.JsonSlurper().parse(new URL(api))) {
+		for (final def file : version.files) {
+			if (file.filename == fileName) {
+				return file.url
+				}
+		}
+	}
+	return null
+}
+
+/** 把缺失的 MTR jar 下载到 libs/（已存在则跳过）。 */
+def nanbinFetchMtrJars = {
+	final File libsDir = new File(rootDir, "libs")
+	libsDir.mkdirs()
+	for (final String loader : ["fabric", "forge"]) {
+		for (final String mc : nanbinMcVersions) {
+			final String fileName = "MTR-${loader}-${nanbinMtrVersion}+${mc}.jar"
+			final File target = new File(libsDir, fileName)
+			if (target.exists()) {
+				continue
+			}
+			final String url = nanbinModrinthFileUrl(fileName, loader, mc)
+			if (url == null) {
+				throw new GradleException("Modrinth 上找不到 ${fileName}，请手动下载后放进 libs/ 再重试")
+			}
+			println "下载 ${fileName} ..."
+			new URL(url).withInputStream { input ->
+				target.withOutputStream { output ->
+					output << input
+				}
+			}
+		}
+	}
+}
+nanbinFetchMtrJars()
+gradle.ext.nanbinFetchMtrJars = nanbinFetchMtrJars
+
 // Supported Minecraft versions are the ones the bundled MTR jars were built for.
 // libs/ is not tracked by git, so the committed stonecutterVersions property is used as fallback.
 def configuredVersions = providers.gradleProperty("stonecutterVersions")
