@@ -9,7 +9,7 @@ dependencies {
 	implementation "com.google.code.gson:gson:+"
 	implementation "it.unimi.dsi:fastutil:+"
 	implementation "commons-io:commons-io:+"
-	implementation "org.mtr:Minecraft-Mod-API-Tools:0.0.1"
+	// 以前还依赖 org.mtr:Minecraft-Mod-API-Tools：那个 artifact 只存在于本地 libs/，公开仓库里都没有，	// CI 上 buildSrc 会直接编译失败。现在改成在 BuildTools 里直接调 Modrinth v2 API，不再需要它。
 }
 
 // buildSrc 的字节码目标是 Java 8（它会被构建脚本加载，得保证任何 JDK 8+ 都能读），

@@ -1,11 +1,9 @@
 package org.mtr.mod;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.jonafanho.apitools.ModId;
-import com.jonafanho.apitools.ModLoader;
-import com.jonafanho.apitools.ModProvider;
 import org.apache.commons.io.IOUtils;
 import org.gradle.api.Project;
 
@@ -57,7 +55,7 @@ public class BuildTools {
     public String getFabricVersion() {
         try {
             String fabricVersion = getJson("https://meta.fabricmc.net/v2/versions/loader/" + minecraftVersion).getAsJsonArray().get(0).getAsJsonObject().getAsJsonObject("loader").get("version").getAsString();
-            System.out.println("Fabric loader version: "+ fabricVersion);
+            System.out.println("Fabric loader version: " + fabricVersion);
             return fabricVersion;
         } catch (Exception e) {
             final String fallbackVersion = "0.19.3";
@@ -68,7 +66,7 @@ public class BuildTools {
 
     public String getYarnVersion() {
         try {
-            String yarnVersion =  getJson("https://meta.fabricmc.net/v2/versions/yarn/" + minecraftVersion).getAsJsonArray().get(0).getAsJsonObject().get("version").getAsString();
+            String yarnVersion = getJson("https://meta.fabricmc.net/v2/versions/yarn/" + minecraftVersion).getAsJsonArray().get(0).getAsJsonObject().get("version").getAsString();
             System.out.println("Yarn version: " + yarnVersion);
             return yarnVersion;
         } catch (Exception e) {
@@ -79,10 +77,9 @@ public class BuildTools {
     }
 
     public String getFabricApiVersion() {
-        final String modIdString = "fabric-api";
         try {
-            String fabricApiVersion = new ModId(modIdString, ModProvider.MODRINTH).getModFiles(minecraftVersion, ModLoader.FABRIC, "").get(0).fileName.split(".jar")[0].replace(modIdString + "-", "");
-            System.out.println("Fabric API version: "+ fabricApiVersion);
+            final String fabricApiVersion = getModrinthVersion("fabric-api");
+            System.out.println("Fabric API version: " + fabricApiVersion);
             return fabricApiVersion;
         } catch (Exception e) {
             final String fallbackVersion = "0.97.3+1.20.4";
@@ -96,8 +93,7 @@ public class BuildTools {
             return "9.0.0"; // TODO latest version not working
         }
         try {
-            final String modIdString = "modmenu";
-            String modMenuVersion = new ModId(modIdString, ModProvider.MODRINTH).getModFiles(minecraftVersion, ModLoader.FABRIC, "").get(0).fileName.split(".jar")[0].replace(modIdString + "-", "");
+            final String modMenuVersion = getModrinthVersion("modmenu");
             System.out.println("ModMenu version: " + modMenuVersion);
             return modMenuVersion;
         } catch (Exception e) {
@@ -114,6 +110,34 @@ public class BuildTools {
             System.out.println("ModMenu version: " + fallbackVersion + " (fallback)");
             return fallbackVersion;
         }
+    }
+
+    /**
+     * 从 Modrinth 查某个 mod 在当前 MC 版本 + fabric 加载器下的最新版本号。
+     *
+     * <p>以前这里用的是第三方库 org.mtr:Minecraft-Mod-API-Tools，那个 artifact 只存在于本地 libs/
+     * （没进 git，也不在任何公开仓库），CI 上 buildSrc 直接编译失败，顺带把整条 CI 拖垮。
+     * 现在改成直接调 Modrinth 的 v2 API，不再依赖那个库。</p>
+     */
+    private String getModrinthVersion(String projectId) {
+        final String url = "https://api.modrinth.com/v2/project/" + projectId + "/version"
+                + "?loaders=%5B%22fabric%22%5D"
+                + "&game_versions=%5B%22" + minecraftVersion + "%22%5D";
+        final JsonElement response = getJson(url);
+        if (!response.isJsonArray() || response.getAsJsonArray().size() == 0) {
+            throw new IllegalStateException("Modrinth 上没有 " + projectId + " 在 " + minecraftVersion + " 下的版本");
+        }
+        final JsonArray files = response.getAsJsonArray().get(0).getAsJsonObject().getAsJsonArray("files");
+        final String fileName = files.get(0).getAsJsonObject().get("filename").getAsString();
+        // 文件名形如 fabric-api-0.115.6+1.20.1.jar / modmenu-11.0.5.jar
+        String version = fileName;
+        if (version.endsWith(".jar")) {
+            version = version.substring(0, version.length() - 4);
+        }
+        if (version.startsWith(projectId + "-")) {
+            version = version.substring(projectId.length() + 1);
+        }
+        return version;
     }
 
     public String getFiltersVersion() {

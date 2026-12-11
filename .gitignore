@@ -39,7 +39,8 @@ forge/src/main/resources/META-INF
 *.hprof*
 hs_err_pid*.log
 replay_pid*.log
-libs/
+libs/*
+!libs/README.md
 Temp/
 gradle_build_log.txt
 _diff_*.txt
