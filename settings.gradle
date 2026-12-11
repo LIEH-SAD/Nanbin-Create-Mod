@@ -26,8 +26,7 @@ def nanbinMcVersions = nanbinProperties.getProperty("stonecutterVersions", "").s
 
 /** 从 Modrinth 查 MTR 某个 jar 的直链（按文件名精确匹配）。 */
 def nanbinModrinthFileUrl = { String fileName, String loader, String mc ->
-	final String api = "https://api.modrinth.com/v2/project/minecraft-transit-railway/version"
-			+ "?loaders=%5B%22${loader}%22%5D&game_versions=%5B%22${mc}%22%5D"
+	final String api = "https://api.modrinth.com/v2/project/minecraft-transit-railway/version?loaders=%5B%22${loader}%22%5D&game_versions=%5B%22${mc}%22%5D"
 	for (final def version : new groovy.json.JsonSlurper().parse(new URL(api))) {
 		for (final def file : version.files) {
 			if (file.filename == fileName) {
