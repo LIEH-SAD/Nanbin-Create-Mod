@@ -91,13 +91,15 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 		if (!BlockCRTRailwaySignWall1.isWallSign(state)) {
 			return;
 		}
-		// 整条牌的内容只由左端方块的实体绘制，其余格直接跳过。
-		if (IBlock.getStatePropertySafe(state, BlockCRTRailwaySignWall1.LEFT)) {
+		// 整条牌只由「同种方块的左端」绘制，其余格直接跳过。
+		// 这里用运行时回溯（findStart）判断左端，而不是 LEFT 属性：连接规则改过之后，
+		// 旧存档里可能残留 LEFT=true 的过期状态，用属性判断会让整段牌不渲染。
+		final BlockView view = world;
+		if (!BlockCRTRailwaySignWall1.findStart(view, pos, state).equals(pos)) {
 			return;
 		}
 
 		final Direction facing = IBlock.getStatePropertySafe(state, net.minecraft.block.HorizontalFacingBlock.FACING);
-		final BlockView view = world;
 		final List<BlockPos> run = BlockCRTRailwaySignWall1.collectRun(view, pos);
 		if (run.isEmpty()) {
 			return;

@@ -217,21 +217,25 @@ public class CustomFontTextureCache {
 				0.5F, 0.02F, StationNameLayout.TEXT_VERTICAL_ALIGN, StationNameLayout.TEXT_BASE_Y_OFFSET,
 				0.04F, 0.12F, 0.20F,
 				0F, StationNameLayout.CIRCLE_RADIUS_H, StationNameLayout.CIRCLE_RADIUS_W, StationNameLayout.CIRCLE_STROKE_H,
-				StationNameLayout.CIRCLE_FONT_RATIO, false, false);
+				StationNameLayout.CIRCLE_FONT_RATIO, false, false, 0F, 0F);
 	}
 
 	/**
 	 * 全参数版站名牌纹理：布局/字号/圆参数全部由调用方传入（见 {@link SignRenderer}）。
 	 * 数据暂缺时回退到空白纹理，不再跳过渲染。
+	 *
+	 * @param whiteBackground 是否把白底也烘焙进贴图（站名牌渲染器画单四边形时必须为 true）
+	 * @param borderXRatio    白边宽度（占贴图宽度的比例），色条/文字/圆都内缩到这里面
+	 * @param borderYRatio    白边高度（占贴图高度的比例）
 	 */
-	public Identifier getSignTexture(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, FontType fontType, int fontSize, FontType circleFontType, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground) {
+	public Identifier getSignTexture(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, FontType fontType, int fontSize, FontType circleFontType, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground, float borderXRatio, float borderYRatio) {
 		final String displayText = extractVisibleText(stationName);
 		if (displayText.isEmpty()) {
 			return fallbackTex();
 		}
 
 		final int resolution = Config.dynamicTextureResolution();
-		final String cacheKey = "res" + resolution + "|sign|" + fontType.name() + "|" + fontSize + "|" + circleFontType.name() + "|" + topBarEnd + "|" + textEnd + "|" + middleBarStart + "|" + middleBarEnd + "|" + middleBarWidth + "|" + bottomBarStart + "|" + latinFontRatio + "|" + gapRatio + "|" + verticalBias + "|" + extraOffsetRatio + "|" + textMarginDefault + "|" + textMarginMedium + "|" + textMarginShort + "|" + circleCenterYOffset + "|" + circleRadiusHRatio + "|" + circleRadiusWRatio + "|" + strokeHRatio + "|" + circleFontRatio + "|" + invertedCircle + "|" + whiteBackground + "|" + displayText + "|" + stationColor + "|" + routeColor + "|" + routeNumber + "|" + platformNumber + "|" + aspect;
+		final String cacheKey = "res" + resolution + "|sign|" + fontType.name() + "|" + fontSize + "|" + circleFontType.name() + "|" + topBarEnd + "|" + textEnd + "|" + middleBarStart + "|" + middleBarEnd + "|" + middleBarWidth + "|" + bottomBarStart + "|" + latinFontRatio + "|" + gapRatio + "|" + verticalBias + "|" + extraOffsetRatio + "|" + textMarginDefault + "|" + textMarginMedium + "|" + textMarginShort + "|" + circleCenterYOffset + "|" + circleRadiusHRatio + "|" + circleRadiusWRatio + "|" + strokeHRatio + "|" + circleFontRatio + "|" + invertedCircle + "|" + whiteBackground + "|" + borderXRatio + "|" + borderYRatio + "|" + displayText + "|" + stationColor + "|" + routeColor + "|" + routeNumber + "|" + platformNumber + "|" + aspect;
 		final Identifier cached = textureCache.get(cacheKey);
 		if (cached != null) {
 			return cached;
@@ -245,7 +249,7 @@ public class CustomFontTextureCache {
 			id = fallbackTex();
 		} else {
 			final Font latinRawFont = getRawFont(fontType != null && fontType.isBoldWeight() ? FontType.SOURCE_SANS_SEMIBOLD : FontType.SOURCE_SANS_REGULAR);
-			final NativeImage nativeImage = SignRenderer.render(displayText, stationColor, routeColor, routeNumber, platformNumber, aspect, rawFont, latinRawFont, fontSize, circleRawFont, topBarEnd, textEnd, middleBarStart, middleBarEnd, middleBarWidth, bottomBarStart, latinFontRatio, gapRatio, verticalBias, extraOffsetRatio, textMarginDefault, textMarginMedium, textMarginShort, circleCenterYOffset, circleRadiusHRatio, circleRadiusWRatio, strokeHRatio, circleFontRatio, invertedCircle, whiteBackground);
+			final NativeImage nativeImage = SignRenderer.render(displayText, stationColor, routeColor, routeNumber, platformNumber, aspect, rawFont, latinRawFont, fontSize, circleRawFont, topBarEnd, textEnd, middleBarStart, middleBarEnd, middleBarWidth, bottomBarStart, latinFontRatio, gapRatio, verticalBias, extraOffsetRatio, textMarginDefault, textMarginMedium, textMarginShort, circleCenterYOffset, circleRadiusHRatio, circleRadiusWRatio, strokeHRatio, circleFontRatio, invertedCircle, whiteBackground, borderXRatio, borderYRatio);
 			if (nativeImage == null) {
 				id = fallbackTex();
 			} else {

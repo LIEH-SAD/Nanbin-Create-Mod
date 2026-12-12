@@ -8,10 +8,8 @@ import mtr.client.ClientData;
 import mtr.client.IDrawing;
 import mtr.data.Platform;
 import mtr.data.Station;
-import mtr.render.RenderRouteBase;
 import mtr.render.StoredMatrixTransformations;
 import net.minecraft.block.BlockState;
-import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.block.entity.BlockEntityRenderer;
@@ -41,19 +39,14 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 	private static final float TEXT_MARGIN = 0.05F;
 	private static final float TEXT_SCALE = 0.6F;
 
-	/**
-	 * 内容层相对底板前移的深度差（1/320 格，与 {@link RenderCRTRailwaySign} 用的常量一致）。
-	 *
-	 * <p>牌面底板与文字贴图原本画在同一个平面上：本站名牌的烘焙贴图
-	 * （{@code WHITE_BACKGROUND = false}）内部是透明的，只画了中间色条与文字，
-	 * 底板的白底会从透明像素处透出，两张共面的四边形深度值只差浮点误差，
-	 * 表现为牌面色条/文字与白底交替闪烁。沿局部 -Z（朝观察者一侧）偏移，
-	 * 使「内容在底板之前」成为确定的深度关系。</p>
-	 */
-	private static final float CONTENT_Z_OFFSET = 0.003125F;
-
 	private static final boolean USE_CUSTOM_FONT = true;
-	private static final boolean WHITE_BACKGROUND = false;
+	/** 白底烘焙进贴图（渲染时整块牌面只画一个四边形，避免底板/内容两张共面贴图重复绘制）。 */
+	private static final boolean WHITE_BACKGROUND = true;
+	/** 牌面四周白边：占贴图宽/高的比例，色条与文字都内缩到这里面。 */
+	private static final float BORDER_X_RATIO = TEXT_MARGIN / BG_WIDTH;
+	private static final float BORDER_Y_RATIO = TEXT_MARGIN / BG_HEIGHT;
+	private static final int MAX_LIGHT = 15728880;
+	private static final Identifier WHITE_TEXTURE = new Identifier("mtr", "textures/block/white.png");
 
 	// ---- 本站名牌渲染数据：无顶/底条 + 中间主题色横条 + 反色圆 ----
 	private static final FontType FONT_TYPE = FontType.SOURCE_HAN_REGULAR;
@@ -117,7 +110,6 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 			return;
 		}
 		final Direction facing = state.get(BlockCRTStationName2.FACING);
-		final int shadingColor = RenderRouteBase.getShadingColor(facing, 0xFFFFFFFF);
 
 		// 站名/站色：优先通过已配置的站台 ID 关联到车站；未配置站台（刷子未选择）时，
 		// 站名牌自身坐标不在 blockPosToStation 中，改为按邻近方块就近归属车站，
@@ -145,16 +137,14 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 			}
 		}
 
-		final float drawAspect = (BG_WIDTH - TEXT_MARGIN * 2) / (BG_HEIGHT - TEXT_MARGIN * 2);
-		final float textX = (-BG_WIDTH / 2.0F + TEXT_MARGIN) * TEXT_SCALE;
-		final float textY = (-BG_HEIGHT / 2.0F + TEXT_MARGIN) * TEXT_SCALE;
-		final float textWidth = (BG_WIDTH - TEXT_MARGIN * 2) * TEXT_SCALE;
-		final float textHeight = (BG_HEIGHT - TEXT_MARGIN * 2) * TEXT_SCALE;
+		final float drawAspect = BG_WIDTH / BG_HEIGHT;
+		final float plateWidth = BG_WIDTH * TEXT_SCALE;
+		final float plateHeight = BG_HEIGHT * TEXT_SCALE;
 
 		final Identifier textureId;
 		if (USE_CUSTOM_FONT) {
 			// 站名牌 2：反色圆形线路标志 + 中间主题色横条（无顶/底条）
-			textureId = CustomFontTextureCache.instance.getSignTexture(stationName, themeColor, routeColor, routeNumber, platformNumber, drawAspect, FONT_TYPE, FONT_SIZE, FONT_TYPE_2, TOP_BAR_END, TEXT_END, MIDDLE_BAR_START, MIDDLE_BAR_END, MIDDLE_BAR_WIDTH, BOTTOM_BAR_START, LATIN_FONT_RATIO, GAP_RATIO, VERTICAL_BIAS, EXTRA_OFFSET_RATIO, TEXT_MARGIN_DEFAULT, TEXT_MARGIN_MEDIUM, TEXT_MARGIN_SHORT, CIRCLE_CENTER_Y_OFFSET, CIRCLE_RADIUS_H_RATIO, CIRCLE_RADIUS_W_RATIO, STROKE_H_RATIO, CIRCLE_FONT_RATIO, INVERTED_CIRCLE, WHITE_BACKGROUND);
+			textureId = CustomFontTextureCache.instance.getSignTexture(stationName, themeColor, routeColor, routeNumber, platformNumber, drawAspect, FONT_TYPE, FONT_SIZE, FONT_TYPE_2, TOP_BAR_END, TEXT_END, MIDDLE_BAR_START, MIDDLE_BAR_END, MIDDLE_BAR_WIDTH, BOTTOM_BAR_START, LATIN_FONT_RATIO, GAP_RATIO, VERTICAL_BIAS, EXTRA_OFFSET_RATIO, TEXT_MARGIN_DEFAULT, TEXT_MARGIN_MEDIUM, TEXT_MARGIN_SHORT, CIRCLE_CENTER_Y_OFFSET, CIRCLE_RADIUS_H_RATIO, CIRCLE_RADIUS_W_RATIO, STROKE_H_RATIO, CIRCLE_FONT_RATIO, INVERTED_CIRCLE, WHITE_BACKGROUND, BORDER_X_RATIO, BORDER_Y_RATIO);
 		} else {
 			textureId = CustomFontTextureCache.instance.getSignTexture(stationName, themeColor, routeColor, routeNumber, platformNumber, drawAspect, FONT_TYPE);
 		}
@@ -177,28 +167,13 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 		final StoredMatrixTransformations matrix = baseMatrix.copy();
 		matrix.add(graphics -> graphics.translate(0, 0, Z_FROM_CENTER));
 
-		// 底板层必须先于内容层取 buffer：Immediate 按「渲染层首次出现的顺序」提交绘制，
-		// 底板若排在内容之后绘制，会因内容层写入的深度（透明像素同样写深度）被整体剔除，
-		// 牌面的白底就变成透空。
+		// 牌面只画一个四边形：白底、色条与文字全部烘焙进同一张贴图（原因见 RenderCRTStationName1）。
 		final boolean empty = stationName == null || stationName.isEmpty();
-		final VertexConsumer plateConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(new net.minecraft.util.Identifier("mtr", "textures/block/white.png")));
-		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
-		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
+		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(empty ? WHITE_TEXTURE : textureId));
 
 		matrix.transform(matrices);
-		// 牌面底板由渲染器自己画（自发光），不再依赖方块模型的白色面板；无站名时整块 #313131。
-		final float plateWidth = BG_WIDTH * TEXT_SCALE;
-		final float plateHeight = BG_HEIGHT * TEXT_SCALE;
-		IDrawing.drawTexture(matrices, plateConsumer, -plateWidth / 2.0F, -plateHeight / 2.0F, plateWidth, plateHeight, 0F, 0F, 1F, 1F, facing,
-				empty ? CrtRenderLayers.EMPTY_PLATE_COLOR : 0xFFFFFFFF, 15728880);
-		if (empty) {
-			matrices.pop();
-			return;
-		}
-		matrices.push();
-		matrices.translate(0.0F, 0.0F, -CONTENT_Z_OFFSET);
-		IDrawing.drawTexture(matrices, vertexConsumer, textX, textY, textWidth, textHeight, 0F, 0F, 1F, 1F, facing, shadingColor, light);
-		matrices.pop();
+		IDrawing.drawTexture(matrices, vertexConsumer, -plateWidth / 2.0F, -plateHeight / 2.0F, plateWidth, plateHeight, 0F, 0F, 1F, 1F, facing,
+				empty ? CrtRenderLayers.EMPTY_PLATE_COLOR : 0xFFFFFFFF, empty ? MAX_LIGHT : light);
 		matrices.pop();
 	}
 

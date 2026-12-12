@@ -88,8 +88,15 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 		return state.getBlock() instanceof BlockCRTRailwaySignWall1;
 	}
 
-	public static boolean isConnected(BlockState state, Direction facing) {
-		return isWallSign(state) && IBlock.getStatePropertySafe(state, FACING) == facing;
+	/**
+	 * 相邻方块能否与本方块拼成一整块牌。
+	 *
+	 * <p>必须同时满足「同一种方块」+「同一朝向」：{@link BlockCRTRailwaySignWall2} 继承自本类，
+	 * 只判断 {@code instanceof BlockCRTRailwaySignWall1} 会让墙挂牌 1 与 2 互相连接成一整条，
+	 * 混用两种外观的牌面会串在一起。</p>
+	 */
+	public static boolean isConnected(BlockState state, Direction facing, Block expectedBlock) {
+		return isWallSign(state) && state.getBlock() == expectedBlock && IBlock.getStatePropertySafe(state, FACING) == facing;
 	}
 
 	@Nullable
@@ -104,10 +111,11 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 			return pos;
 		}
 		final Direction facing = IBlock.getStatePropertySafe(state, FACING);
+		final Block block = state.getBlock();
 		BlockPos start = pos;
 		for (int i = 0; i < MAX_RUN; i++) {
 			final BlockPos next = start.offset(leftDirection(facing));
-			if (!isConnected(world.getBlockState(next), facing)) {
+			if (!isConnected(world.getBlockState(next), facing, block)) {
 				return start;
 			}
 			start = next;
@@ -123,9 +131,10 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 			return positions;
 		}
 		final Direction facing = IBlock.getStatePropertySafe(startState, FACING);
+		final Block block = startState.getBlock();
 		for (int i = 0; i < MAX_RUN; i++) {
 			final BlockPos pos = start.offset(rightDirection(facing), i);
-			if (!isConnected(world.getBlockState(pos), facing)) {
+			if (!isConnected(world.getBlockState(pos), facing, block)) {
 				break;
 			}
 			positions.add(pos);
@@ -135,8 +144,9 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 
 	private static BlockState withConnections(BlockView world, BlockPos pos, BlockState state) {
 		final Direction facing = IBlock.getStatePropertySafe(state, FACING);
-		final boolean left = isConnected(world.getBlockState(pos.offset(leftDirection(facing))), facing);
-		final boolean right = isConnected(world.getBlockState(pos.offset(rightDirection(facing))), facing);
+		final Block block = state.getBlock();
+		final boolean left = isConnected(world.getBlockState(pos.offset(leftDirection(facing))), facing, block);
+		final boolean right = isConnected(world.getBlockState(pos.offset(rightDirection(facing))), facing, block);
 		return state.with(LEFT, left).with(RIGHT, right);
 	}
 
@@ -160,11 +170,12 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 		if (world.isClient()) {
 			return;
 		}
-		// 新方块继承相邻牌面的数据选择，避免中途加长后整块牌丢线路/车站数据。
+		// 新方块继承相邻「同种」牌面的数据选择，避免中途加长后整块牌丢线路/车站数据。
 		final Direction facing = IBlock.getStatePropertySafe(state, FACING);
-		BlockEntity source = getBlockEntity(world, pos.offset(leftDirection(facing)));
+		final Block block = state.getBlock();
+		BlockEntity source = getNeighborBlockEntity(world, pos.offset(leftDirection(facing)), block);
 		if (source == null) {
-			source = getBlockEntity(world, pos.offset(rightDirection(facing)));
+			source = getNeighborBlockEntity(world, pos.offset(rightDirection(facing)), block);
 		}
 		final BlockEntity entity = getBlockEntity(world, pos);
 		if (entity != null && source != null) {
@@ -172,16 +183,38 @@ public class BlockCRTRailwaySignWall1 extends BlockDirectionalMapper implements 
 		}
 	}
 
+	/** 取相邻方块上的同类牌面实体；方块类型不同（墙挂牌 1 / 2）不互通。 */
+	@Nullable
+	private static BlockEntity getNeighborBlockEntity(BlockView world, BlockPos pos, Block block) {
+		return world.getBlockState(pos).getBlock() == block ? getBlockEntity(world, pos) : null;
+	}
+
 	// 手持刷子右键：按来源行为打开 CRT 墙挂牌编辑器（整条牌从左端方块定位，数据存在左端 BE 上）。
 	@Override
 	public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
 		return IBlock.checkHoldingBrush(world, player, () -> {
 			final BlockPos start = findStart(world, pos, state);
+			if (!world.isClient()) {
+				// 顺带刷新整条牌的 LEFT/RIGHT：连接规则改成「同种方块才连」之后，
+				// 旧存档里 1/2 混连时写入的状态是过期的，模型会残留连接断口。
+				refreshConnections(world, start);
+			}
 			if (player instanceof ServerPlayerEntity serverPlayer) {
 				// 服务端 → 客户端：请求打开该方块实体对应的屏幕（来源 PacketOpenBlockEntityScreen，S2C）。
 				Registry.sendPacketToClient(serverPlayer, PacketHandler.PACKET_OPEN_BLOCK_ENTITY_SCREEN, buf -> buf.writeBlockPos(start));
 			}
 		});
+	}
+
+	/** 刷新整条同种牌面的 LEFT/RIGHT 属性（只发客户端更新，不触发邻居连锁）。 */
+	private static void refreshConnections(World world, BlockPos start) {
+		for (final BlockPos runPos : collectRun(world, start)) {
+			final BlockState runState = world.getBlockState(runPos);
+			final BlockState updated = withConnections(world, runPos, runState);
+			if (updated != runState) {
+				world.setBlockState(runPos, updated, Block.NOTIFY_LISTENERS);
+			}
+		}
 	}
 
 	@Override

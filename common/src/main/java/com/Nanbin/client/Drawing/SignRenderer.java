@@ -44,8 +44,11 @@ public final class SignRenderer {
 	 * @param strokeHRatio        描边宽度 = max(H * ratio, 2)
 	 * @param circleFontRatio     圆内文字字号 = fontSize * ratio
 	 * @param invertedCircle      true 时使用反色圆
+	 * @param whiteBackground     true 时把白底也烘焙进贴图（渲染时整块牌面只画一个四边形）
+	 * @param borderXRatio        白边宽度（占贴图宽度比例），色条/文字/圆都内缩到这里面
+	 * @param borderYRatio        白边高度（占贴图高度比例）
 	 */
-	public static NativeImage render(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, Font rawFont, Font latinRawFont, int fontSize, Font circleRawFont, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground) {
+	public static NativeImage render(String stationName, int stationColor, int routeColor, String routeNumber, String platformNumber, float aspect, Font rawFont, Font latinRawFont, int fontSize, Font circleRawFont, float topBarEnd, float textEnd, float middleBarStart, float middleBarEnd, float middleBarWidth, float bottomBarStart, float latinFontRatio, float gapRatio, float verticalBias, float extraOffsetRatio, float textMarginDefault, float textMarginMedium, float textMarginShort, float circleCenterYOffset, float circleRadiusHRatio, float circleRadiusWRatio, float strokeHRatio, float circleFontRatio, boolean invertedCircle, boolean whiteBackground, float borderXRatio, float borderYRatio) {
 		try {
 			// Scale texture dimensions by resolution
 			final float resolutionScale = FontRenderUtils.getResolutionScale();
@@ -68,6 +71,17 @@ public final class SignRenderer {
 			if (whiteBackground) {
 				g.setColor(Color.WHITE);
 				g.fillRect(0, 0, W, H);
+			}
+
+			// ---- 0.5 内缩：留出四周的「白边」 ----
+			// 整块牌面（含白底、色条、文字、圆）都烘焙进同一张贴图，渲染时只画一个四边形，
+			// 不再分成「底板 + 内容」两张共面贴图（两张贴图在两个 RenderLayer 里会被
+			// Immediate 混用，表现为同一段文字按两种尺寸重叠绘制）。
+			// 色条/文字/圆在下面全部按 0..W / 0..H 绘制，这里统一缩放到位，
+			// 内缩后剩下的区域宽高比与内缩比例一致，不会被拉扁。
+			if (borderXRatio > 0 || borderYRatio > 0) {
+				g.translate(W * borderXRatio, H * borderYRatio);
+				g.scale(1.0 - 2.0 * borderXRatio, 1.0 - 2.0 * borderYRatio);
 			}
 
 			// ---- 1. Top bar (station theme color) ----

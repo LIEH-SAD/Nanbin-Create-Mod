@@ -94,48 +94,15 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	/** 已打过入口日志的牌子坐标（每个坐标只打一次）。 */
 	private static final java.util.Set<String> REPORTED_ENTRY = new java.util.HashSet<>();
 
-	/**
-	 * 渲染器入口日志：证明渲染器**确实被调用**，并打印后续分支所依赖的全部前提条件。
-	 *
-	 * <p>「世界里什么都没画出来」有三种完全不同的成因，此前都无法从日志区分：
-	 * 渲染器没被调用 / {@code instanceof BlockRailwaySign} 失败 /
-	 * {@code signIds.length != block.length} 导致整个方法被跳过。
-	 * 这一行把三者一次性摊开，跨 MTR 版本排查时可以直接定位。</p>
-	 */
-	private static void logEntry(BlockPos pos, BlockState state, BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity) {
-		if (!REPORTED_ENTRY.add(pos.toShortString())) {
-			return;
-		}
-		final Object blockObj = state.getBlock();
-		final String[] signIds = entity.getSignIds();
-		final int blockLength = blockObj instanceof BlockRailwaySign ? ((BlockRailwaySign) blockObj).length : -1;
-		Init.LOGGER.info("CRT sign ENTRY at {}: block={} isRailwaySign={} block.length={} signIds.length={} lengthsMatch={} beClass={}",
-				pos.toShortString(),
-				blockObj.getClass().getName(),
-				blockObj instanceof BlockRailwaySign,
-				blockLength,
-				signIds == null ? -1 : signIds.length,
-				signIds != null && signIds.length == blockLength,
-				entity.getClass().getName());
-	}
-
 	private void renderInner(BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
 
 		World world = entity.getWorld();
 		if (world != null) {
 			BlockPos pos = entity.getPos();
 			BlockState state = world.getBlockState(pos);
-			// 入口无条件日志（每个坐标一次）：用来判定「世界里什么都没画出来」到底是
-			//   ① 渲染器根本没被调用（方块实体类型/渲染器注册问题）
-			//   ② instanceof 判定失败（MTR 换了方块基类）
-			//   ③ signIds.length != block.length（MTR 改了格子数组长度语义）→ 整个方法直接跳过
-			// 这三种情况此前都不会留下任何日志，是最难查的一类。
-			logEntry(pos, state, entity);
 			if (state.getBlock() instanceof BlockRailwaySign) {
 				BlockRailwaySign block = (BlockRailwaySign) state.getBlock();
 				String[] signIds = entity.getSignIds();
-				// 自由布局（网页编辑器模型）优先：新编辑器创建的牌可能没有任何旧 signIds，
-				// 此时不能因"全空"提前 return，也不能只走下面的 legacy 逐格绘制。
 				final String signLayoutJson = entity.getSignLayout();
 				final CRTSignLayout layout = CRTSignLayout.fromJson(signLayoutJson);
 				if (signIds != null && signIds.length == block.length) {
@@ -147,11 +114,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 						}
 					}
 					if (allEmpty && layout == null) {
-						// 牌上既没有格子内容、也没有布局数据：这块牌**还没被设计过**。
-						// 必须留痕——否则用户只看到「黑框白底」，无从判断是存档没数据还是渲染失败。
 						logNoLayout(pos, signIds);
-						// 同时画一个明显的占位牌面：浅灰底 + 深色描边。
-						// 这样在世界里一眼就能看出「这块牌还没设置内容」，而不是以为渲染坏了。
 						final Direction placeholderFacing = IBlock.getStatePropertySafe(state, net.minecraft.block.HorizontalFacingBlock.FACING);
 						drawEmptySignPlaceholder(matrices, vertexConsumers, block, signIds.length, placeholderFacing);
 						return;

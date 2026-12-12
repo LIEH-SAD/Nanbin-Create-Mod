@@ -113,17 +113,27 @@ public class BlockCRTStationInfo1 extends BlockDirectionalMapper implements Enti
 
 	@Override
 	public void onBreak(World world, BlockPos pos, BlockState state, PlayerEntity player) {
-		final Direction direction = IBlock.getStatePropertySafe(state, FACING);
-		final Direction right = direction.rotateYClockwise();
-		final IBlock.EnumSide side = IBlock.getStatePropertySafe(state, SIDE_EXTENDED);
-		final DoubleBlockHalf half = IBlock.getStatePropertySafe(state, HALF);
-		final BlockPos bottomLeftPos = findBottomLeftPosition(world, pos, direction, side, half);
-		if (bottomLeftPos != null) {
-			for (int y = 0; y < 3; y++) {
-				for (int x = 0; x < 3; x++) {
-					final BlockPos breakPos = bottomLeftPos.up(y).offset(right, x);
-					if (!breakPos.equals(pos) && world.getBlockState(breakPos).getBlock() instanceof BlockCRTStationInfo1) {
-						world.setBlockState(breakPos, Blocks.AIR.getDefaultState(), 3);
+		if (!world.isClient) {
+			final Direction facing = IBlock.getStatePropertySafe(state, FACING);
+			final Direction right = facing.rotateYClockwise();
+			final BlockPos bottomLeftPos = findBottomLeftPosition(world, pos, facing, IBlock.getStatePropertySafe(state, SIDE_EXTENDED));
+			if (bottomLeftPos != null) {
+				for (int y = 0; y < 3; y++) {
+					final DoubleBlockHalf expectedHalf = y < 2 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER;
+					for (int x = 0; x < 3; x++) {
+						final BlockPos breakPos = bottomLeftPos.up(y).offset(right, x);
+						if (breakPos.equals(pos)) {
+							continue;
+						}
+						// 只清「同一组」的方块：同一朝向、同一列位置、同一层高。否则上下相邻的另一组信息屏
+						// 会被误拆，或本组下半截被留成残余方块。
+						final BlockState breakState = world.getBlockState(breakPos);
+						if (breakState.getBlock() instanceof BlockCRTStationInfo1
+								&& IBlock.getStatePropertySafe(breakState, FACING) == facing
+								&& IBlock.getStatePropertySafe(breakState, HALF) == expectedHalf
+								&& IBlock.getStatePropertySafe(breakState, SIDE_EXTENDED) == sideAt(x)) {
+							world.setBlockState(breakPos, Blocks.AIR.getDefaultState(), 3);
+						}
 					}
 				}
 			}
@@ -131,19 +141,36 @@ public class BlockCRTStationInfo1 extends BlockDirectionalMapper implements Enti
 		super.onBreak(world, pos, state, player);
 	}
 
-	/** 沿竖直方向回溯到结构最下层的对应方块位置。 */
-	private static BlockPos findBottomLeftPosition(World world, BlockPos pos, Direction facing, IBlock.EnumSide side, DoubleBlockHalf half) {
-		final Direction left = facing.rotateYCounterclockwise();
-		BlockPos basePos = pos;
-		if (side == IBlock.EnumSide.MIDDLE) {
-			basePos = pos.offset(left, 1);
-		} else if (side == IBlock.EnumSide.RIGHT) {
-			basePos = pos.offset(left, 2);
+	/** 结构内第 x 列（从乘客左手边数起）对应的 {@link IBlock.EnumSide}。 */
+	private static IBlock.EnumSide sideAt(int x) {
+		return x == 0 ? IBlock.EnumSide.LEFT : x == 1 ? IBlock.EnumSide.MIDDLE : IBlock.EnumSide.RIGHT;
+	}
+
+	/**
+	 * 沿竖直方向回溯到结构最下层的对应方块位置。
+	 *
+	 * <p>结构固定 3 格高，自下而上依次是 LOWER、LOWER、UPPER，因此竖直回溯只有两条规则：</p>
+	 * <ul>
+	 *   <li>最多向下走 2 格（最上层到最下层）。不能拿 {@code y > 0} 当边界——结构可以建在
+	 *       y&lt;0 的地下设站里，写死 0 会让回溯提前停下，3×3 的清除范围整体上移，
+	 *       本组下半截就变成了残余/幽灵方块。</li>
+	 *   <li>下方的方块必须是同一朝向的 LOWER。同一组里 UPPER 只出现在最上面一格，
+	 *       所以「下方是 UPPER」意味着那是上下相邻的另一组信息屏，必须停下。</li>
+	 * </ul>
+	 */
+	private static BlockPos findBottomLeftPosition(World world, BlockPos pos, Direction facing, IBlock.EnumSide side) {
+		if (world == null) {
+			return null;
 		}
-		while (basePos.getY() > 0) {
+		final Direction left = facing.rotateYCounterclockwise();
+		BlockPos basePos = pos.offset(left, side == IBlock.EnumSide.MIDDLE ? 1 : side == IBlock.EnumSide.RIGHT ? 2 : 0);
+		for (int step = 0; step < 2; step++) {
 			final BlockPos belowPos = basePos.down();
-			if (!(world.getBlockState(belowPos).getBlock() instanceof BlockCRTStationInfo1)) {
-				return basePos;
+			final BlockState belowState = world.getBlockState(belowPos);
+			if (!(belowState.getBlock() instanceof BlockCRTStationInfo1)
+					|| IBlock.getStatePropertySafe(belowState, HALF) != DoubleBlockHalf.LOWER
+					|| IBlock.getStatePropertySafe(belowState, FACING) != facing) {
+				break;
 			}
 			basePos = belowPos;
 		}
@@ -428,17 +455,8 @@ public class BlockCRTStationInfo1 extends BlockDirectionalMapper implements Enti
 
 		private BlockPos findBottomLeftPosition() {
 			final Direction facing = IBlock.getStatePropertySafe(getCachedState(), FACING);
-			final Direction left = facing.rotateYCounterclockwise();
 			final IBlock.EnumSide side = IBlock.getStatePropertySafe(getCachedState(), SIDE_EXTENDED);
-			BlockPos basePos = getPos().offset(left, side == IBlock.EnumSide.MIDDLE ? 1 : side == IBlock.EnumSide.RIGHT ? 2 : 0);
-			while (basePos.getY() > 0) {
-				final BlockPos belowPos = basePos.down();
-				if (!(getWorld().getBlockState(belowPos).getBlock() instanceof BlockCRTStationInfo1)) {
-					return basePos;
-				}
-				basePos = belowPos;
-			}
-			return basePos;
+			return BlockCRTStationInfo1.findBottomLeftPosition(getWorld(), getPos(), facing, side);
 		}
 
 		@Override
