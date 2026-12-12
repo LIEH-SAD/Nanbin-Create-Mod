@@ -2,9 +2,9 @@ package com.Nanbin.client.CRTRailwaySignEditor.legacy;
 
 import com.Nanbin.client.Drawing.FontRenderUtils;
 import com.Nanbin.client.Drawing.SignTextStyleConfig;
-import com.Nanbin.signage.crt.CRTSignElement;
-import com.Nanbin.signage.crt.CRTSignElementType;
-import com.Nanbin.signage.crt.CRTSignPaddingConfig;
+import com.Nanbin.InterfaceClass.CRTSignElement;
+import com.Nanbin.InterfaceClass.CRTSignElementType;
+import com.Nanbin.InterfaceClass.CRTSignPaddingConfig;
 import mtr.client.CustomResources;
 
 import javax.annotation.Nullable;

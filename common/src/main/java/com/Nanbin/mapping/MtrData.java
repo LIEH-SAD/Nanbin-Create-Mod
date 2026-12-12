@@ -436,7 +436,7 @@ public final class MtrData {
 	/**
 	 * 真实编号字段：{@code Route.lightRailRouteNumber}。
 	 *
-	 * <p>MTR 3.x（3.6.6.1-patched / 3.2.2-hotfix-1）的 {@code mtr.data.Route} 上并没有 4.0 的
+	 * <p>MTR 3.x（3.6.7.1-patched / 3.2.2-hotfix-1）的 {@code mtr.data.Route} 上并没有 4.0 的
 	 * {@code getRouteNumber()}，唯一的编号字段就是这个 {@code lightRailRouteNumber}
 	 * （MTR 3.x 只在「轻轨线路」的编辑界面提供这个输入框，普通线路该字段为空）。
 	 * 所以 3.x 的普通线路没有可用的编号数据，阶梯最后一步只能按线路名推导；

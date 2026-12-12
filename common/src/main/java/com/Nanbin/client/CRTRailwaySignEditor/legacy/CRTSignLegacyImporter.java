@@ -2,9 +2,9 @@ package com.Nanbin.client.CRTRailwaySignEditor.legacy;
 
 import com.Nanbin.client.JavaScriptSupport.JSSignConfig;
 import com.Nanbin.client.JavaScriptSupport.JSSignEngine;
-import com.Nanbin.signage.crt.CRTSignElement;
-import com.Nanbin.signage.crt.CRTSignElementType;
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignElement;
+import com.Nanbin.InterfaceClass.CRTSignElementType;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 
 import javax.annotation.Nullable;

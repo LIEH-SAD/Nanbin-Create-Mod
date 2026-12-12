@@ -1,6 +1,6 @@
 package com.Nanbin.client.CRTRailwaySignEditor.editor;
 
-import com.Nanbin.signage.crt.CRTSignElement;
+import com.Nanbin.InterfaceClass.CRTSignElement;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

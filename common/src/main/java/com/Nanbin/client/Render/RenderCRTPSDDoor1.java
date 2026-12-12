@@ -27,15 +27,17 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.World;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * CRT 第一代高屏蔽门（PSD）渲染器：绘制门页（随开合平移）、门顶指示灯（关门行程闪烁 / 全开常绿 /
- * 列车接近闪烁）以及站台面地灯（站台为 CRT 站台时）。门体外观与 MTR 的 psd_door 一代一致，
- * 贴图换成本模组的 crt_psd_door_* 系列。
+ * CRT 第一代高屏蔽门（PSD）渲染器：绘制门页（随开合平移）、门顶指示灯与站台面地灯（站台为 CRT 站台时）。
+ * 门体外观与 MTR 的 psd_door 一代一致，贴图换成本模组的 crt_psd_door_* 系列。
+ *
+ * <p>指示灯状态与 MTR 自身的屏蔽门（{@code RenderPSDAPGDoor#isDoorLightOn}）同一套语义：
+ * 按方块实体的<b>目标开合度</b> {@code getOpenValue()}（0..32）判断，而不是门页的客户端插值
+ * {@code getOpen()}——插值只在方块被渲染时推进，被视锥剔除后不会前进，用它判断会出现
+ * 「门已经完全打开、指示灯仍在闪烁」。0 = 灭灯，32 = 常亮，中间值按 0.5 秒节拍闪烁。</p>
  *
  * <p>MTR 4 → 3.6.3 适配：{@code BlockEntityRenderer#render(T, float, GraphicsHolder, int, int)} →
  * 原版 {@code render(T, float, MatrixStack, VertexConsumerProvider, int, int)}；
@@ -55,11 +57,14 @@ public class RenderCRTPSDDoor1 implements BlockEntityRenderer<BlockCRTPSDDoor1.B
 	private static final ModelGroundLight MODEL_GROUND_LIGHT = new ModelGroundLight();
 
 	private static final double ARRIVAL_WARNING_BLINK_PERIOD = 40.0;
-	private static final double DOOR_MOVING_BLINK_PERIOD = 20.0;
 	private static final long ARRIVAL_WARNING_TIME_MS = 60000;
 	private static final int PLATFORM_SEARCH_RANGE = 3;
 
-	private final Map<BlockPos, Double> previousOpenMap = new HashMap<>();
+	/**
+	 * 门「完全打开」的目标开合度上限：{@code TileEntityPSDAPGDoorBase} 的 open 值域是 0..32，
+	 * 与 MTR 自身屏蔽门 {@code RenderPSDAPGDoor#isDoorLightOn} 的判定一致。
+	 */
+	private static final int OPEN_VALUE_MAX = 32;
 
 	public RenderCRTPSDDoor1(BlockEntityRendererFactory.Context context) {
 	}
@@ -80,56 +85,37 @@ public class RenderCRTPSDDoor1 implements BlockEntityRenderer<BlockCRTPSDDoor1.B
 		final boolean half = IBlock.getStatePropertySafe(world, blockPos, BlockPSDAPGDoorBase.HALF) == DoubleBlockHalf.UPPER;
 		final boolean end = IBlock.getStatePropertySafe(world, blockPos, BlockPSDAPGDoorBase.END);
 		final boolean unlocked = IBlock.getStatePropertySafe(world, blockPos, BlockPSDAPGDoorBase.UNLOCKED);
+		final int openValue = entity.getOpenValue();
 		final double open = Math.min(entity.getOpen(MTRClient.getLastFrameDuration()), 1.0);
 
 		final StoredMatrixTransformations baseMatrix = translateToBlock(facing, true);
 		final StoredMatrixTransformations groundMatrix = translateToBlock(facing, false);
 
 		final boolean isTrainApproaching = isTrainApproaching(blockPos);
-		final boolean isDoorFullyOpen = open >= 1.0 - 0.01;
-		final double prevOpen = previousOpenMap.getOrDefault(blockPos, -1.0);
-		final boolean isDoorMoving = prevOpen >= 0 && Math.abs(open - prevOpen) > 0.001;
-		previousOpenMap.put(blockPos, open);
+		// 指示灯状态按「目标开合度」判断，与 MTR 自身屏蔽门（RenderPSDAPGDoor#isDoorLightOn）一致。
+		// 不能用门页的客户端插值 getOpen()：插值只在方块被渲染时推进，方块被视锥剔除或
+		// 玩家移开视角后插值会停住，门已经完全打开时指示灯还在闪。
+		final boolean isDoorFullyOpen = openValue >= OPEN_VALUE_MAX;
+		final boolean isDoorMoving = openValue > 0 && openValue < OPEN_VALUE_MAX;
 		final long gameTime = world.getTime();
 
 		// 门顶指示灯
 		if (half) {
-			final String lightTexture;
-			final boolean translucent;
-			if (isDoorFullyOpen) {
-				lightTexture = "green";
-				translucent = true;
-			} else if (isDoorMoving) {
-				lightTexture = gameTime % (long) DOOR_MOVING_BLINK_PERIOD < DOOR_MOVING_BLINK_PERIOD / 2.0 ? "off" : "green";
-				translucent = true;
-			} else {
-				lightTexture = "off";
-				translucent = false;
-			}
-			drawModel(matrices, vertexConsumers, baseMatrix, blockTexture("crt_door_light_" + lightTexture + ".png"), side ? MODEL_PSD_LIGHT_RIGHT : MODEL_PSD_LIGHT_LEFT, translucent, light, overlay);
+			// 亮灯走 MTR 的 LIGHT 层、灭灯走 EXTERIOR 层（与 RenderPSDAPGDoor 相同）。
+			final boolean lightOn = isDoorFullyOpen || (isDoorMoving && isBlinkOn());
+			drawModel(matrices, vertexConsumers, baseMatrix, blockTexture("crt_door_light_" + (lightOn ? "green" : "off") + ".png"), side ? MODEL_PSD_LIGHT_RIGHT : MODEL_PSD_LIGHT_LEFT, lightOn, light, overlay);
 		}
 
 		// 站台面地灯：仅当门下方为 CRT 站台方块时绘制
 		if (!half) {
 			final Block blockBelow = world.getBlockState(blockPos.down()).getBlock();
 			if (blockBelow instanceof BlockCRTPlatform) {
-				final String groundLightTexture;
-				final boolean translucent;
-				if (isDoorFullyOpen) {
-					groundLightTexture = "green";
-					translucent = true;
-				} else if (isDoorMoving) {
-					groundLightTexture = "off";
-					translucent = false;
-				} else if (isTrainApproaching) {
-					groundLightTexture = gameTime % (long) ARRIVAL_WARNING_BLINK_PERIOD < ARRIVAL_WARNING_BLINK_PERIOD / 2.0 ? "off" : "yellow";
-					translucent = true;
-				} else {
-					groundLightTexture = "off";
-					translucent = false;
-				}
+				final boolean arrivalLightOn = !isDoorMoving && !isDoorFullyOpen && isTrainApproaching
+						&& gameTime % (long) ARRIVAL_WARNING_BLINK_PERIOD < ARRIVAL_WARNING_BLINK_PERIOD / 2.0;
+				final boolean lightOn = isDoorFullyOpen || arrivalLightOn;
+				final String groundLightTexture = isDoorFullyOpen ? "green" : arrivalLightOn ? "yellow" : "off";
 				final String groundTexture = "crt_ground_light_" + groundLightTexture + (side ? ".png" : "_flipped.png");
-				drawModel(matrices, vertexConsumers, groundMatrix, blockTexture(groundTexture), MODEL_GROUND_LIGHT, translucent, light, overlay);
+				drawModel(matrices, vertexConsumers, groundMatrix, blockTexture(groundTexture), MODEL_GROUND_LIGHT, lightOn, light, overlay);
 			}
 		}
 
@@ -188,6 +174,11 @@ public class RenderCRTPSDDoor1 implements BlockEntityRenderer<BlockCRTPSDDoor1.B
 
 	private static Identifier blockTexture(String fileName) {
 		return new Identifier(Init.MOD_ID, "textures/block/" + fileName);
+	}
+
+	/** 门体运动中指示灯的闪烁节拍：与 MTR 自身屏蔽门一致（0.5 秒亮 / 0.5 秒灭）。 */
+	private static boolean isBlinkOn() {
+		return System.currentTimeMillis() / 500L % 2L == 0;
 	}
 
 	/** 判断门口附近是否有列车即将到站（用于地灯闪烁提示）。 */

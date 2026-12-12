@@ -39,18 +39,18 @@ import java.util.zip.ZipOutputStream;
  * intermediary/srg override instead), so removing them is behaviour preserving.
  *
  * Both jars consumed by the build are produced from the official YMTR release
- * (Modrinth project {@code U75MCH6y}, versions {@code ZTc6RnIB} = Fabric and {@code pn8Hmy7R} = Forge,
- * i.e. {@code MTR-fabric-1.20.1-3.6.6.1.jar} / {@code MTR-forge-1.20.1-3.6.6.1.jar}); the patched
+ * (Modrinth project {@code U75MCH6y}),
+ * i.e. {@code MTR-fabric-1.20.1-3.6.7.1.jar} / {@code MTR-forge-1.20.1-3.6.7.1.jar}); the patched
  * results live in {@code libs/}. Each jar is ~64 MB, so only regenerate them when the YMTR version
  * used by the build scripts changes.
  *
- * <p>Version history: 3.6.3 was the previous target; the patch itself is unchanged for 3.6.6.1
- * (the same {@code WidgetShorterSlider.class} still ships both names).</p>
+ * <p>Version history: 3.6.3 and 3.6.6.1 were previous targets; the patch itself is unchanged for
+ * 3.6.7.1 (the same {@code WidgetShorterSlider.class} still ships both names).</p>
  *
  * <pre>
  * javac -cp asm.jar -d out MtrJarPatcher.java
- * java -cp "asm.jar;out" MtrJarPatcher MTR-fabric-1.20.1-3.6.6.1.jar libs/MTR-fabric-1.20.1-3.6.6.1-patched.jar
- * java -cp "asm.jar;out" MtrJarPatcher MTR-forge-1.20.1-3.6.6.1.jar  libs/MTR-forge-1.20.1-3.6.6.1-patched.jar
+ * java -cp "asm.jar;out" MtrJarPatcher MTR-fabric-1.20.1-3.6.7.1.jar libs/MTR-fabric-1.20.1-3.6.7.1-patched.jar
+ * java -cp "asm.jar;out" MtrJarPatcher MTR-forge-1.20.1-3.6.7.1.jar  libs/MTR-forge-1.20.1-3.6.7.1-patched.jar
  * </pre>
  *
  * (<i>asm.jar</i> is available from any Gradle cache, e.g.

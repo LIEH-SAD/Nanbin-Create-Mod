@@ -41,6 +41,17 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 	private static final float TEXT_MARGIN = 0.05F;
 	private static final float TEXT_SCALE = 0.6F;
 
+	/**
+	 * 内容层相对底板前移的深度差（1/320 格，与 {@link RenderCRTRailwaySign} 用的常量一致）。
+	 *
+	 * <p>牌面底板与文字贴图原本画在同一个平面上：本站名牌的烘焙贴图
+	 * （{@code WHITE_BACKGROUND = false}）内部是透明的，只画了中间色条与文字，
+	 * 底板的白底会从透明像素处透出，两张共面的四边形深度值只差浮点误差，
+	 * 表现为牌面色条/文字与白底交替闪烁。沿局部 -Z（朝观察者一侧）偏移，
+	 * 使「内容在底板之前」成为确定的深度关系。</p>
+	 */
+	private static final float CONTENT_Z_OFFSET = 0.003125F;
+
 	private static final boolean USE_CUSTOM_FONT = true;
 	private static final boolean WHITE_BACKGROUND = false;
 
@@ -166,13 +177,16 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 		final StoredMatrixTransformations matrix = baseMatrix.copy();
 		matrix.add(graphics -> graphics.translate(0, 0, Z_FROM_CENTER));
 
+		// 底板层必须先于内容层取 buffer：Immediate 按「渲染层首次出现的顺序」提交绘制，
+		// 底板若排在内容之后绘制，会因内容层写入的深度（透明像素同样写深度）被整体剔除，
+		// 牌面的白底就变成透空。
+		final boolean empty = stationName == null || stationName.isEmpty();
+		final VertexConsumer plateConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(new net.minecraft.util.Identifier("mtr", "textures/block/white.png")));
 		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 
 		matrix.transform(matrices);
 		// 牌面底板由渲染器自己画（自发光），不再依赖方块模型的白色面板；无站名时整块 #313131。
-		final boolean empty = stationName == null || stationName.isEmpty();
-		final VertexConsumer plateConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(new net.minecraft.util.Identifier("mtr", "textures/block/white.png")));
 		final float plateWidth = BG_WIDTH * TEXT_SCALE;
 		final float plateHeight = BG_HEIGHT * TEXT_SCALE;
 		IDrawing.drawTexture(matrices, plateConsumer, -plateWidth / 2.0F, -plateHeight / 2.0F, plateWidth, plateHeight, 0F, 0F, 1F, 1F, facing,
@@ -181,7 +195,10 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 			matrices.pop();
 			return;
 		}
+		matrices.push();
+		matrices.translate(0.0F, 0.0F, -CONTENT_Z_OFFSET);
 		IDrawing.drawTexture(matrices, vertexConsumer, textX, textY, textWidth, textHeight, 0F, 0F, 1F, 1F, facing, shadingColor, light);
+		matrices.pop();
 		matrices.pop();
 	}
 

@@ -4,7 +4,7 @@ import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1;
 import com.Nanbin.mapping.MtrData;
 import com.Nanbin.packet.ClientPacketHelper;
 import com.Nanbin.packet.PacketHandler;
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 import mtr.block.BlockRailwaySign;
 import mtr.block.IBlock;
 import mtr.client.ClientData;

@@ -1,8 +1,8 @@
 package com.Nanbin.client.CRTRailwaySignEditor.render;
 
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FontType;
-import com.Nanbin.signage.crt.CRTSignElement;
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignElement;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;

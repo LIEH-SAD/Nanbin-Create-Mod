@@ -15,8 +15,8 @@ import com.Nanbin.client.Screen.RoadNameScreen;
 import com.Nanbin.client.Screen.StationInfoScreen;
 import com.Nanbin.client.Screen.TicketMachineScreen;
 import com.Nanbin.mapping.Registry;
-import com.Nanbin.signage.crt.CRTSignDataContext;
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignDataContext;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import mtr.block.BlockRailwaySign;
 import mtr.client.ClientData;
@@ -30,7 +30,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
 
 import java.util.ArrayList;
 import java.util.Comparator;

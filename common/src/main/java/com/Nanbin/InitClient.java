@@ -11,7 +11,7 @@ import com.Nanbin.client.JavaScriptSupport.JSSignLoader;
 import com.Nanbin.client.Registry.BlockColor;
 import com.Nanbin.client.Registry.BlockEntityRender;
 import com.Nanbin.client.Registry.RenderLayerReg;
-import com.Nanbin.signage.crt.CRTSignPaddingConfig;
+import com.Nanbin.InterfaceClass.CRTSignPaddingConfig;
 import com.Nanbin.packet.PacketOpenScreen;
 import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.MinecraftClient;

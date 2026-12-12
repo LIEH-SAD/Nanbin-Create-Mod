@@ -2,6 +2,7 @@ package com.Nanbin.Items;
 
 import com.Nanbin.Blocks.Blocks;
 import com.Nanbin.Init;
+import com.Nanbin.ItemsGroup.CreativeTabHelper;
 import com.Nanbin.Registry.RegItem.ItemCRTAPG1;
 import com.Nanbin.Registry.RegItem.ItemCRTAPG2;
 import com.Nanbin.Registry.RegItem.ItemCRTEscalator;
@@ -13,7 +14,6 @@ import mtr.item.ItemBlockEnchanted;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.util.Rarity;
-import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKeys;
 
 public class Items {

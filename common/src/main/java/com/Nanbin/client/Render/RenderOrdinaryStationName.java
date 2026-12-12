@@ -44,6 +44,9 @@ public class RenderOrdinaryStationName implements BlockEntityRenderer<BlockOrdin
 	private static final float TEXT_MARGIN = 0.05F;
 	private static final float TEXT_SCALE = 0.6F;
 
+	/** 内容层相对底板前移的深度差（1/320 格）；两层共面会在深度精度不足时互相遮挡。 */
+	private static final float CONTENT_Z_OFFSET = 0.003125F;
+
 	private static final boolean USE_CUSTOM_FONT = true;
 
 	// ---- 白底黑字，中文思源黑体，等比缩放 ----
@@ -154,13 +157,16 @@ public class RenderOrdinaryStationName implements BlockEntityRenderer<BlockOrdin
 		final StoredMatrixTransformations matrix = baseMatrix.copy();
 		matrix.add(graphics -> graphics.translate(0, 0, Z_FROM_CENTER));
 
+		// 底板层必须先于内容层取 buffer：Immediate 按「渲染层首次出现的顺序」提交绘制，
+		// 底板若排在内容之后绘制，会因内容层写入的深度（透明像素同样写深度）被整体剔除，
+		// 牌面的白底就变成透空。
+		final boolean empty = stationName == null || stationName.isEmpty();
+		final VertexConsumer plateConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(new net.minecraft.util.Identifier("mtr", "textures/block/white.png")));
 		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 
 		matrix.transform(matrices);
 		// 牌面底板由渲染器自己画（自发光），不再依赖方块模型的白色面板；无站名时整块 #313131。
-		final boolean empty = stationName == null || stationName.isEmpty();
-		final VertexConsumer plateConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(new net.minecraft.util.Identifier("mtr", "textures/block/white.png")));
 		final float plateWidth = BG_WIDTH * TEXT_SCALE;
 		final float plateHeight = BG_HEIGHT * TEXT_SCALE;
 		IDrawing.drawTexture(matrices, plateConsumer, -plateWidth / 2.0F, -plateHeight / 2.0F, plateWidth, plateHeight, 0F, 0F, 1F, 1F, facing,
@@ -169,7 +175,10 @@ public class RenderOrdinaryStationName implements BlockEntityRenderer<BlockOrdin
 			matrices.pop();
 			return;
 		}
+		matrices.push();
+		matrices.translate(0.0F, 0.0F, -CONTENT_Z_OFFSET);
 		IDrawing.drawTexture(matrices, vertexConsumer, textX, textY, textWidth, textHeight, 0F, 0F, 1F, 1F, facing, shadingColor, light);
+		matrices.pop();
 		matrices.pop();
 	}
 

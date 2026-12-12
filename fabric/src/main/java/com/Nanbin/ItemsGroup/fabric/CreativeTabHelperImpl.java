@@ -1,4 +1,4 @@
-package com.Nanbin.Items.fabric;
+package com.Nanbin.ItemsGroup.fabric;
 
 import mtr.CreativeModeTabs;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;

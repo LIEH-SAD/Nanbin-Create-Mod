@@ -1,4 +1,4 @@
-package com.Nanbin.signage.crt;
+package com.Nanbin.InterfaceClass;
 
 import java.util.Locale;
 

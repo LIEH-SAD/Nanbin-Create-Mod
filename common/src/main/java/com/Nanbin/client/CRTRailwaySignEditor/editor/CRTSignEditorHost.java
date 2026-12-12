@@ -1,6 +1,6 @@
 package com.Nanbin.client.CRTRailwaySignEditor.editor;
 
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 import mtr.data.NameColorDataBase;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;

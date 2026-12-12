@@ -1,8 +1,9 @@
 package com.Nanbin.client.CRTRailwaySignEditor.render;
 
+import com.Nanbin.InterfaceClass.CRTSignElement;
 import com.Nanbin.mapping.MtrData;
-import com.Nanbin.signage.crt.CRTSignDataContext;
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignDataContext;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 import mtr.data.Platform;
 import mtr.data.Station;
 
@@ -357,8 +358,8 @@ public final class CRTSignDataResolver implements CRTSignDataContext {
 	// ─── 供编辑界面显示"当前解析值"的便捷方法 ─────────────────────────
 
 	/** 把元素当前绑定解析成一行可读文本（属性面板显示用）。 */
-	public String describeBinding(com.Nanbin.signage.crt.CRTSignElement element) {
-		if (element == null || element.binding == com.Nanbin.signage.crt.CRTSignElement.DataBinding.NONE) {
+	public String describeBinding(CRTSignElement element) {
+		if (element == null || element.binding == CRTSignElement.DataBinding.NONE) {
 			return "";
 		}
 		switch (element.binding) {

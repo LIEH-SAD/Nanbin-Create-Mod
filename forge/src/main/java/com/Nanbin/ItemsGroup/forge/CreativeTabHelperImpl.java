@@ -1,4 +1,4 @@
-package com.Nanbin.Items.forge;
+package com.Nanbin.ItemsGroup.forge;
 
 import mtr.CreativeModeTabs;
 import net.minecraft.item.Item;

@@ -4,7 +4,7 @@ import com.Nanbin.client.CRTRailwaySignEditor.editor.CRTEditorTheme;
 import com.Nanbin.mapping.GraphicsHolder;
 import com.Nanbin.mapping.GuiDrawing;
 import com.Nanbin.mapping.TextHelper;
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 import mtr.data.IGui;
 import mtr.mappings.ScreenMapper;
 import net.minecraft.client.MinecraftClient;

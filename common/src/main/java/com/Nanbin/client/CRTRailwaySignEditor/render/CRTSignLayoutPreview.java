@@ -2,8 +2,8 @@ package com.Nanbin.client.CRTRailwaySignEditor.render;
 
 import com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker;
 import com.Nanbin.client.CRTRailwaySignEditor.editor.CRTEditorTheme;
-import com.Nanbin.signage.crt.CRTSignDataContext;
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignDataContext;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 import com.Nanbin.mapping.GraphicsHolder;
 import com.Nanbin.mapping.GuiDrawing;
 

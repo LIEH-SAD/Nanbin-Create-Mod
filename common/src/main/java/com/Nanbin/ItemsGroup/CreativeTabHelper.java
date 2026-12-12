@@ -1,4 +1,4 @@
-package com.Nanbin.Items;
+package com.Nanbin.ItemsGroup;
 
 import dev.architectury.injectables.annotations.ExpectPlatform;
 import net.minecraft.item.Item;

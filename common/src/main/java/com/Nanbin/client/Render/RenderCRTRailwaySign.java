@@ -17,7 +17,7 @@ import com.Nanbin.client.JavaScriptSupport.JSSignEngine;
 import com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker;
 import com.Nanbin.mapping.GraphicsHolder;
 import com.Nanbin.packet.ClientPacketHelper;
-import com.Nanbin.signage.crt.CRTSignLayout;
+import com.Nanbin.InterfaceClass.CRTSignLayout;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import mtr.block.BlockRailwaySign;
 import mtr.block.IBlock;

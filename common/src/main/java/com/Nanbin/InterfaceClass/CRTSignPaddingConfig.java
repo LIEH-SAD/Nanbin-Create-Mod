@@ -1,4 +1,4 @@
-package com.Nanbin.signage.crt;
+package com.Nanbin.InterfaceClass;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
