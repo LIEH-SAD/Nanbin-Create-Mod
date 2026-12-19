@@ -64,7 +64,6 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_RAILWAY_SIGN_11_EVEN.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_11_ODD.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_POLE.get())
-                // 3.1 新增：墙挂导视牌
                 .addItems(Items.CRT_RAILWAY_SIGN_WALL_1.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_WALL_2.get());
 
@@ -77,8 +76,8 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_TICKET_3_ENTER.get())
                 .addItems(Items.CRT_TICKET_3_EXIT.get())
                 .addItems(Items.CRT_TICKET_MACHINE_1.get())
-                // 3.1 新增：闸机状态屏
-                .addItems(Items.CRT_TICKET_DISPLAY_1.get());
+                .addItems(Items.CRT_TICKET_DISPLAY_1.get())
+                .addItems(Items.CRT_TICKET_DISPLAY_POLE.get());
                 //.addItems(Items.CRT_TICKET_MACHINE_2.get());
 
         //CRT_OVERHEAD_LINES = FilterBuilder.registerFilter(ItemsGroup.CRT.getKey(), Text.translatable("FiltersGroup.nanbin.crt_overhead_lines"), () -> new ItemStack(new ItemConvertible(Items.CRT_LOGO.get())))

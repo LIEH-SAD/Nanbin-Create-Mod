@@ -174,6 +174,7 @@ public class Blocks {
     public static final RegistrySupplier<Block> CRT_PSD_GLASS_END_1 = BLOCKS.register("crt_psd_glass_end_1", BlockCRTPSDGlassEnd1::new);
     public static final RegistrySupplier<Block> CRT_PSD_TOP_1 = BLOCKS.register("crt_psd_top_1", BlockCRTPSDTop1::new);
     public static final RegistrySupplier<Block> CRT_TICKET_DISPLAY_1 = BLOCKS.register("crt_ticket_display_1", () -> new BlockCRTTicketDisplay1(AbstractBlock.Settings.create().mapColor(MapColor.IRON_GRAY).requiresTool().nonOpaque().luminance(state -> 5)));
+    public static final RegistrySupplier<Block> CRT_TICKET_DISPLAY_POLE = BLOCKS.register("crt_ticket_display_pole", () -> new BlockCRTTicketDisplayPole(AbstractBlock.Settings.create().mapColor(MapColor.IRON_GRAY).requiresTool()));
 
     public static void init() {
         BLOCKS.register();
