@@ -6,7 +6,9 @@ import mtr.data.Platform;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -20,6 +22,26 @@ import java.util.Set;
  */
 public final class LineMapDataResolver {
 
+	/** 线路数据解析结果缓存：线路图吊板每帧都会调用 resolve，不能每帧扫描全路网并重建对象。 */
+	private static final long RESOLVE_CACHE_TTL_MS = 1000L;
+	private static final int RESOLVE_CACHE_LIMIT = 64;
+	private static final Map<Long, ResolveCacheEntry> RESOLVE_CACHE = new LinkedHashMap<Long, ResolveCacheEntry>(16, 0.75F, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<Long, ResolveCacheEntry> eldest) {
+			return size() > RESOLVE_CACHE_LIMIT;
+		}
+	};
+
+	private static final class ResolveCacheEntry {
+		private final LineMapData data;
+		private final long time;
+
+		private ResolveCacheEntry(LineMapData data, long time) {
+			this.data = data;
+			this.time = time;
+		}
+	}
+
 	private LineMapDataResolver() {
 	}
 
@@ -32,6 +54,17 @@ public final class LineMapDataResolver {
 		if (platformId == 0) {
 			return null;
 		}
+		final long now = System.currentTimeMillis();
+		final ResolveCacheEntry cached = RESOLVE_CACHE.get(platformId);
+		if (cached != null && now - cached.time < RESOLVE_CACHE_TTL_MS) {
+			return cached.data;
+		}
+		final LineMapData resolved = resolveUncached(platformId);
+		RESOLVE_CACHE.put(platformId, new ResolveCacheEntry(resolved, now));
+		return resolved;
+	}
+
+	private static LineMapData resolveUncached(long platformId) {
 		try {
 			final Platform platform = MtrData.platform(platformId);
 			if (platform == null) {
@@ -170,12 +203,17 @@ public final class LineMapDataResolver {
 	}
 
 	/**
-	 * 换乘线路编号：换乘表只有「颜色 + 名称」，没有 route id，所以按颜色认线路 ——
-	 * 遍历<b>所有</b>同色线路取第一个有真实编号的（{@link MtrData#routeMapInterchangeNumber}），
-	 * 严格只用 MTR 数据：都取不到就留空，不按线路名推测。中文编号（如「环线」）原样保留。
+	 * 换乘线路编号：先按颜色取真实编号（{@link MtrData#routeMapInterchangeNumber}）；
+	 * MTR 3.x 普通线路的 lightRailRouteNumber 为空，取不到时按换乘线路名推导
+	 * （如「2号线」→「2」，「环线」原样保留）。编号为空会被 resolveInterchanges 整条跳过，
+	 * 不推导的话线路图上就完全不显示换乘线路。
 	 */
 	private static String interchangeNumber(int color, String name, long platformId) {
-		return MtrData.routeMapInterchangeNumber(color, platformId);
+		final String realNumber = MtrData.routeMapInterchangeNumber(color, platformId);
+		if (!realNumber.isEmpty()) {
+			return realNumber;
+		}
+		return MtrData.cleanRouteNumber(MtrData.deriveRouteNumberFromName(name));
 	}
 
 	/**

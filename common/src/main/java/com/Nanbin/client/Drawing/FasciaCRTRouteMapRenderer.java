@@ -964,7 +964,7 @@ public final class FasciaCRTRouteMapRenderer {
 	private static void drawStationNames(Graphics2D g, List<NameSlot> slots, int h, int w,
 			float[] bandPitch, float bh, Font nameFont, Font latinFont, boolean reverse) {
 		final Shape[] labels = new Shape[slots.size()];
-		final double angle = reverse ? -CRTFasciaLayout.LABEL_ANGLE : CRTFasciaLayout.LABEL_ANGLE;
+		final double angle = reverse ? -CRTFasciaLayout.STATION_NAME_ANGLE : CRTFasciaLayout.STATION_NAME_ANGLE;
 
 		// 先按最长/最高的站名求一个统一缩放，保证一排站名同样大小
 		float nameScale = 1F;

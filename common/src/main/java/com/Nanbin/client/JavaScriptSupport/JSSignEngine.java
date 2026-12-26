@@ -24,6 +24,8 @@ import java.util.*;
 public final class JSSignEngine {
 
 	private static final Map<String, String> SCRIPT_CACHE = new HashMap<>();
+	/** 脚本是否依赖时间/随机数（这类脚本需要持续按秒刷新，不能自适应退避）。 */
+	private static final Map<String, Boolean> SCRIPT_DYNAMIC_CACHE = new HashMap<>();
 	private static final Map<String, Object> RESULT_CACHE = new HashMap<>();
 	private static final Map<String, ScriptEngine> ENGINE_CACHE = new HashMap<>();
 	private static final Map<String, JSSignInstance> INSTANCE_CACHE = new HashMap<>();
@@ -46,6 +48,7 @@ public final class JSSignEngine {
 
 	public static void clearCache() {
 		SCRIPT_CACHE.clear();
+		SCRIPT_DYNAMIC_CACHE.clear();
 		RESULT_CACHE.clear();
 		ENGINE_CACHE.clear();
 		USED_DATA_TYPES.clear();
@@ -74,6 +77,41 @@ public final class JSSignEngine {
 		}
 		final Set<String> used = USED_DATA_TYPES.get(scriptId);
 		return used == null ? Collections.emptySet() : new HashSet<>(used);
+	}
+
+	/**
+	 * 脚本是否使用时间/随机 API（例如 getFormattedTime、getWorldTime、Date、Math.random）。
+	 * 这类脚本需要保持较密的刷新；纯静态脚本可让烘焙缓存自适应退避到更长间隔。
+	 */
+	public static boolean isDynamicScript(String scriptId) {
+		if (scriptId == null) {
+			return false;
+		}
+		final Boolean cached = SCRIPT_DYNAMIC_CACHE.get(scriptId);
+		if (cached != null) {
+			return cached;
+		}
+		boolean dynamic = false;
+		final String path = JSSignConfig.getScriptPath(scriptId);
+		if (path != null) {
+			String content = SCRIPT_CACHE.get(path);
+			if (content == null) {
+				content = loadScript(path);
+				if (content != null) {
+					SCRIPT_CACHE.put(path, content);
+				}
+			}
+			dynamic = content != null && (content.contains("getFormattedTime")
+					|| content.contains("getWorldTime")
+					|| content.contains("Math.random")
+					|| content.contains("Date")
+					|| content.contains("performance.")
+					|| content.contains("setInterval")
+					|| content.contains("setTimeout")
+					|| content.contains("requestAnimationFrame"));
+		}
+		SCRIPT_DYNAMIC_CACHE.put(scriptId, dynamic);
+		return dynamic;
 	}
 
 	/** 清空全部缓存时也清空数据接口使用记录。 */

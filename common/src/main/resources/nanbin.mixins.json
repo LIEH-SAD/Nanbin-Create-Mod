@@ -8,6 +8,7 @@
     "RenderRailwaySignMixin"
   ],
   "mixins": [
+    "BlockPSDTopMixin"
   ],
   "injectors": {
     "defaultRequire": 1

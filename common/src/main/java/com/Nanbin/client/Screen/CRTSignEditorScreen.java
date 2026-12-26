@@ -1632,7 +1632,11 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 			thumbnailCache.put(key, entry);
 		}
 		if (entry.baked != null) {
-			return entry.baked;
+			if (JSSignTextureBaker.isCached(entry.baked)) {
+				return entry.baked;
+			}
+			// 已被全局烘焙缓存 LRU 淘汰：贴图随后会被销毁，不能继续画旧引用，下面按重试间隔重烘
+			entry.baked = null;
 		}
 		final long now = System.currentTimeMillis();
 		if (now - entry.lastAttempt < THUMB_BAKE_RETRY_MS) {

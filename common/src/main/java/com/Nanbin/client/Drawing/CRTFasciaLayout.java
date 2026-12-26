@@ -12,6 +12,7 @@ final class CRTFasciaLayout {
 	static final int ARROW_SIDE_MM = 100;
 	static final int ARROW_BOTTOM_MM = 158;
 	static final double LABEL_ANGLE = Math.toRadians(30);
+	static final double STATION_NAME_ANGLE = Math.toRadians(45);
 
 	private CRTFasciaLayout() {
 	}

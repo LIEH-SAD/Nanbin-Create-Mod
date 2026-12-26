@@ -28,7 +28,9 @@ import net.minecraft.world.World;
 import org.joml.Quaternionf;
 import net.minecraft.util.math.MathHelper;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * CRT 第一代高屏蔽门吊板渲染器：吊板本身承载 MTR 标准导视 —— 门上方画站牌
@@ -203,7 +205,37 @@ public class RenderCRTPSDTop1 implements BlockEntityRenderer<BlockCRTPSDTop1.Blo
 	private record PSDStationData(String stationName, String previousStationName, String nextStationName, String routeNumber, String stationNumber, int lineColor) {
 	}
 
+	/** 吊板站牌数据缓存：每块门的顶部方块每帧都会调用，避免每帧遍历全路网重建对象。 */
+	private static final long PSD_DATA_CACHE_TTL_MS = 1000L;
+	private static final Map<Long, PSDDataCacheEntry> PSD_DATA_CACHE = new LinkedHashMap<Long, PSDDataCacheEntry>(16, 0.75F, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<Long, PSDDataCacheEntry> eldest) {
+			return size() > 64;
+		}
+	};
+
+	private static final class PSDDataCacheEntry {
+		private final PSDStationData data;
+		private final long time;
+
+		private PSDDataCacheEntry(PSDStationData data, long time) {
+			this.data = data;
+			this.time = time;
+		}
+	}
+
 	private static PSDStationData resolvePSDStationData(long platformId) {
+		final long now = System.currentTimeMillis();
+		final PSDDataCacheEntry cached = PSD_DATA_CACHE.get(platformId);
+		if (cached != null && now - cached.time < PSD_DATA_CACHE_TTL_MS) {
+			return cached.data;
+		}
+		final PSDStationData resolved = resolvePSDStationDataUncached(platformId);
+		PSD_DATA_CACHE.put(platformId, new PSDDataCacheEntry(resolved, now));
+		return resolved;
+	}
+
+	private static PSDStationData resolvePSDStationDataUncached(long platformId) {
 		final Station station = MtrData.stationForPlatform(platformId);
 		if (station == null || station.name == null) {
 			return null;

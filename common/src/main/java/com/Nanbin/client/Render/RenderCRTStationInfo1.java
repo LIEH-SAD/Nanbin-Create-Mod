@@ -94,11 +94,6 @@ public class RenderCRTStationInfo1 implements BlockEntityRenderer<BlockCRTStatio
 
 	private static final int MAX_LIGHT = 15728880;
 
-	/** MTR 的 Render 加载早于 BlockEntity，且字体纹理有缓存，需定时强制刷新 */
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-
-	private long lastRefreshTime = 0;
-
 	public RenderCRTStationInfo1(BlockEntityRendererFactory.Context context) {
 	}
 
@@ -112,13 +107,6 @@ public class RenderCRTStationInfo1 implements BlockEntityRenderer<BlockCRTStatio
 	}
 
 	private void renderInner(BlockCRTStationInfo1.BlockEntity entity, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
-		// 字体纹理被缓存不会随数据变化自动失效，每秒强制刷新一次
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld();
 		if (world == null) {
 			return;
@@ -154,9 +142,13 @@ public class RenderCRTStationInfo1 implements BlockEntityRenderer<BlockCRTStatio
 		// 本站名 / 上一站 / 下一站 / 线路色
 		final Station station = findStationForRender(pos);
 		final String stationName = station != null ? station.name : "";
-		final String previousStationName = findPreviousStationName(entity);
-		final String nextStationName = findNextStationName(entity);
-		final int lineColor = findLineColor(entity);
+		// 上一站、下一站与线路色共用一次线路解析，避免每帧重复扫描全部线路
+		final LongAVLTreeSet bandSelection = getFirstLineSelected(entity);
+		final Route bandRoute = findFirstSelectedRoute(bandSelection);
+		final long bandPlatformId = bandSelection.isEmpty() ? 0L : bandSelection.firstLong();
+		final String previousStationName = bandRoute == null ? null : findPreviousStationName(bandRoute, bandPlatformId);
+		final String nextStationName = bandRoute == null ? null : findNextStationName(bandRoute, bandPlatformId);
+		final int lineColor = bandRoute == null ? RECT_COLOR : bandRoute.color | 0xFF000000;
 
 		final Identifier bandTexture = CustomFontTextureCache.instance.getStationInfoBandTexture(
 				stationName, previousStationName, nextStationName, lineColor, entity.isFlip(),
@@ -253,12 +245,7 @@ public class RenderCRTStationInfo1 implements BlockEntityRenderer<BlockCRTStatio
 	}
 
 	/** 根据第 0 行的站台选择确定线路，取该线路当前站的后一站站名（环线时末站回到首站）。 */
-	private static String findNextStationName(BlockCRTStationInfo1.BlockEntity entity) {
-		final Route route = findFirstSelectedRoute(entity);
-		if (route == null) {
-			return null;
-		}
-		final long platformId = getFirstLineSelected(entity).firstLong();
+	private static String findNextStationName(Route route, long platformId) {
 		final int index = route.getPlatformIdIndex(platformId);
 		if (index < 0) {
 			return null;
@@ -274,12 +261,7 @@ public class RenderCRTStationInfo1 implements BlockEntityRenderer<BlockCRTStatio
 	}
 
 	/** 根据第 0 行的站台选择确定线路，取该线路当前站的前一站站名（环线时首站回到末站）。 */
-	private static String findPreviousStationName(BlockCRTStationInfo1.BlockEntity entity) {
-		final Route route = findFirstSelectedRoute(entity);
-		if (route == null) {
-			return null;
-		}
-		final long platformId = getFirstLineSelected(entity).firstLong();
+	private static String findPreviousStationName(Route route, long platformId) {
 		final int index = route.getPlatformIdIndex(platformId);
 		if (index > 0) {
 			return getStationName(route.platformIds.get(index - 1).platformId);
@@ -291,14 +273,7 @@ public class RenderCRTStationInfo1 implements BlockEntityRenderer<BlockCRTStatio
 		return null;
 	}
 
-	/** 解析选中平台所在线路的颜色（ARGB）；无线路时返回灰色。 */
-	private static int findLineColor(BlockCRTStationInfo1.BlockEntity entity) {
-		final Route route = findFirstSelectedRoute(entity);
-		return route == null ? RECT_COLOR : route.color | 0xFF000000;
-	}
-
-	private static Route findFirstSelectedRoute(BlockCRTStationInfo1.BlockEntity entity) {
-		final LongAVLTreeSet firstLineSelected = getFirstLineSelected(entity);
+	private static Route findFirstSelectedRoute(LongAVLTreeSet firstLineSelected) {
 		if (firstLineSelected.isEmpty()) {
 			return null;
 		}

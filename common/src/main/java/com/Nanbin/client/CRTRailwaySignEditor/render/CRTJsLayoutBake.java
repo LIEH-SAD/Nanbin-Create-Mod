@@ -75,38 +75,43 @@ public final class CRTJsLayoutBake {
 					? Math.min(64, Math.max(1, plateCells))
 					: Math.min(64, Math.max(1, layout.signCells()));
 			final float width = cellCount * cellSize;
-			final String[] lineIds = new String[cellCount];
-			for (int i = 0; i < cellCount; i++) {
-				lineIds[i] = "";
-			}
-			final LongAVLTreeSet selectedIds = new LongAVLTreeSet();
-			if (layout.jsSelectedIds.isEmpty()) {
-				for (final Long id : layout.collectBindingIds()) {
-					idsAdd(selectedIds, id);
-				}
-			} else {
-				for (final Long id : layout.jsSelectedIds) {
-					idsAdd(selectedIds, id);
-				}
-			}
-			final Map<Long, String> routeNumberMap = new HashMap<>();
-			for (final long id : selectedIds) {
-				final String number = data == null ? null : data.getRouteNumber(id);
-				if (number != null && !number.isEmpty()) {
-					routeNumberMap.put(id, number);
-				}
-			}
 			final int background = layout.backgroundColor | 0xFF000000;
 			final String signKey = "crt_js_layout:" + cacheKey;
-			final String[] routeNumbers = new String[cellCount];
-			return JSSignTextureBaker.bake(signKey, contentKey, 0.0F, 0.0F, width, cellSize, () -> JSSignEngine.render(
-					scriptId,
-					signKey,
-					new JSDrawContext(null, null, facing, 0.0F, 0.0F, cellSize, cellCount, false, background),
-					new JSSignEngine.JSSignAPI(
-							new JSSignEngine.JSSignContext(lineIds, 0, selectedIds, routeNumbers, background, cellSize, signKey,
-									BlockPos.ORIGIN, routeNumberMap),
-							scriptId)));
+			// 静态脚本按内容变化自适应退避（1s → 10s），时钟/随机类脚本保持 1s 刷新。
+			final long refreshMs = JSSignEngine.isDynamicScript(scriptId) ? 0L : JSSignTextureBaker.ADAPTIVE_REFRESH_MS;
+			// 世界渲染每帧都会走到这里；只有真正重烘时才构建脚本上下文与数组，缓存命中时零分配。
+			return JSSignTextureBaker.bake(signKey, contentKey, 0.0F, 0.0F, width, cellSize, 0.0F, refreshMs, () -> {
+				final String[] lineIds = new String[cellCount];
+				for (int i = 0; i < cellCount; i++) {
+					lineIds[i] = "";
+				}
+				final LongAVLTreeSet selectedIds = new LongAVLTreeSet();
+				if (layout.jsSelectedIds.isEmpty()) {
+					for (final Long id : layout.collectBindingIds()) {
+						idsAdd(selectedIds, id);
+					}
+				} else {
+					for (final Long id : layout.jsSelectedIds) {
+						idsAdd(selectedIds, id);
+					}
+				}
+				final Map<Long, String> routeNumberMap = new HashMap<>();
+				for (final long id : selectedIds) {
+					final String number = data == null ? null : data.getRouteNumber(id);
+					if (number != null && !number.isEmpty()) {
+						routeNumberMap.put(id, number);
+					}
+				}
+				final String[] routeNumbers = new String[cellCount];
+				JSSignEngine.render(
+						scriptId,
+						signKey,
+						new JSDrawContext(null, null, facing, 0.0F, 0.0F, cellSize, cellCount, false, background),
+						new JSSignEngine.JSSignAPI(
+								new JSSignEngine.JSSignContext(lineIds, 0, selectedIds, routeNumbers, background, cellSize, signKey,
+										BlockPos.ORIGIN, routeNumberMap),
+								scriptId));
+			});
 		} catch (Throwable e) {
 			final long now = System.currentTimeMillis();
 			if (now - lastFailureLogAt > 5000L) {

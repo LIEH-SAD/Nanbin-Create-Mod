@@ -74,16 +74,13 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 	private static final float CIRCLE_FONT_RATIO = 0.35F;      // 圆内字号 = FONT_SIZE * ratio
 	private static final boolean INVERTED_CIRCLE = true;
 
-	/** MTR 的 Render 加载早于 BlockEntity，且字体纹理有缓存，需定时强制刷新 */
+	/** 就近车站查找结果的刷新间隔（文字贴图由内容寻址的 LRU 缓存管理，不随计时器清空）。 */
 	private static final long REFRESH_INTERVAL_MS = 1000L;
 
 	private long lastRefreshTime = 0;
 
-	/** 未选中站台时的就近车站查找缓存（方块坐标 -> 车站 id，0 表示未找到），随 1 秒刷新一起清空 */
+	/** 未选中站台时的就近车站查找缓存（方块坐标 -> 车站 id，0 表示未找到），每 1 秒刷新 */
 	private final Map<Long, Long> stationSearchCache = new HashMap<>();
-
-	/** 状态诊断日志去重：仅当解析结果变化时记录一次 */
-	private String lastDiagnosticKey = "";
 
 	public RenderCRTStationName2(BlockEntityRendererFactory.Context context) {
 		CustomFontTextureCache.instance.selectedFont = FONT_TYPE;
@@ -92,11 +89,10 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 
 	@Override
 	public void render(BlockCRTStationName2.BlockEntity entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
-		// 字体纹理被缓存不会随数据/布局变化自动失效，每秒强制刷新一次
+		// 只刷新就近车站查找；字体贴图按内容作为 key 缓存，内容变化会自然得到新贴图
 		final long now = System.currentTimeMillis();
 		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
 			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
 			stationSearchCache.clear();
 		}
 
@@ -147,15 +143,6 @@ public class RenderCRTStationName2 implements BlockEntityRenderer<BlockCRTStatio
 			textureId = CustomFontTextureCache.instance.getSignTexture(stationName, themeColor, routeColor, routeNumber, platformNumber, drawAspect, FONT_TYPE, FONT_SIZE, FONT_TYPE_2, TOP_BAR_END, TEXT_END, MIDDLE_BAR_START, MIDDLE_BAR_END, MIDDLE_BAR_WIDTH, BOTTOM_BAR_START, LATIN_FONT_RATIO, GAP_RATIO, VERTICAL_BIAS, EXTRA_OFFSET_RATIO, TEXT_MARGIN_DEFAULT, TEXT_MARGIN_MEDIUM, TEXT_MARGIN_SHORT, CIRCLE_CENTER_Y_OFFSET, CIRCLE_RADIUS_H_RATIO, CIRCLE_RADIUS_W_RATIO, STROKE_H_RATIO, CIRCLE_FONT_RATIO, INVERTED_CIRCLE, WHITE_BACKGROUND, BORDER_X_RATIO, BORDER_Y_RATIO);
 		} else {
 			textureId = CustomFontTextureCache.instance.getSignTexture(stationName, themeColor, routeColor, routeNumber, platformNumber, drawAspect, FONT_TYPE);
-		}
-
-		// 状态诊断日志：仅当解析结果变化时记录一次，方便排查线路/站台数据是否被解析到
-		final String diagnosticKey = pos.toShortString() + "|facing=" + facing + "|station=" + stationName
-				+ "|platformId=" + savedPlatformId + "|route='" + routeNumber + "'|platNum='" + platformNumber + "'"
-				+ "|theme=#" + Integer.toHexString(themeColor) + "|routeColor=#" + Integer.toHexString(routeColor)
-				+ "|texture=" + textureId;
-		if (!diagnosticKey.equals(lastDiagnosticKey)) {
-			lastDiagnosticKey = diagnosticKey;
 		}
 
 		final StoredMatrixTransformations baseMatrix = new StoredMatrixTransformations();

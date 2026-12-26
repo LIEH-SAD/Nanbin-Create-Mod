@@ -79,10 +79,6 @@ public class RenderCRTStationInfo1Double implements BlockEntityRenderer<BlockCRT
 
 	private static final int MAX_LIGHT = 15728880;
 
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-
-	private long lastRefreshTime = 0;
-
 	public RenderCRTStationInfo1Double(BlockEntityRendererFactory.Context context) {
 	}
 
@@ -96,12 +92,6 @@ public class RenderCRTStationInfo1Double implements BlockEntityRenderer<BlockCRT
 	}
 
 	private void renderInner(BlockCRTStationInfo1Double.BlockEntity entity, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld();
 		if (world == null) {
 			return;
@@ -140,9 +130,13 @@ public class RenderCRTStationInfo1Double implements BlockEntityRenderer<BlockCRT
 
 		final Station station = findStationForRender(pos);
 		final String stationName = station != null ? station.name : "";
-		final String previousStationName = findPreviousStationName(entity, front);
-		final String nextStationName = findNextStationName(entity, front);
-		final int lineColor = findLineColor(entity, front);
+		// 上一站、下一站与线路色共用一次线路解析，避免每帧重复扫描全部线路
+		final LongAVLTreeSet bandSelection = getFirstLineSelected(entity, front);
+		final Route bandRoute = findFirstSelectedRoute(bandSelection);
+		final long bandPlatformId = bandSelection.isEmpty() ? 0L : bandSelection.firstLong();
+		final String previousStationName = bandRoute == null ? null : findPreviousStationName(bandRoute, bandPlatformId);
+		final String nextStationName = bandRoute == null ? null : findNextStationName(bandRoute, bandPlatformId);
+		final int lineColor = bandRoute == null ? RECT_COLOR : bandRoute.color | 0xFF000000;
 
 		final Identifier bandTexture = CustomFontTextureCache.instance.getStationInfoBandTexture(
 				stationName, previousStationName, nextStationName, lineColor, entity.isFlip(front),
@@ -233,12 +227,8 @@ public class RenderCRTStationInfo1Double implements BlockEntityRenderer<BlockCRT
 		IDrawing.drawTexture(matrices, vertexConsumer, x, y, width, height, flip ? 1.0F : 0.0F, 0.0F, flip ? 0.0F : 1.0F, 1.0F, facing, -1, MAX_LIGHT);
 	}
 
-	private static String findNextStationName(BlockCRTStationInfo1Double.BlockEntity entity, boolean front) {
-		final Route route = findFirstSelectedRoute(entity, front);
-		if (route == null) {
-			return null;
-		}
-		final int index = route.getPlatformIdIndex(getFirstLineSelected(entity, front).firstLong());
+	private static String findNextStationName(Route route, long platformId) {
+		final int index = route.getPlatformIdIndex(platformId);
 		if (index < 0) {
 			return null;
 		}
@@ -251,12 +241,8 @@ public class RenderCRTStationInfo1Double implements BlockEntityRenderer<BlockCRT
 		return null;
 	}
 
-	private static String findPreviousStationName(BlockCRTStationInfo1Double.BlockEntity entity, boolean front) {
-		final Route route = findFirstSelectedRoute(entity, front);
-		if (route == null) {
-			return null;
-		}
-		final int index = route.getPlatformIdIndex(getFirstLineSelected(entity, front).firstLong());
+	private static String findPreviousStationName(Route route, long platformId) {
+		final int index = route.getPlatformIdIndex(platformId);
 		if (index > 0) {
 			return getStationName(route.platformIds.get(index - 1).platformId);
 		}
@@ -266,13 +252,7 @@ public class RenderCRTStationInfo1Double implements BlockEntityRenderer<BlockCRT
 		return null;
 	}
 
-	private static int findLineColor(BlockCRTStationInfo1Double.BlockEntity entity, boolean front) {
-		final Route route = findFirstSelectedRoute(entity, front);
-		return route == null ? RECT_COLOR : route.color | 0xFF000000;
-	}
-
-	private static Route findFirstSelectedRoute(BlockCRTStationInfo1Double.BlockEntity entity, boolean front) {
-		final LongAVLTreeSet firstLineSelected = getFirstLineSelected(entity, front);
+	private static Route findFirstSelectedRoute(LongAVLTreeSet firstLineSelected) {
 		if (firstLineSelected.isEmpty()) {
 			return null;
 		}

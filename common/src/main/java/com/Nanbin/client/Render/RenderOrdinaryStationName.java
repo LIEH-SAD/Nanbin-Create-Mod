@@ -77,12 +77,12 @@ public class RenderOrdinaryStationName implements BlockEntityRenderer<BlockOrdin
 	private static final float CIRCLE_FONT_RATIO = 0.32F;
 	private static final boolean INVERTED_CIRCLE = false;
 
-	/** MTR 的 Render 加载早于 BlockEntity，且字体纹理有缓存，需定时强制刷新 */
+	/** 就近车站查找结果的刷新间隔（文字贴图由内容寻址的 LRU 缓存管理，不随计时器清空）。 */
 	private static final long REFRESH_INTERVAL_MS = 1000L;
 
 	private long lastRefreshTime = 0;
 
-	/** 未选中站台时的就近车站查找缓存（方块坐标 -> 车站 id，0 表示未找到），随 1 秒刷新一起清空 */
+	/** 未选中站台时的就近车站查找缓存（方块坐标 -> 车站 id，0 表示未找到），每 1 秒刷新 */
 	private final Map<Long, Long> stationSearchCache = new HashMap<>();
 
 	public RenderOrdinaryStationName(BlockEntityRendererFactory.Context context) {
@@ -92,11 +92,10 @@ public class RenderOrdinaryStationName implements BlockEntityRenderer<BlockOrdin
 
 	@Override
 	public void render(BlockOrdinaryStationName.BlockEntity entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
-		// 字体纹理被缓存不会随数据/布局变化自动失效，每秒强制刷新一次
+		// 只刷新就近车站查找；字体贴图按内容作为 key 缓存，内容变化会自然得到新贴图
 		final long now = System.currentTimeMillis();
 		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
 			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
 			stationSearchCache.clear();
 		}
 

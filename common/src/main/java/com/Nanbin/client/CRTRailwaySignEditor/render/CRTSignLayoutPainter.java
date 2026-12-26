@@ -21,6 +21,7 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -255,13 +256,39 @@ public final class CRTSignLayoutPainter {
 	/** 文字贴图缓存上限。 */
 	private static final int TEXT_IMAGE_CACHE_LIMIT = 256;
 
-	/** 文字贴图缓存：key = 文本 + 字体 + 字重 + 烘焙字号 + 颜色 + 分辨率。 */
-	private static final Map<String, TextImage> TEXT_IMAGES = new LinkedHashMap<String, TextImage>(64, 0.75F, true) {
-		@Override
-		protected boolean removeEldestEntry(Map.Entry<String, TextImage> eldest) {
-			return size() > TEXT_IMAGE_CACHE_LIMIT;
+	/** 文字贴图缓存同时限制条数与像素字节；NativeImage 是堆外内存，淘汰时必须显式 close。 */
+	private static final long TEXT_IMAGE_CACHE_BYTES = 24L * 1024L * 1024L;
+	/** 文字贴图缓存：key = 文本 + 字体 + 字重 + 烘焙字号 + 颜色 + 分辨率（accessOrder LRU）。 */
+	private static final LinkedHashMap<String, TextImage> TEXT_IMAGES = new LinkedHashMap<>(64, 0.75F, true);
+	private static long textImageCacheBytes = 0L;
+
+	/** NativeImage 是堆外内存，淘汰/清空缓存时必须显式关闭。 */
+	private static void closeTextImage(@Nullable TextImage textImage) {
+		if (textImage == null || textImage.image == null) {
+			return;
 		}
-	};
+		try {
+			textImage.image.close();
+		} catch (Throwable ignored) {
+		}
+	}
+
+	/** 写入文字贴图缓存并按条数/字节预算淘汰最久未使用的图像。调用方必须持有 TEXT_IMAGES 锁。 */
+	private static void rememberTextImage(String key, TextImage textImage) {
+		final TextImage previous = TEXT_IMAGES.put(key, textImage);
+		if (previous != null) {
+			textImageCacheBytes -= previous.bytes();
+			closeTextImage(previous);
+		}
+		textImageCacheBytes += textImage.bytes();
+		final Iterator<Map.Entry<String, TextImage>> iterator = TEXT_IMAGES.entrySet().iterator();
+		while (iterator.hasNext() && (TEXT_IMAGES.size() > TEXT_IMAGE_CACHE_LIMIT || (textImageCacheBytes > TEXT_IMAGE_CACHE_BYTES && TEXT_IMAGES.size() > 1))) {
+			final TextImage eldest = iterator.next().getValue();
+			iterator.remove();
+			textImageCacheBytes -= eldest.bytes();
+			closeTextImage(eldest);
+		}
+	}
 
 	/** 网页图标 id → 本 mod signs.json 标志 id 的映射（未知回退 {@link #FALLBACK_SIGN_ID}）。 */
 	private static final Map<String, String> WEB_ICON_TO_SIGN = createIconMapping();
@@ -818,7 +845,7 @@ public final class CRTSignLayoutPainter {
 		final int ascentPx = measureAscentPx(rawFont, bold, imageFontPx);
 		final TextImage textImage = new TextImage(image, paddingPx, ascentPx, imageFontPx);
 		synchronized (TEXT_IMAGES) {
-			TEXT_IMAGES.put(key, textImage);
+			rememberTextImage(key, textImage);
 		}
 		return textImage;
 	}
@@ -854,6 +881,10 @@ public final class CRTSignLayoutPainter {
 			this.paddingPx = paddingPx;
 			this.ascentPx = ascentPx;
 			this.imageFontPx = imageFontPx;
+		}
+
+		private long bytes() {
+			return (long) image.getWidth() * (long) image.getHeight() * 4L;
 		}
 	}
 
@@ -993,7 +1024,8 @@ public final class CRTSignLayoutPainter {
 	 * 这里把这种情况明确报出来，日志里能直接看到是「元素为空」还是「元素有但没画出来」。</p>
 	 */
 	private static void reportFlatPlate(String signKey, CRTSignLayoutFrame frame, @Nullable JSSignTextureBaker.Baked baked) {
-		if (baked == null) {
+		// 每帧每块牌都会走到这里：普通牌面在首个像素就不等于底色，直接返回，避免统计元素/拼字符串/查 Set。
+		if (baked == null || !baked.isFlatColor(frame.backgroundColor)) {
 			return;
 		}
 		int elements = 0;
@@ -1001,11 +1033,10 @@ public final class CRTSignLayoutPainter {
 			elements += rowFrame.elements.size();
 		}
 		final String key = signKey + "#" + elements;
-		if (!REPORTED_FLAT_PLATES.add(key)) {
-			return;
-		}
-		if (!baked.isFlatColor(frame.backgroundColor)) {
-			return;
+		synchronized (REPORTED_FLAT_PLATES) {
+			if (REPORTED_FLAT_PLATES.size() >= 128 || !REPORTED_FLAT_PLATES.add(key)) {
+				return;
+			}
 		}
 		com.Nanbin.Init.LOGGER.warn("CRT sign at {} baked to a BLANK plate (rows={}, elements={}, size={}x{} px). "
 				+ "The sign renders as a black frame with a plain background and no text/icons. "
@@ -1061,7 +1092,11 @@ public final class CRTSignLayoutPainter {
 	/** 清空文字贴图缓存（资源重载/字体变化后调用）。 */
 	public static void clearCaches() {
 		synchronized (TEXT_IMAGES) {
+			for (final TextImage textImage : TEXT_IMAGES.values()) {
+				closeTextImage(textImage);
+			}
 			TEXT_IMAGES.clear();
+			textImageCacheBytes = 0L;
 		}
 		synchronized (FRAME_CACHE) {
 			FRAME_CACHE.clear();

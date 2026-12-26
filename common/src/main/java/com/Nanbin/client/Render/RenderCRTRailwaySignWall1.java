@@ -58,9 +58,6 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 	// 每块两格（各 0.5 宽），整条牌的内容宽度 = 方块数 × 1.0。
 	protected float contentOffsetX = -0.5F;
 	protected float contentOffsetZ = 0.36875F;
-	private static final long REFRESH_INTERVAL_MS = 1000L;
-	private long lastRefreshTime = 0L;
-
 	public RenderCRTRailwaySignWall1(BlockEntityRendererFactory.Context context) {
 	}
 
@@ -76,12 +73,6 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 
 	@Override
 	public void render(T entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
-		final long now = System.currentTimeMillis();
-		if (now - lastRefreshTime >= REFRESH_INTERVAL_MS) {
-			lastRefreshTime = now;
-			CustomFontTextureCache.instance.clearFittedTextureCache();
-		}
-
 		final World world = entity.getWorld();
 		if (world == null) {
 			return;
@@ -119,7 +110,7 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 		}
 		// 自由布局（存在整条牌起始方块实体上）：新编辑器创建的牌可能没有旧 signIds，不能因"全空"提前返回
 		final String signLayoutJson = entity.getSignLayout();
-		final CRTSignLayout layout = CRTSignLayout.fromJson(signLayoutJson);
+		final CRTSignLayout layout = CRTSignLayout.fromJsonCached(signLayoutJson);
 		if (allEmpty && layout == null) {
 			// 无元素 / 未设置内容：整块纯 #313131，而不是什么都不画（只剩深灰边框）
 			final GraphicsHolder emptyHolder = new GraphicsHolder(matrices, vertexConsumers);
@@ -208,7 +199,7 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 				}
 			}
 
-			// 牌面底板：与旧牌一致放在不写深度的 LIGHT_TRANSLUCENT，并先于内容绘制。
+			// 牌面底板沿 z 后移 0.003125，与内容形成稳定深度差（自发光层写深度）。
 			drawTexturedRectZ(matrices, vertexConsumers, WHITE_TEXTURE, 0.0F, 0.0F, 0.003125F, (float) cellCount * cellWidth, contentHeight, facing, backgroundColor, contentLight);
 
 			final String styleScriptId = JSSignConfig.getStyleScriptId(signIds);
@@ -242,8 +233,7 @@ public class RenderCRTRailwaySignWall1<T extends BlockCRTRailwaySignWall1.BlockE
 	private static void drawTexturedRectZ(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float z, float width, float height, Direction facing, int color, int light) {
 		matrices.push();
 		matrices.translate(0.0F, 0.0F, z);
-		// 自发光实体层：普通实体层会按法线做方向光衰减（白底压成 #BABABA），
-		// MoreRenderLayers.getLight 又是方块格式的信标光柱层，两者都不能用于牌面。
+		// 自发光层（原版信标光柱程序）：普通实体层会按法线做方向光衰减，牌面会发灰。
 		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(renderLayer);
 		IDrawing.drawTexture(matrices, vertexConsumer, x, y, width, height, 0.0F, 0.0F, 1.0F, 1.0F, facing, color, light);

@@ -60,7 +60,6 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	private static final float CJK_SCALE_BOOST = 1.0F;
 	private static final float MODULE3_CJK_SCALE = 0.8F;
 	private static final Color TEXT_COLOR;
-	private static final long REFRESH_INTERVAL_MS = 1000L;
 	private static final float LATIN_SCALE = 0.5F;
 	private static final float LINE_GAP_RATIO = 0.0F;
 	private static final float LATIN_RAISE_RATIO = 0.7F;
@@ -74,7 +73,6 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	private static final java.util.Set<String> BAKE_FAILURES = new java.util.HashSet<>();
 	/** 已记录过牌面状态的牌子坐标（每个坐标只打一次）。 */
 	private static final java.util.Set<String> REPORTED_SIGN_STATES = new java.util.HashSet<>();
-	private long lastRefreshTime = 0L;
 	private static long lastJSRefreshTime;
 	private static final long JS_REFRESH_INTERVAL_MS = 500L;
 
@@ -104,7 +102,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 				BlockRailwaySign block = (BlockRailwaySign) state.getBlock();
 				String[] signIds = entity.getSignIds();
 				final String signLayoutJson = entity.getSignLayout();
-				final CRTSignLayout layout = CRTSignLayout.fromJson(signLayoutJson);
+				final CRTSignLayout layout = CRTSignLayout.fromJsonCached(signLayoutJson);
 				if (signIds != null && signIds.length == block.length) {
 					boolean allEmpty = true;
 					for (String id : signIds) {
@@ -203,13 +201,8 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 						matrices.multiply(new Quaternionf().rotationY(MathHelper.RADIANS_PER_DEGREE * -facing.asRotation()));
 						matrices.multiply(new Quaternionf().rotationZ(MathHelper.RADIANS_PER_DEGREE * 180.0F));
 						matrices.translate((float) block.getXStart() / 16.0F - 0.5F, 0.0F, SIGN_Z_OFFSET);
-						// 背景：沿 z 后移 0.003125，使背景平面与格子内容平面存在稳定深度差，
-						// 内容画在背景前，避免半透明层内互相闪烁。
-						// 渲染层必须是「实体顶点格式 + 自发光」：
-						//   不能用 MoreRenderLayers.getLight()——它实际是 RenderLayer.getBeaconBeam()
-						//   （信标光柱层：方块顶点格式、不写深度、关背面剔除），
-						//   而 IDrawing.drawTexture 写出的是实体格式顶点（含 overlay / normal），格式不匹配。
-						//   也不能用普通 getEntityTranslucent——方向光会按法线把白底压成 #BABABA（发灰）。
+						// 背景沿 z 后移 0.003125，与内容形成稳定深度差（自发光层写深度），避免重叠闪烁。
+						// 自发光层统一由 CrtRenderLayers.emissive 提供；不能在渲染器里自建 ShaderProgram（Iris 会关闭其颜色/深度写入）。
 						matrices.push();
 						matrices.translate(0.0F, 0.0F, 0.003125F);
 						final RenderLayer bgLayer = CrtRenderLayers.emissive(WHITE_TEXTURE);
@@ -269,8 +262,7 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	}
 
 	/**
-	 * 布局牌底板：{@code layout.backgroundColor}，放在半透明层（不写深度）并沿 z 后移 0.003125，
-	 * 使底板永远在内容之下，避免深度精度不足时底板挡掉色条/文字（与来源 LIGHT_TRANSLUCENT 底板一致）。
+	 * 布局牌底板：{@code layout.backgroundColor}，沿 z 后移 0.003125，与内容形成稳定深度差。
 	 */
 	private static void drawLayoutBackground(MatrixStack matrices, VertexConsumerProvider vertexConsumers, CRTSignLayout layout, float plateWidth, float plateHeight, Direction facing) {
 		final int backgroundColor = layout.backgroundColor | 0xFF000000;
@@ -419,24 +411,9 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 	}
 
 	/**
-	 * 绘制带 UV 的矩形。
-	 *
-	 * <p><b>渲染层必须是「实体顶点格式 + 自发光」的层：
-	 * {@link RenderLayer#getEntityTranslucentEmissive(Identifier)}（见 {@link CrtRenderLayers#emissive}）。</b></p>
-	 *
-	 * <p>原因一（顶点格式）：{@link IDrawing#drawTexture} 写出的是实体格式顶点
-	 * （position + color + uv + overlay + light + normal 六个元素；javap 可验证它会调用
-	 * {@code overlay(OverlayTexture.DEFAULT_UV)} 与 {@code normal(Matrix3f,…)}）。
-	 * 而 {@code MoreRenderLayers.getLight(texture, boolean)} 实际返回的是
-	 * {@code RenderLayer.getBeaconBeam(texture, useMipmaps=boolean)}
-	 * —— 信标光柱层：方块顶点格式、{@code writeMaskState(COLOR_MASK)}（不写深度）、
-	 * 关背面剔除。顶点格式与 {@code IDrawing} 的输出不匹配，
-	 * 且会把白底板画成不透明的死白、破坏底板与内容的深度关系。</p>
-	 *
-	 * <p>原因二（颜色）：普通实体层 {@code getEntityTranslucent} 跑 {@code rendertype_entity_translucent}，
-	 * 会按顶点法线做 {@code minecraft_mix_light} 方向光衰减；导视牌的法线来自朝向，
-	 * 朝北/朝南会被压到约 0.73，白底变 #BABABA、黄底变 #B89D00 —— 就是「颜色发灰」。
-	 * 自发光层不采样 lightmap、不做 mix_light，牌面颜色与编辑器预览一致，且夜间自发光。</p>
+	 * 绘制带 UV 的矩形。渲染层统一走 {@link CrtRenderLayers#emissive}：原版信标光柱程序，
+	 * 自发光、不随朝向变灰，写深度并关背面剔除。不要改回普通实体层（会按法线压暗），
+	 * 也不要自建 ShaderProgram（Iris 光影下颜色与深度写入会被关闭，整块牌面不可见）。
 	 */
 	private static void drawTexturedRect(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Identifier textureId, float x, float y, float w, float h, float u1, float v1, float u2, float v2, Direction facing, int color, int light) {
 		final RenderLayer renderLayer = CrtRenderLayers.emissive(textureId);
@@ -920,7 +897,8 @@ public class RenderCRTRailwaySign extends RenderRailwaySign<BlockCRTRailwaySign.
 		// 先让脚本产出元素，再把元素按顺序烘焙成一张整牌贴图，牌面只画这一张
 		JSSignTextureBaker.Baked baked = null;
 		try {
-			baked = JSSignTextureBaker.bake(signKey, contentKey, startX, startY, width, cellSize, () -> JSSignEngine.render(scriptId, signKey,
+			final long refreshMs = JSSignEngine.isDynamicScript(scriptId) ? 0L : JSSignTextureBaker.ADAPTIVE_REFRESH_MS;
+			baked = JSSignTextureBaker.bake(signKey, contentKey, startX, startY, width, cellSize, 0.0F, refreshMs, () -> JSSignEngine.render(scriptId, signKey,
 					new JSDrawContext(matrices, vertexConsumers, facing, startX, startY, cellSize, lineIds.length, transparentBlack, backgroundColor, width),
 					new JSSignEngine.JSSignAPI(new JSSignEngine.JSSignContext(lineIds, 0, selectedIds, routeNumbers, backgroundColor, cellSize, signKey, pos, routeNumberMap, width), scriptId)));
 		} catch (Throwable e) {

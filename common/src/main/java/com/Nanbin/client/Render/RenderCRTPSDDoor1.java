@@ -206,20 +206,13 @@ public class RenderCRTPSDDoor1 implements BlockEntityRenderer<BlockCRTPSDDoor1.B
 		return false;
 	}
 
-	/** 判断门是否位于站台沿线（按站台两端坐标的 XZ 包围盒判定，含 PLATFORM_SEARCH_RANGE 裕量）。 */
+	/**
+	 * 判断门是否位于站台范围内：复用 MTR 的 {@code SavedRailBase#isCloseToSavedRail}，
+	 * 按站台的两个端点坐标构造包围盒（之前用 midPos + getOtherPosition(midPos) 只能覆盖
+	 * 站台的一半，另一半上的门永远收不到到站预警）。
+	 */
 	private static boolean isNearPlatform(BlockPos doorPos, Platform platform) {
-		final BlockPos position1 = platform.getMidPos();
-		if (position1 == null) {
-			return false;
-		}
-		final BlockPos position2 = platform.getOtherPosition(position1);
-		if (position2 == null) {
-			return false;
-		}
-		return doorPos.getX() >= Math.min(position1.getX(), position2.getX()) - PLATFORM_SEARCH_RANGE
-				&& doorPos.getX() <= Math.max(position1.getX(), position2.getX()) + PLATFORM_SEARCH_RANGE
-				&& doorPos.getZ() >= Math.min(position1.getZ(), position2.getZ()) - PLATFORM_SEARCH_RANGE
-				&& doorPos.getZ() <= Math.max(position1.getZ(), position2.getZ()) + PLATFORM_SEARCH_RANGE;
+		return platform.isCloseToSavedRail(doorPos, PLATFORM_SEARCH_RANGE, PLATFORM_SEARCH_RANGE, PLATFORM_SEARCH_RANGE);
 	}
 
 	/** 贴地光带模型。 */
