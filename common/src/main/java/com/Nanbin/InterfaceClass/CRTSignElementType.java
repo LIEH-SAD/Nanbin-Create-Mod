@@ -18,6 +18,11 @@ public enum CRTSignElementType {
 	BIG_NUMBER("big-number"),
 	NUMBER_LINE("number-line"),
 	TEXT_LINE("text-line"),
+	/**
+	 * 线路单色带（本 mod 扩展，网页编辑器没有此类型）：与数字线路相同的线路色条，
+	 * 但不显示线路号与「号线 / Line」标签，只剩纯色带。
+	 */
+	LINE_BAND("line-band"),
 	ENTRANCE("entrance"),
 	EXIT("exit"),
 	/**

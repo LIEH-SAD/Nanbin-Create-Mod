@@ -316,6 +316,10 @@ public final class CRTSignElement {
 				align = TextAlign.LEFT;
 				bold = true;
 				break;
+			case LINE_BAND:
+				// 线路单色带：只有颜色，没有线路号与标签
+				lines.add(new LineItem("", 0xFFE4002B));
+				break;
 			case TEXT_LINE:
 				text = "环";
 				textEn = "Loop Line";
@@ -459,6 +463,7 @@ public final class CRTSignElement {
 				props.addProperty("text", text);
 				break;
 			case NUMBER_LINE:
+			case LINE_BAND:
 				props.addProperty("textColor", toHex(textColor));
 				props.addProperty("align", align == TextAlign.RIGHT ? "right" : "left");
 				final JsonArray linesJson = new JsonArray();
@@ -615,6 +620,7 @@ public final class CRTSignElement {
 				result.text = getString(props, "text", "1");
 				break;
 			case NUMBER_LINE:
+			case LINE_BAND:
 				result.textColor = parseColor(getString(props, "textColor", "#000000"), 0xFF000000);
 				result.align = TextAlign.fromId(getString(props, "align", "left"), TextAlign.LEFT);
 				if (result.align == TextAlign.CENTER) {

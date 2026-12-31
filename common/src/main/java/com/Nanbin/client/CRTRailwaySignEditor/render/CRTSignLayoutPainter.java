@@ -572,6 +572,9 @@ public final class CRTSignLayoutPainter {
 			case NUMBER_LINE:
 				drawNumberLine(sink, metrics, originX, originY, contentColor, density);
 				break;
+			case LINE_BAND:
+				drawLineBand(sink, metrics, originX, originY);
+				break;
 			case TEXT_LINE:
 				drawTextLine(sink, metrics, originX, originY, element, contentColor, density);
 				break;
@@ -661,6 +664,15 @@ public final class CRTSignLayoutPainter {
 		drawBilingualBox(sink, metrics.label, LABEL_NUMBER_ZH, LABEL_NUMBER_EN,
 				originX + metrics.labelX, originY + metrics.padTop, textColor,
 				metrics.labelAlignRight ? CRTSignElement.TextAlign.RIGHT : CRTSignElement.TextAlign.LEFT, 0.0F, density);
+	}
+
+	// ── line-band ──────────────────────────────────────────────────
+
+	/** 线路单色带：只画数字线路的色条，不画线路号、不画「号线 / Line」标签。 */
+	private static void drawLineBand(JSDrawSink sink, CRTSignLayoutFrame.Metrics metrics, float originX, float originY) {
+		for (final CRTSignLayoutFrame.NumberEntry entry : metrics.numberEntries) {
+			sink.fillRect(originX + entry.stripeX, originY + metrics.padTop, metrics.stripeW, metrics.stripeH, entry.color);
+		}
 	}
 
 	// ── text-line ──────────────────────────────────────────────────
@@ -1124,6 +1136,8 @@ public final class CRTSignLayoutPainter {
 				return bigNumberMetrics(element, rowHeight, content);
 			case NUMBER_LINE:
 				return numberLineMetrics(element, rowHeight, content);
+			case LINE_BAND:
+				return lineBandMetrics(element, rowHeight, content);
 			case TEXT_LINE:
 				return textLineMetrics(element, rowHeight, content);
 			case ENTRANCE:
@@ -1418,6 +1432,30 @@ public final class CRTSignLayoutPainter {
 		metrics.width = right
 				? stripesX0 + stripesWidth + metrics.padRight
 				: labelX + label.width + metrics.padRight;
+		return metrics;
+	}
+
+	/**
+	 * 线路单色带 metrics：几何与 {@link #numberLineMetrics} 的色条一致（同样宽高、同样内边距），
+	 * 仅去掉线路号与「号线 / Line」标签，因此宽度 = 左右内边距 + 每条线路一个色条宽。
+	 */
+	private static CRTSignLayoutFrame.Metrics lineBandMetrics(CRTSignElement element, float rowHeight, ResolvedContent content) {
+		final CRTSignLayoutFrame.Metrics metrics = baseMetrics(element, rowHeight, content);
+		final float s = metrics.contentSize;
+		final float stripeWidth = s * STRIPE_RATIO;
+		int lineCount = 0;
+		for (final CRTSignElement.LineItem line : content.lines) {
+			if (line == null) {
+				continue;
+			}
+			final float stripeX = metrics.padLeft + lineCount * stripeWidth;
+			metrics.numberEntries.add(new CRTSignLayoutFrame.NumberEntry(
+					"", line.color, 0.0F, 0.0F, 0.0F, stripeX, stripeX, Collections.emptyList(), FontType.SOURCE_SANS_REGULAR));
+			lineCount++;
+		}
+		metrics.stripeW = stripeWidth;
+		metrics.stripeH = rowHeight - metrics.padTop;
+		metrics.width = metrics.padLeft + lineCount * stripeWidth + metrics.padRight;
 		return metrics;
 	}
 
@@ -2168,7 +2206,7 @@ public final class CRTSignLayoutPainter {
 			if (!isEmpty(routeNameEn)) {
 				content.textEn = routeNameEn;
 			}
-		} else if (element.type == CRTSignElementType.NUMBER_LINE) {
+		} else if (element.type == CRTSignElementType.NUMBER_LINE || element.type == CRTSignElementType.LINE_BAND) {
 			// 数字线路显示线路名时用「色条 + 名称」的文本线路更合适；这里退化为单条线路名
 			content.lines.clear();
 			content.lines.add(new CRTSignElement.LineItem(isEmpty(routeName) ? routeNameEn : routeName, (int) color | 0xFF000000));
@@ -2187,6 +2225,7 @@ public final class CRTSignLayoutPainter {
 		}
 		switch (element.type) {
 			case NUMBER_LINE:
+			case LINE_BAND:
 				content.lines.clear();
 				content.lines.add(new CRTSignElement.LineItem(number, (int) color | 0xFF000000));
 				break;
@@ -2222,7 +2261,10 @@ public final class CRTSignLayoutPainter {
 			final String name = data.getRouteName(color);
 			final String nameEn = data.getRouteNameEn(color);
 			final String displayNumber = !isEmpty(number) ? number : name;
-			if (!isEmpty(displayNumber)) {
+			if (element.type == CRTSignElementType.LINE_BAND) {
+				// 单色带只取颜色：线路没有编号/名称时也照样显示该线路的色带
+				lines.add(new CRTSignElement.LineItem("", (int) color | 0xFF000000));
+			} else if (!isEmpty(displayNumber)) {
 				lines.add(new CRTSignElement.LineItem(displayNumber, (int) color | 0xFF000000));
 			}
 			appendWithSeparator(namesZh, isEmpty(name) ? displayNumber : name);
@@ -2233,6 +2275,7 @@ public final class CRTSignLayoutPainter {
 		}
 		switch (element.type) {
 			case NUMBER_LINE:
+			case LINE_BAND:
 				content.lines.clear();
 				content.lines.addAll(lines);
 				break;

@@ -21,7 +21,9 @@ import com.Nanbin.InterfaceClass.CRTSignHistory;
 import com.Nanbin.InterfaceClass.CRTSignLayout;
 import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
+import mtr.client.ClientData;
 import mtr.data.NameColorDataBase;
+import mtr.data.Route;
 import mtr.mappings.ScreenMapper;
 import mtr.screen.DashboardListSelectorScreen;
 import net.minecraft.client.MinecraftClient;
@@ -37,6 +39,8 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -389,6 +393,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 	private int settingsRowIndex;
 	/** 颜色选择器展开状态的共享存储（控件重建后保持展开）。 */
 	private final java.util.Map<String, boolean[]> colorPickerStates = new java.util.HashMap<>();
+	/** 当前编辑会话可选的线路色（同一颜色合并为一项，label 为线路名称）。 */
+	private List<CRTEditorWidgets.PaletteEntry> routePalette = Collections.emptyList();
 
 	// ================================================================ 构造
 
@@ -1116,11 +1122,10 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 
 		// ── 标识与文字（2 列，纯缩略图） ──
 		final CRTSignElementType[] textTypes = {
-				CRTSignElementType.NUMBER_LINE, CRTSignElementType.TEXT_LINE, CRTSignElementType.BIG_NUMBER,
-				CRTSignElementType.ENTRANCE, CRTSignElementType.EXIT, CRTSignElementType.EXIT_INFO,
-				CRTSignElementType.ROUTE_INFO,
-				CRTSignElementType.BILINGUAL_TEXT, CRTSignElementType.SMALL_BILINGUAL_TEXT,
-				CRTSignElementType.BILINGUAL_GRID
+				CRTSignElementType.NUMBER_LINE, CRTSignElementType.TEXT_LINE, CRTSignElementType.LINE_BAND,
+				CRTSignElementType.BIG_NUMBER, CRTSignElementType.ENTRANCE, CRTSignElementType.EXIT,
+				CRTSignElementType.EXIT_INFO, CRTSignElementType.BILINGUAL_TEXT,
+				CRTSignElementType.SMALL_BILINGUAL_TEXT, CRTSignElementType.BILINGUAL_GRID
 		};
 		final int cardWidth = (contentW - gap) / 2;
 		final int cardHeight = 34;
@@ -1534,6 +1539,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		switch (element.type) {
 			case NUMBER_LINE:
 				return 0xFFFCD600;
+			case LINE_BAND:
+				return !element.lines.isEmpty() && element.lines.get(0) != null ? element.lines.get(0).color : 0xFFE4002B;
 			case TEXT_LINE:
 				return 0xFFF2A900;
 			case EXIT:
@@ -1750,6 +1757,10 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				c.textCenteredClipped("3", x + 7, centerY - 4, 9, 0xFF1F2733);
 				c.fill(x + 14, centerY - 4, Math.max(x + 15, right - 6), centerY - 1, bar);
 				c.fill(x + 14, centerY + 1, Math.max(x + 15, right - 14), centerY + 3, bar);
+				break;
+			case LINE_BAND:
+				// 线路单色带：只有色条，不画任何文字
+				c.fill(x + 2, centerY - 6, x + 11, centerY + 6, 0xFFE4002B);
 				break;
 			case TEXT_LINE:
 				c.fill(x + 2, centerY - 6, x + 7, centerY + 6, 0xFFF2A900);
@@ -2816,6 +2827,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				return tr("gui.nanbin.crt_editor.element.number_line");
 			case TEXT_LINE:
 				return tr("gui.nanbin.crt_editor.element.text_line");
+			case LINE_BAND:
+				return tr("gui.nanbin.crt_editor.element.line_band");
 			case ENTRANCE:
 				return tr("gui.nanbin.crt_editor.element.entrance");
 			case EXIT:
@@ -2895,6 +2908,10 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 
 	/** 元素内容在画布线框里的显示文本（绑定元素显示解析后的 MTR 数据）。 */
 	private String elementDisplayText(CRTSignElement element) {
+		if (element.type == CRTSignElementType.LINE_BAND) {
+			// 线路单色带没有文字，画布线框也不显示内容文字
+			return "";
+		}
 		if (element.binding != CRTSignElement.DataBinding.NONE) {
 			final String resolved = describeBindingValue(element);
 			return resolved == null || resolved.isEmpty() ? tr("gui.nanbin.crt_editor.binding.unresolved") : resolved;
@@ -2973,6 +2990,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 
 	private void rebuildRightWidgets() {
 		rightHeaderWidgets.clear();
+		routePalette = collectRouteSwatches();
 		// 用两遍构建处理滚动夹取（控件位置依赖滚动偏移）
 		for (int pass = 0; pass < 2; pass++) {
 			rightWidgets.clear();
@@ -3164,7 +3182,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				if (index < 0 || index >= layout.rows.size()) {
 					return;
 				}
-				editContinuous("settings.rowBg", () -> layout.rows.get(index).backgroundColor = value < 0 ? null : value);
+				editContinuous("settings.rowBg", () -> layout.rows.get(index).backgroundColor = value);
 			}, true));
 			if (rowBackgroundSelected() != null) {
 				rfHint(tr("gui.nanbin.crt_editor.settings.row_bg_custom"));
@@ -3382,6 +3400,31 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				rfAdd(addLine);
 				break;
 			}
+			case LINE_BAND: {
+				// 线路单色带：每条线路只设颜色，不显示线路号与「号线 / Line」标签
+				for (int i = 0; i < element.lines.size(); i++) {
+					final int lineIndex = i;
+					final CRTSignElement.LineItem line = element.lines.get(i);
+					rfLabel(tr("gui.nanbin.crt_editor.field.line_n_color", i + 1));
+					final int rowY = rfY;
+					final CRTEditorWidgets.ColorPicker color = createColorPicker("line.color." + lineIndex, () -> line.color,
+							value -> editContinuous(element.id + ":line" + lineIndex + ":color", () -> line.color = value), false);
+					color.setBounds(rfX, rowY, Math.max(60, rfW - 18 - CRTEditorWidgets.GAP));
+					color.h = color.getHeight();
+					rightWidgets.add(color);
+					final CRTEditorWidgets.Button remove = new CRTEditorWidgets.Button(18, 16, null, CRTEditorWidgets.ButtonStyle.ICON,
+							() -> editDiscrete(null, () -> element.lines.remove(lineIndex))).setIcon(CRTEditorIcons.Icon.CLOSE);
+					remove.setBounds(rfX + rfW - 18, rowY, 18);
+					remove.tooltip = tr("gui.nanbin.crt_editor.field.remove_line");
+					rightWidgets.add(remove);
+					rfY += Math.max(16, color.getHeight()) + CRTEditorWidgets.GAP;
+				}
+				final CRTEditorWidgets.Button addLine = new CRTEditorWidgets.Button(0, 16,
+						tr("gui.nanbin.crt_editor.field.add_line"), CRTEditorWidgets.ButtonStyle.DASHED,
+						() -> editDiscrete(null, () -> element.lines.add(new CRTSignElement.LineItem("", 0xFFE4002B))));
+				rfAdd(addLine);
+				break;
+			}
 			case ENTRANCE:
 			case EXIT: {
 				rfLabel(tr("gui.nanbin.crt_editor.field.code"));
@@ -3519,8 +3562,8 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				}
 				rfLabel(tr("gui.nanbin.crt_editor.field.icon_color"));
 				rfAdd(createColorPicker("element.icon_color", () -> element.iconColor,
-						value -> editContinuous("element.icon_color", () -> element.iconColor = value <= 0 ? null : value), true));
-				rfAdd(new CRTEditorWidgets.SwatchRow(() -> element.iconColor,
+						value -> editContinuous("element.icon_color", () -> element.iconColor = value), true));
+				rfAdd(createSwatchRow(() -> element.iconColor,
 						value -> editContinuous("element.icon_color", () -> element.iconColor = value)));
 				rfHint(tr("gui.nanbin.crt_editor.field.icon_color_hint"));
 				break;
@@ -3604,18 +3647,21 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		// ── 颜色 ──
 		rfBeginSection();
 		rfSectionTitle(tr("gui.nanbin.crt_editor.group.colors"));
-		rfLabel(tr("gui.nanbin.crt_editor.field.color"));
-		rfAdd(createColorPicker(element.id + ".color", () -> element.color,
-				value -> editContinuous(element.id + ":color", () -> element.color = value), false));
-		rfAdd(new CRTEditorWidgets.SwatchRow(() -> element.color,
-				value -> editContinuous(element.id + ":color", () -> element.color = value)));
+		if (element.type != CRTSignElementType.LINE_BAND) {
+			// 单色带没有文字，颜色由「内容」区每条线路的色条颜色决定
+			rfLabel(tr("gui.nanbin.crt_editor.field.color"));
+			rfAdd(createColorPicker(element.id + ".color", () -> element.color,
+					value -> editContinuous(element.id + ":color", () -> element.color = value), false));
+			rfAdd(createSwatchRow(() -> element.color,
+					value -> editContinuous(element.id + ":color", () -> element.color = value)));
+		}
 		if (element.type == CRTSignElementType.EXIT) {
 			rfHint(tr("gui.nanbin.crt_editor.field.exit_bg_fixed"));
 		} else {
 			rfLabel(tr("gui.nanbin.crt_editor.field.background"));
 			rfAdd(createColorPicker(element.id + ".bg", () -> element.backgroundColor,
-					value -> editContinuous(element.id + ":bg", () -> element.backgroundColor = value < 0 ? null : value), true));
-			rfAdd(new CRTEditorWidgets.SwatchRow(() -> element.backgroundColor,
+					value -> editContinuous(element.id + ":bg", () -> element.backgroundColor = value), true));
+			rfAdd(createSwatchRow(() -> element.backgroundColor,
 					value -> editContinuous(element.id + ":bg", () -> element.backgroundColor = value)));
 		}
 		if (element.type == CRTSignElementType.NUMBER_LINE) {
@@ -3798,7 +3844,7 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 		rfSectionTitle(tr("gui.nanbin.crt_editor.group.colors"));
 		rfLabel(tr("gui.nanbin.crt_editor.batch.background"));
 		rfAdd(createColorPicker("batch.bg", () -> mixedBackground(elements),
-				value -> applyToSelectionContinuous("batch.bg", target -> target.backgroundColor = value < 0 ? null : value), true));
+				value -> applyToSelectionContinuous("batch.bg", target -> target.backgroundColor = value), true));
 		rfHint(tr("gui.nanbin.crt_editor.batch.background_hint"));
 		rfEndSection();
 
@@ -3878,15 +3924,50 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 	// ================================================================ 颜色选择器工厂
 
 	private CRTEditorWidgets.ColorPicker createColorPicker(String key, final java.util.function.Supplier<Integer> getter,
-			final java.util.function.IntConsumer setter, boolean nullable) {
+			final java.util.function.Consumer<Integer> setter, boolean nullable) {
 		boolean[] state = colorPickerStates.get(key);
 		if (state == null) {
 			state = new boolean[1];
 			colorPickerStates.put(key, state);
 		}
 		final CRTEditorWidgets.ColorPicker picker = new CRTEditorWidgets.ColorPicker(getter, setter, nullable, state);
+		picker.addExtraColors(routePalette);
 		picker.h = picker.getHeight();
 		return picker;
+	}
+
+	private CRTEditorWidgets.SwatchRow createSwatchRow(java.util.function.Supplier<Integer> getter,
+			java.util.function.IntConsumer setter) {
+		return new CRTEditorWidgets.SwatchRow(getter, setter).addExtraColors(routePalette);
+	}
+
+	/**
+	 * 收集地图内全部线路的颜色，同一颜色合并成一个色块；悬浮提示列出这些线路的名称。
+	 * 客户端线路数据尚未同步时返回空列表，色板保留原有 12 个预设色。
+	 */
+	private List<CRTEditorWidgets.PaletteEntry> collectRouteSwatches() {
+		final LinkedHashMap<Integer, LinkedHashSet<String>> byColor = new LinkedHashMap<>();
+		try {
+			for (final Route route : ClientData.ROUTES) {
+				addRouteSwatch(byColor, route.color, route.name);
+			}
+		} catch (Exception ignored) {
+			// 客户端数据未就绪：退回仅预设色
+		}
+		final List<CRTEditorWidgets.PaletteEntry> entries = new ArrayList<>();
+		for (final Map.Entry<Integer, LinkedHashSet<String>> entry : byColor.entrySet()) {
+			entries.add(new CRTEditorWidgets.PaletteEntry(entry.getKey(), String.join(" / ", entry.getValue())));
+		}
+		return entries;
+	}
+
+	private static void addRouteSwatch(Map<Integer, LinkedHashSet<String>> byColor, int color, @Nullable String name) {
+		final int argb = 0xFF000000 | (color & 0xFFFFFF);
+		final LinkedHashSet<String> names = byColor.computeIfAbsent(argb, key -> new LinkedHashSet<>());
+		final String label = name == null ? "" : name.split("\\|\\|", 2)[0].trim();
+		if (!label.isEmpty()) {
+			names.add(label);
+		}
 	}
 
 	// ================================================================ 枚举与标签辅助
@@ -4762,6 +4843,17 @@ public class CRTSignEditorScreen extends ScreenMapper implements CRTEditorWidget
 				width += approxTextWidth("号线", size * 0.6325F * 0.75F) + size * 0.05F;
 				return width + paddingLeft + paddingRight;
 			}
+			case LINE_BAND: {
+				// 单色带：只有色条宽，没有文字宽度；绑定多线路时按选中的线路数估算
+				int lineCount = element.lines.size();
+				if (element.binding == CRTSignElement.DataBinding.ROUTE_LINES && !element.bindingIds.isEmpty()) {
+					lineCount = element.bindingIds.size();
+				} else if (element.binding == CRTSignElement.DataBinding.ROUTE_NAME
+						|| element.binding == CRTSignElement.DataBinding.ROUTE_NUMBER) {
+					lineCount = 1;
+				}
+				return Math.max(0, lineCount) * size * CRTSignLayoutPainter.STRIPE_RATIO + paddingLeft + paddingRight;
+			}
 			case TEXT_LINE: {
 				final float stripe = size * 0.3F;
 				final float label = approxTextWidth("Line", size * EN_APPROX_RATIO);
@@ -5603,7 +5695,10 @@ case EXIT_INFO:
 			return true;
 		}
 		if (rightBodyRect.contains(mouseX, mouseY) && dispatchWidgets(c, rightWidgets, mouseX, mouseY)) {
-			ensureRightWidgetVisible(pressedWidget);
+			// 点输入框/hex 框本身不自动滚动重建，保持刚请求的焦点；点展开色板等按钮仍照常滚入视野
+			if (!pressedWidget.defersAutoScrollAfterClick()) {
+				ensureRightWidgetVisible(pressedWidget);
+			}
 			return true;
 		}
 		if (leftPanelRect.w > 0 && leftPanelRect.contains(mouseX, mouseY) && dispatchWidgets(c, leftWidgets, mouseX, mouseY)) {

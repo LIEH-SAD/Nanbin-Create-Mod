@@ -92,6 +92,17 @@ public final class CRTEditorWidgets {
 			0xFFF97316, 0xFFF7D917, 0xFF9AA3AD, 0xFF4A4A4A
 	};
 
+	/** 色板里的额外颜色项：颜色 + 悬浮提示（线路色为线路名称，同名颜色已合并）。 */
+	public static final class PaletteEntry {
+		public final int color;
+		public final String label;
+
+		public PaletteEntry(int color, @Nullable String label) {
+			this.color = color;
+			this.label = label == null ? "" : label;
+		}
+	}
+
 	// ================================================================ 焦点宿主
 
 	/** 屏幕实现的焦点/弹层管理回调。 */
@@ -388,6 +399,14 @@ public final class CRTEditorWidgets {
 		}
 
 		public boolean wantsKeyboard() {
+			return false;
+		}
+
+		/**
+		 * 点击后是否暂缓自动滚动到完整可见：输入框需要保持当前焦点，若点击后立刻重建控件，
+		 * 新控件尚未渲染、刚请求的焦点会落到旧实例上。
+		 */
+		public boolean defersAutoScrollAfterClick() {
 			return false;
 		}
 
@@ -998,7 +1017,7 @@ public final class CRTEditorWidgets {
 		return alpha == 0xFF ? String.format(Locale.ROOT, "#%06X", argb & 0xFFFFFF) : String.format(Locale.ROOT, "#%08X", argb);
 	}
 
-	/** 解析 #RRGGBB / #AARRGGBB（# 可省）；失败返回 null。 */
+	/** 解析 #RGB / #ARGB / #RRGGBB / #AARRGGBB（# 可省）；失败返回 null。 */
 	@Nullable
 	public static Integer parseHex(@Nullable String value) {
 		if (value == null) {
@@ -1007,6 +1026,14 @@ public final class CRTEditorWidgets {
 		String hex = value.trim();
 		if (hex.startsWith("#")) {
 			hex = hex.substring(1);
+		}
+		// 3/4 位简写按编辑器统一的 ARGB 顺序逐字符展开（#F00 → #FF0000、#F008 → #FF000088）
+		if (hex.length() == 3 || hex.length() == 4) {
+			final StringBuilder expanded = new StringBuilder(hex.length() * 2);
+			for (int i = 0; i < hex.length(); i++) {
+				expanded.append(hex.charAt(i)).append(hex.charAt(i));
+			}
+			hex = expanded.toString();
 		}
 		if (hex.length() != 6 && hex.length() != 8) {
 			return null;
@@ -1209,7 +1236,7 @@ public final class CRTEditorWidgets {
 			changed = true;
 		}
 
-		private void selectAll() {
+		void selectAll() {
 			anchor = 0;
 			cursor = text.length();
 		}
@@ -1388,6 +1415,8 @@ public final class CRTEditorWidgets {
 		public int maxLength = 64;
 		public boolean hexOnly;
 		public boolean numericOnly;
+		/** 首次点击获得焦点时是否全选已有内容：直接输入即可替换旧值（再次点击可按光标位置精修）。 */
+		public boolean selectAllOnFocus = true;
 		@Nullable
 		public Runnable onCommit;
 		private final Supplier<String> getter;
@@ -1421,6 +1450,11 @@ public final class CRTEditorWidgets {
 
 		public TextField setNumericOnly(boolean numericOnly) {
 			this.numericOnly = numericOnly;
+			return this;
+		}
+
+		public TextField setSelectAllOnFocus(boolean selectAllOnFocus) {
+			this.selectAllOnFocus = selectAllOnFocus;
 			return this;
 		}
 
@@ -1512,6 +1546,7 @@ public final class CRTEditorWidgets {
 			if (button != 0 || !enabled || !isOver(mouseX, mouseY)) {
 				return false;
 			}
+			final boolean wasFocused = c.isFocused(this);
 			final String value = currentText();
 			// 根据点击位置估算光标
 			int best = value.length();
@@ -1525,6 +1560,10 @@ public final class CRTEditorWidgets {
 				accumulated += charWidth;
 			}
 			editor.setCursor(best);
+			if (!wasFocused && selectAllOnFocus && !value.isEmpty()) {
+				// 首次点击全选：hex/线路号等字段的旧内容常被直接覆盖，否则会追加到旧值后面导致校验一直失败
+				editor.selectAll();
+			}
 			blinkStart = System.currentTimeMillis();
 			c.host.requestFocus(this);
 			return true;
@@ -1575,6 +1614,12 @@ public final class CRTEditorWidgets {
 		}
 
 		@Override
+		public boolean defersAutoScrollAfterClick() {
+			// 点输入框本身不自动滚动重建，避免刚聚焦就被替换成尚未渲染的新控件
+			return true;
+		}
+
+		@Override
 		public void onBlur(Ctx c) {
 			commit(c);
 		}
@@ -1587,7 +1632,8 @@ public final class CRTEditorWidgets {
 
 		private void commit(Ctx c) {
 			if (editing) {
-				notifyChange();
+				// 每次编辑已即时 notifyChange；失焦时不再重复回写。
+				// 否则 hex 草稿会在用户点了色板/其它控件后把新颜色重新覆盖回旧值。
 				editing = false;
 			}
 			if (onCommit != null) {
@@ -1748,7 +1794,7 @@ public final class CRTEditorWidgets {
 
 
 	/**
-	 * 内联色板：直接把预设颜色排成两行展示，点击立即生效；用于颜色选择器下方，
+	 * 内联色板：直接展示预设颜色与额外的线路颜色（同色合并），点击立即生效；用于颜色选择器下方，
 	 * 避免“点开色板后色板在面板下方看不见、以为不能选色”的问题。
 	 */
 	public static final class SwatchRow extends Widget {
@@ -1757,6 +1803,8 @@ public final class CRTEditorWidgets {
 		private static final int CELL_GAP = 4;
 		private final java.util.function.Supplier<Integer> getter;
 		private final java.util.function.IntConsumer setter;
+		/** 预设 12 色之后追加的额外颜色（例如地图内全部线路色）。 */
+		private final List<PaletteEntry> extraColors = new ArrayList<>();
 
 		public SwatchRow(java.util.function.Supplier<Integer> getter, java.util.function.IntConsumer setter) {
 			super(0, 0);
@@ -1764,9 +1812,30 @@ public final class CRTEditorWidgets {
 			this.setter = setter;
 		}
 
+		public SwatchRow addExtraColors(@Nullable List<PaletteEntry> colors) {
+			if (colors != null) {
+				extraColors.clear();
+				extraColors.addAll(colors);
+			}
+			return this;
+		}
+
+		private int paletteSize() {
+			return PALETTE_COLORS.length + extraColors.size();
+		}
+
+		private int paletteColor(int index) {
+			return index < PALETTE_COLORS.length ? PALETTE_COLORS[index] : extraColors.get(index - PALETTE_COLORS.length).color;
+		}
+
+		@Nullable
+		private String paletteLabel(int index) {
+			return index < PALETTE_COLORS.length ? null : extraColors.get(index - PALETTE_COLORS.length).label;
+		}
+
 		@Override
 		public int getHeight() {
-			final int rows = (PALETTE_COLORS.length + COLUMNS - 1) / COLUMNS;
+			final int rows = (paletteSize() + COLUMNS - 1) / COLUMNS;
 			return rows * (CELL + CELL_GAP);
 		}
 
@@ -1776,18 +1845,19 @@ public final class CRTEditorWidgets {
 				return;
 			}
 			final Integer value = getter.get();
-			for (int i = 0; i < PALETTE_COLORS.length; i++) {
+			for (int i = 0; i < paletteSize(); i++) {
 				final int column = i % COLUMNS;
 				final int row = i / COLUMNS;
 				final int sx = x + column * (CELL + CELL_GAP);
 				final int sy = y + row * (CELL + CELL_GAP);
-				final int color = PALETTE_COLORS[i];
+				final int color = paletteColor(i);
 				final boolean active = value != null && (value & 0xFFFFFF) == (color & 0xFFFFFF);
 				final boolean hover = enabled && c.mouseX >= sx && c.mouseX < sx + CELL && c.mouseY >= sy && c.mouseY < sy + CELL;
 				c.fillRoundBordered(sx, sy, CELL, CELL, 3.0F, color, active || hover ? CRTEditorTheme.ACCENT : 0xFFB9C1CB);
 				if (hover) {
-					// 只显示 hex：色名不再硬编码中文，所有语言下都不需要翻译
-					c.setTooltip(toHex(color));
+					// 线路色显示线路名称（同色合并后的全部名称）；预设色仍显示 hex
+					final String label = paletteLabel(i);
+					c.setTooltip(label == null || label.isEmpty() ? toHex(color) : label);
 				}
 			}
 		}
@@ -1797,13 +1867,13 @@ public final class CRTEditorWidgets {
 			if (button != 0 || !enabled) {
 				return false;
 			}
-			for (int i = 0; i < PALETTE_COLORS.length; i++) {
+			for (int i = 0; i < paletteSize(); i++) {
 				final int column = i % COLUMNS;
 				final int row = i / COLUMNS;
 				final int sx = x + column * (CELL + CELL_GAP);
 				final int sy = y + row * (CELL + CELL_GAP);
 				if (mouseX >= sx && mouseX < sx + CELL && mouseY >= sy && mouseY < sy + CELL) {
-					setter.accept(PALETTE_COLORS[i]);
+					setter.accept(paletteColor(i));
 					return true;
 				}
 			}
@@ -1815,27 +1885,32 @@ public final class CRTEditorWidgets {
 
 	/**
 	 * 颜色选择器：当前色块 + hex 输入 + 可选「透明」按钮，
-	 * 下方可展开 12 色预设色板（网页色板简化版）。
+	 * 下方可展开色板：12 色预设（网页色板简化版）+ 地图内全部线路颜色（同色合并）。
 	 */
 	public static final class ColorPicker extends Widget {
 
 		private final Supplier<Integer> getter;
-		private final IntConsumer setter;
+		/** Integer 通道：null 表示透明（仅 nullable 时由「透明」按钮传入），颜色值本身不设哨兵。 */
+		private final Consumer<Integer> setter;
 		public final boolean nullable;
 		/** 展开状态放在共享数组里，屏幕重建控件后仍能保持展开。 */
 		private final boolean[] expansionState;
 		private final TextField hexField;
 		private int swatchRowsHeight;
+		/** 预设 12 色之后追加的额外颜色（例如地图内全部线路色）。 */
+		private final List<PaletteEntry> extraColors = new ArrayList<>();
+		/** 本次点击是否落在 hex 输入框内（用于决定点击后是否自动滚动）。 */
+		private boolean lastClickWasHexField;
 		private static final int SWATCH_COLUMNS = 6;
 		private static final int SWATCH_SIZE = 12;
 		/** 展开色板开关行高：与输入框同高，保证 16×16 图片图标不压到相邻文字行。 */
 		private static final int TOGGLE_ROW_HEIGHT = 16;
 
-		public ColorPicker(Supplier<Integer> getter, IntConsumer setter, boolean nullable) {
+		public ColorPicker(Supplier<Integer> getter, Consumer<Integer> setter, boolean nullable) {
 			this(getter, setter, nullable, new boolean[1]);
 		}
 
-		public ColorPicker(Supplier<Integer> getter, IntConsumer setter, boolean nullable, boolean[] expansionState) {
+		public ColorPicker(Supplier<Integer> getter, Consumer<Integer> setter, boolean nullable, boolean[] expansionState) {
 			super(0, INPUT_HEIGHT);
 			this.getter = getter;
 			this.setter = setter;
@@ -1853,6 +1928,27 @@ public final class CRTEditorWidgets {
 			hexField.setPlaceholder("#RRGGBB").setMaxLength(9).setHexOnly(true);
 		}
 
+		public ColorPicker addExtraColors(@Nullable List<PaletteEntry> colors) {
+			if (colors != null) {
+				extraColors.clear();
+				extraColors.addAll(colors);
+			}
+			return this;
+		}
+
+		private int paletteSize() {
+			return PALETTE_COLORS.length + extraColors.size();
+		}
+
+		private int paletteColor(int index) {
+			return index < PALETTE_COLORS.length ? PALETTE_COLORS[index] : extraColors.get(index - PALETTE_COLORS.length).color;
+		}
+
+		@Nullable
+		private String paletteLabel(int index) {
+			return index < PALETTE_COLORS.length ? null : extraColors.get(index - PALETTE_COLORS.length).label;
+		}
+
 		public ColorPicker setHexMaxLength(int maxLength) {
 			hexField.setMaxLength(maxLength);
 			return this;
@@ -1860,7 +1956,7 @@ public final class CRTEditorWidgets {
 
 		@Override
 		public int getHeight() {
-			final int rows = (PALETTE_COLORS.length + SWATCH_COLUMNS - 1) / SWATCH_COLUMNS;
+			final int rows = (paletteSize() + SWATCH_COLUMNS - 1) / SWATCH_COLUMNS;
 			swatchRowsHeight = rows * (SWATCH_SIZE + GAP_SMALL);
 			return INPUT_HEIGHT + (expansionState[0] ? GAP_SMALL + TOGGLE_ROW_HEIGHT + GAP_SMALL + swatchRowsHeight : GAP_SMALL + TOGGLE_ROW_HEIGHT);
 		}
@@ -1921,18 +2017,19 @@ public final class CRTEditorWidgets {
 				return;
 			}
 			final int paletteTop = toggleY + TOGGLE_ROW_HEIGHT + GAP_SMALL;
-			for (int i = 0; i < PALETTE_COLORS.length; i++) {
+			for (int i = 0; i < paletteSize(); i++) {
 				final int column = i % SWATCH_COLUMNS;
 				final int row = i / SWATCH_COLUMNS;
 				final int sx = x + column * (SWATCH_SIZE + GAP_SMALL);
 				final int sy = paletteTop + row * (SWATCH_SIZE + GAP_SMALL);
-				final int color = PALETTE_COLORS[i];
+				final int color = paletteColor(i);
 				final boolean active = value != null && (value & 0xFFFFFF) == (color & 0xFFFFFF);
 				final boolean swatchHover = enabled && c.mouseX >= sx && c.mouseX < sx + SWATCH_SIZE && c.mouseY >= sy && c.mouseY < sy + SWATCH_SIZE;
 				c.fillRoundBordered(sx, sy, SWATCH_SIZE, SWATCH_SIZE, 2.0F, color,
 						active || swatchHover ? CRTEditorTheme.ACCENT : 0xFFB9C1CB);
 				if (swatchHover) {
-					c.setTooltip(toHex(color));
+					final String label = paletteLabel(i);
+					c.setTooltip(label == null || label.isEmpty() ? toHex(color) : label);
 				}
 			}
 			hoverTooltip(c);
@@ -1950,36 +2047,42 @@ public final class CRTEditorWidgets {
 			if (button != 0 || !enabled) {
 				return false;
 			}
+			lastClickWasHexField = false;
 			if (mouseY >= y && mouseY < y + INPUT_HEIGHT) {
 				if (mouseX >= x && mouseX < x + 20) {
+					finishHexEditing(c);
 					expansionState[0] = !expansionState[0];
 					c.host.widgetLayoutChanged();
 					return true;
 				}
 				if (nullable && mouseX >= x + w - nullButtonWidth()) {
-					setter.accept(-1);
+					finishHexEditing(c);
+					setter.accept(null);
 					return true;
 				}
 				if (hexField.isOver(mouseX, mouseY)) {
+					lastClickWasHexField = true;
 					return hexField.mouseClicked(c, mouseX, mouseY, button);
 				}
 				return isOver(mouseX, mouseY);
 			}
 			final int toggleY = y + INPUT_HEIGHT + GAP_SMALL;
 			if (mouseX >= x && mouseX < x + w && mouseY >= toggleY && mouseY < toggleY + TOGGLE_ROW_HEIGHT) {
+				finishHexEditing(c);
 				expansionState[0] = !expansionState[0];
 				c.host.widgetLayoutChanged();
 				return true;
 			}
 			if (expansionState[0]) {
 				final int paletteTop = toggleY + TOGGLE_ROW_HEIGHT + GAP_SMALL;
-				for (int i = 0; i < PALETTE_COLORS.length; i++) {
+				for (int i = 0; i < paletteSize(); i++) {
 					final int column = i % SWATCH_COLUMNS;
 					final int row = i / SWATCH_COLUMNS;
 					final int sx = x + column * (SWATCH_SIZE + GAP_SMALL);
 					final int sy = paletteTop + row * (SWATCH_SIZE + GAP_SMALL);
 					if (mouseX >= sx && mouseX < sx + SWATCH_SIZE && mouseY >= sy && mouseY < sy + SWATCH_SIZE) {
-						setter.accept(PALETTE_COLORS[i]);
+						finishHexEditing(c);
+						setter.accept(paletteColor(i));
 						return true;
 					}
 				}
@@ -2000,6 +2103,19 @@ public final class CRTEditorWidgets {
 		@Override
 		public boolean wantsKeyboard() {
 			return true;
+		}
+
+		/** 点色板/透明/展开按钮前先结束 hex 编辑，避免旧草稿在失焦时覆盖刚选的颜色。 */
+		private void finishHexEditing(Ctx c) {
+			if (c.isFocused(hexField)) {
+				hexField.onBlur(c);
+			}
+		}
+
+		@Override
+		public boolean defersAutoScrollAfterClick() {
+			// 点 hex 输入框时保持焦点；点展开/色板/透明按钮仍需要自动滚动把色板露出来
+			return lastClickWasHexField;
 		}
 
 		@Override
