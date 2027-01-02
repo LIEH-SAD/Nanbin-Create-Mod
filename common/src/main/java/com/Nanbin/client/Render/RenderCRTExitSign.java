@@ -28,7 +28,13 @@ import java.util.List;
 
 /**
  * CRT 出口指示牌渲染器：只在最下层（{@link BlockCRTExitSign.Part#BOTTOM}）方块实体上
- * 一次性绘制覆盖三格的整张牌面（14 × 45 像素，与三个模型黑色面拼出的区域一致）。
+ * 一次性绘制覆盖四格的整张牌面。
+ *
+ * <p><b>牌面尺寸</b>：模型四段纯黑面拼成 13.37 px 宽 × 47 px 高（相对最下层方块原点：
+ * bottom 格 y 11..16、middle_down 格 y 16..32、middle_top 格 y 32..48、top 格 y 48..58，
+ * 连续 47 px；自下向上依次为 bottom、middle_down、middle_top、top 四格），
+ * 贴图比例 163:573，与参考图黄面比例一致。bottom 格底部留空 9.685 px、
+ * top 格顶部留空 4.685 px，牌面上下沿各有一条 1.315 px 高的横向深灰压条。</p>
  *
  * <p><b>坐标系</b>：{@code FACING} 指向墙内，可见正面为其反方向。与站名牌/贴墙牌一致的
  * 矩阵写法：{@code translate(0.5, yCenter, 0.5) → rotateY(-facing.asRotation()) →
@@ -36,15 +42,15 @@ import java.util.List;
  * 模型黑色面在方块中心沿 FACING 方向 0.375 格（= 2 px，与 0.5 - 2/16 等值）处，
  * 牌面再向可见侧外移 0.003125 避免 z-fighting。</p>
  *
- * <p>局部坐标 x 向右、y 向下，牌面水平居中（x ∈ [-7/16, 7/16]）；
- * 锚点 y 取整块牌中心（bottom 格内 24.5 px = 1.53125 格，相对 bottom 格底边）。</p>
+ * <p>局部坐标 x 向右、y 向下，牌面水平居中；
+ * 锚点 y 取整块牌中心：黑面相对 bottom 格从 y = 11 px 到 y = 58 px，中心 34.5 px = 2.15625 格。</p>
  */
 public class RenderCRTExitSign implements BlockEntityRenderer<BlockCRTExitSign.BlockEntity> {
 
-	private static final float PANEL_WIDTH = 14.0F / 16.0F;
-	private static final float PANEL_HEIGHT = 45.0F / 16.0F;
-	/** 牌面垂直中心：离 bottom 格底边 2 px（底边留白）+ 45 / 2 px = 24.5 px。 */
-	private static final float PANEL_CENTER_Y = 24.5F / 16.0F;
+	private static final float PANEL_WIDTH = 13.37F / 16.0F;
+	private static final float PANEL_HEIGHT = 47.0F / 16.0F;
+	/** 牌面垂直中心：黑面相对 bottom 格 y 11..58 px，中心 34.5 px。 */
+	private static final float PANEL_CENTER_Y = 34.5F / 16.0F;
 	/**
 	 * 牌面沿 FACING（指向墙内）方向的偏移。模型黑色面在 z = 2 px = 0.125 格，
 	 * 方块中心 z = 0.5，因此相对中心沿 FACING 为 0.375 格；再向可见侧外移 0.003125 防闪烁。
@@ -75,7 +81,7 @@ public class RenderCRTExitSign implements BlockEntityRenderer<BlockCRTExitSign.B
 		if (!(state.getBlock() instanceof BlockCRTExitSign)) {
 			return;
 		}
-		// 整块牌只在最下层绘制一次，middle / top 的方块实体直接跳过
+		// 整块牌只在最下层绘制一次，middle_down / middle_top / top 的方块实体直接跳过
 		if (state.get(BlockCRTExitSign.PART) != BlockCRTExitSign.Part.BOTTOM) {
 			return;
 		}

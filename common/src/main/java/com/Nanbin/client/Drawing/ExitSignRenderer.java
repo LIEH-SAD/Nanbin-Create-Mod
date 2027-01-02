@@ -2,6 +2,7 @@ package com.Nanbin.client.Drawing;
 
 import com.Nanbin.Registry.RegBlock.BlockCRTExitSign.Arrow;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
@@ -21,53 +22,87 @@ import static com.Nanbin.Init.LOGGER;
 /**
  * CRT 出口指示牌纹理绘制（黄底黑字）。
  *
- * <p>画布比例严格等于模型三个纯黑面拼成的牌面：宽 14 px × 高 45 px（约 1:3.214），
- * 任何分辨率下比例恒定。版式参考重庆轨道交通出口牌：</p>
+ * <p>画布比例严格等于模型三个纯黑面拼成的牌面：宽 13.37 px × 高 47 px，
+ * 设计坐标直接采用参考图黄面的像素尺寸 163 × 573，1:1 映射。</p>
+ *
  * <pre>
- *   顶部大字：所选出口编号（多个出口取公共前缀，如 2A + 2B → 2）
- *   中部    ：方向箭头（左 / 右 / 上 / 下）
- *   下部    ：每选择一个出口为一段：
- *             标题行「编号 出口」+ 英文行「Exit 编号」
- *             目的地组（每条目的地按「中文|English」或单行文本，自动换行、左对齐）
- *             多个出口之间用细横线分隔
+ *   大编号（多个出口取公共前缀，如 2A + 2B → 2）           x 24 起，墨迹 y 60..147，高 87
+ *   箭头（模组箭头贴图，按墨迹包围盒缩放进 60×65 框）       x 25..85，y 173..238
+ *   出口标题：粗体编号 + 常规体「出口」+ 下方常规体「Exit」   y 265..291
+ *   出口正文（每个出口一段）：
+ *       中文目的地（Source Han Sans Bold，逐字换行） + 英文（Source Sans Regular，单行超宽压缩）
  * </pre>
  *
- * <p>目的地文本来自 MTR 车站出口数据（自由文本）：含 CJK 的行用思源黑体，
- * 其余用 Source Sans 3；用 {@code |} 分隔时前半段为中文、后半段为英文。
- * 内容过高时整体等比缩小，保证始终落在牌面内。</p>
+ * <p><b>镜像版式</b>：箭头朝右（{@link Arrow#RIGHT}）时整版水平镜像——
+ * 大编号右对齐、箭头靠右并换用 {@code arrow_right} 贴图、标题变为「出口 编号」、
+ * 正文右对齐；其余方向均使用左向版式。</p>
+ *
+ * <p>内容超过牌面可用高度时（多个出口 / 大量目的地）整版等比缩小。</p>
  */
 public final class ExitSignRenderer {
 
 	private ExitSignRenderer() {
 	}
 
-	/** 牌面宽高比：模型正面黑面宽 14 px（x 1..15）、总高 45 px（14 + 16 + 15）。 */
-	public static final float PANEL_ASPECT = 14F / 45F;
+	/** 牌面宽高比：163 : 573（与参考图黄面一致）。 */
+	public static final float PANEL_ASPECT = 163F / 573F;
 	public static final int COLOR_BACKGROUND = 0xFFFFF200;
 	public static final int COLOR_INK = 0xFF221F1F;
-	private static final int COLOR_HINT = 0xFF8A8A8A;
+	private static final int COLOR_HINT = 0xFF7E7E7E;
 
-	/** 牌面左 / 右文字边距（相对牌宽）。 */
-	private static final float SIDE_MARGIN_RATIO = 0.11F;
-	private static final float DEST_MAX_WIDTH_RATIO = 1F - SIDE_MARGIN_RATIO * 2F;
+	// ─── 设计坐标系（= 参考图像素坐标 163 × 573） ─────────────────────
 
-	// ---- 版式（相对牌高 H）----
-	private static final float TOP_MARGIN_RATIO = 0.050F;
-	private static final float BIG_CODE_CENTER_RATIO = 0.150F;
-	private static final float BIG_CODE_CAP_RATIO = 0.170F;
-	private static final float BIG_CODE_MAX_WIDTH_RATIO = 0.88F;
-	private static final float ARROW_CENTER_RATIO = 0.360F;
-	private static final float ARROW_HEIGHT_RATIO = 0.115F;
-	private static final float ARROW_MAX_WIDTH_RATIO = 0.55F;
-	private static final float SECTIONS_TOP_RATIO = 0.455F;
-	private static final float SECTIONS_MAX_BOTTOM_RATIO = 0.935F;
+	private static final float DESIGN_WIDTH = 163F;
+	private static final float DESIGN_HEIGHT = 573F;
+	private static final float CENTER_X = DESIGN_WIDTH / 2F;
 
-	// ---- 字号（相对牌高 H）----
-	private static final float HEADER_CODE_SIZE_RATIO = 0.095F;
-	private static final float HEADER_LABEL_SIZE_RATIO = 0.058F;
-	private static final float HEADER_EN_SIZE_RATIO = 0.030F;
-	private static final float DEST_ZH_SIZE_RATIO = 0.047F;
-	private static final float DEST_EN_SIZE_RATIO = 0.031F;
+	// 大编号：参考图墨迹 x 24..152（"2A" 宽 129）、y 60..146（高 87）
+	private static final float BIG_CODE_LEFT = 24F;
+	private static final float BIG_CODE_TOP = 60F;
+	private static final float BIG_CODE_INK_HEIGHT = 87F;
+	private static final float BIG_CODE_MAX_WIDTH = 129F;
+
+	// 箭头：参考图墨迹 x 25..84（宽 60）、y 173..237（高 65）
+	private static final float ARROW_LEFT = 25F;
+	private static final float ARROW_TOP = 173F;
+	private static final float ARROW_WIDTH = 60F;
+	private static final float ARROW_HEIGHT = 65F;
+
+	// 出口标题：参考图 y 265..290，编号墨迹高 26；「出口」高 15、跟在编号后；「Exit」高 8、贴标题底。
+	// 参考图编号与「出口」墨迹间隙只有 1px，但参考字体（A 底部收窄）视觉留白充足；
+	// 我们的 Source Sans 数字带宽脚横杠，且游戏内低分辨率下笔画糊开，间隙过小会明显拥挤，故放大到 6px。
+	private static final float HEADER_LEFT = 24F;
+	private static final float HEADER_TOP = 265F;
+	private static final float HEADER_CODE_INK_HEIGHT = 26F;
+	private static final float HEADER_ZH_INK_HEIGHT = 15F;
+	private static final float HEADER_ZH_GAP = 6F;
+	private static final float HEADER_ZH_STRETCH = 0.93F;
+	private static final float HEADER_EXIT_INK_HEIGHT = 8F;
+	private static final float HEADER_EXIT_STRETCH = 0.85F;
+	private static final float HEADER_MAX_WIDTH = 115F;
+
+	// 目的地正文：左对齐 x 43（镜像版右对齐 163-43=120），最大行宽 102
+	private static final float CONTENT_LEFT = 43F;
+	/** 绘制时单行最大宽度：超过则在绘制时水平压缩到该宽度。 */
+	private static final float CONTENT_MAX_WIDTH = 102F;
+	/** 中文换行宽度（超过则换行）。 */
+	private static final float ZH_WRAP_WIDTH = 96F;
+	/** 英文换行宽度（略大于绘制最大宽度：换行后单行再压缩，避免本可一行的句子被拆开）。 */
+	private static final float EN_WRAP_WIDTH = 128F;
+	private static final float HEADER_TO_CONTENT_GAP = 6.5F;
+	private static final float SECTIONS_BOTTOM_LIMIT = 565F;
+
+	private static final float ZH_INK_HEIGHT = 13F;
+	private static final float ZH_STRETCH = 0.89F;
+	private static final float EN_INK_HEIGHT = 9F;
+	private static final float EN_STRETCH = 0.91F;
+	private static final float ZH_LINE_GAP = 2.5F;
+	private static final float ZH_TO_EN_GAP = 2.5F;
+	private static final float EN_LINE_GAP = 1.5F;
+	/** 同一出口内两个目的地之间的间距（上一段英文墨迹底 → 下一段中文墨迹顶）。 */
+	private static final float GROUP_GAP = 9.5F;
+	/** 多个出口段之间的间距。 */
+	private static final float SECTION_GAP = 14F;
 
 	/** 一个出口段：出口编号（如 "1"、"2A"）+ 目的地原文列表。 */
 	public record Section(String code, List<String> destinations) {
@@ -86,17 +121,18 @@ public final class ExitSignRenderer {
 	 *
 	 * @param height      画布高度（像素），宽度按 {@link #PANEL_ASPECT} 推导
 	 * @param arrow       箭头方向
+	 * @param arrowImage  该方向的箭头贴图（透明底，来自资源包/assets）；为 null 时回退为矢量箭头
 	 * @param sections    所选出口段（顺序即显示顺序）；为空时绘制未配置占位提示
-	 * @param zhRegular   中文常规字体（标题「出口」）
-	 * @param zhBold      中文粗体（中文目的地）
-	 * @param sansRegular 英文字体（Exit 行、英文目的地）
-	 * @param sansBold    英文粗体（大编号、出口编号）
+	 * @param zhRegular   中文常规字体（「出口」与中文目的地）
+	 * @param zhBold      中文粗体（保留参数，当前版式未使用）
+	 * @param sansRegular 英文字体（出口编号、Exit、英文目的地）
+	 * @param sansBold    英文粗体（顶部大编号）
 	 */
-	public static BufferedImage render(int height, Arrow arrow, List<Section> sections,
+	public static BufferedImage render(int height, Arrow arrow, BufferedImage arrowImage, List<Section> sections,
 			Font zhRegular, Font zhBold, Font sansRegular, Font sansBold) {
 		try {
-			final int h = Math.max(45, height);
-			final int w = Math.max(14, Math.round(h * PANEL_ASPECT));
+			final int h = Math.max(57, height);
+			final int w = Math.max(16, Math.round(h * PANEL_ASPECT));
 			final BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 			final Graphics2D g = image.createGraphics();
 			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -107,41 +143,27 @@ public final class ExitSignRenderer {
 
 			g.setColor(new Color(COLOR_BACKGROUND, true));
 			g.fillRect(0, 0, w, h);
-			g.setColor(new Color(COLOR_INK, true));
 
-			final Arrow resolvedArrow = arrow == null ? Arrow.LEFT : arrow;
-			final List<Section> resolvedSections = sections == null ? Collections.emptyList() : sections;
+			final float sx = w / DESIGN_WIDTH;
+			final float sy = h / DESIGN_HEIGHT;
 			final Fonts fonts = new Fonts(zhRegular, zhBold, sansRegular, sansBold);
-			final float cx = w / 2F;
+			final Arrow resolvedArrow = arrow == null ? Arrow.LEFT : arrow;
+			final boolean mirror = resolvedArrow == Arrow.RIGHT;
+			final List<Section> resolvedSections = sections == null ? Collections.emptyList() : sections;
 
 			if (resolvedSections.isEmpty()) {
-				drawArrow(g, resolvedArrow, cx, ARROW_CENTER_RATIO * h, ARROW_MAX_WIDTH_RATIO * w, ARROW_HEIGHT_RATIO * h);
-				drawPlaceholder(g, cx, w, h, fonts);
+				drawArrow(g, resolvedArrow, arrowImage, mirror, sx, sy);
+				drawPlaceholder(g, sx, sy, fonts);
 				g.dispose();
 				return image;
 			}
 
 			final String bigCode = bigCode(resolvedSections);
 			if (!bigCode.isEmpty()) {
-				drawBigCode(g, bigCode, cx, BIG_CODE_CENTER_RATIO * h, BIG_CODE_CAP_RATIO * h,
-						BIG_CODE_MAX_WIDTH_RATIO * w, fonts.sansBold());
+				drawBigCode(g, bigCode, mirror, sx, sy, fonts.sansBold());
 			}
-			drawArrow(g, resolvedArrow, cx, ARROW_CENTER_RATIO * h, ARROW_MAX_WIDTH_RATIO * w, ARROW_HEIGHT_RATIO * h);
-
-			// 先按基础字号完成换行与高度计算，再按可用高度整体缩放
-			final List<Block> blocks = buildBlocks(g, resolvedSections, w, h, fonts);
-			float totalHeight = 0F;
-			for (final Block block : blocks) {
-				totalHeight += block.height();
-			}
-			final float available = SECTIONS_MAX_BOTTOM_RATIO * h - SECTIONS_TOP_RATIO * h;
-			final float scale = totalHeight > available && totalHeight > 0F ? available / totalHeight : 1F;
-			float y = SECTIONS_TOP_RATIO * h;
-			for (final Block block : blocks) {
-				final float blockHeight = block.height() * scale;
-				block.draw(g, y, scale, w, h, fonts);
-				y += blockHeight;
-			}
+			drawArrow(g, resolvedArrow, arrowImage, mirror, sx, sy);
+			drawSections(g, resolvedSections, mirror, sx, sy, fonts);
 			g.dispose();
 			return image;
 		} catch (Exception e) {
@@ -170,63 +192,372 @@ public final class ExitSignRenderer {
 		return prefix;
 	}
 
-	private static List<Block> buildBlocks(Graphics2D g, List<Section> sections, float w, float h, Fonts fonts) {
-		final List<Block> blocks = new ArrayList<>();
-		for (int i = 0; i < sections.size(); i++) {
-			final Section section = sections.get(i);
-			if (i > 0) {
-				blocks.add(new DividerBlock(h * 0.050F));
+	// ─── 大编号 ──────────────────────────────────────────────────────
+
+	private static void drawBigCode(Graphics2D g, String code, boolean mirror, float sx, float sy, Font sansBold) {
+		Font font = fitFont(g, sansBold, "2A", BIG_CODE_INK_HEIGHT * sy);
+		Rectangle2D bounds = visualBounds(g, font, code);
+		if (bounds == null) {
+			return;
+		}
+		final float maxWidth = BIG_CODE_MAX_WIDTH * sx;
+		if (bounds.getWidth() > maxWidth) {
+			final float ratio = maxWidth / (float) bounds.getWidth();
+			if (ratio >= 0.55F) {
+				font = font.deriveFont(AffineTransform.getScaleInstance(ratio, 1F));
+			} else {
+				font = font.deriveFont(font.getSize2D() * ratio);
 			}
-			blocks.add(new HeaderBlock(section.code(),
-					HEADER_CODE_SIZE_RATIO * h, HEADER_LABEL_SIZE_RATIO * h, HEADER_EN_SIZE_RATIO * h));
-			blocks.add(new GapBlock(h * 0.014F));
-			final List<String> destinations = section.destinations();
-			for (final String destination : destinations) {
-				if (destination == null || destination.trim().isEmpty()) {
-					continue;
-				}
-				final DestBlock destBlock = buildDestBlock(g, destination.trim(), w, h, fonts);
-				if (destBlock.lines().isEmpty()) {
-					continue;
-				}
-				blocks.add(destBlock);
-				blocks.add(new GapBlock(h * 0.018F));
+			bounds = visualBounds(g, font, code);
+			if (bounds == null) {
+				return;
 			}
 		}
-		if (!blocks.isEmpty()) {
-			// 去掉末尾多余间距
-			final Block last = blocks.get(blocks.size() - 1);
-			if (last instanceof GapBlock) {
-				blocks.remove(blocks.size() - 1);
-			}
-		}
-		return blocks;
+		g.setColor(new Color(COLOR_INK, true));
+		final float anchor = (mirror ? DESIGN_WIDTH - BIG_CODE_LEFT : BIG_CODE_LEFT) * sx;
+		drawInk(g, font, code, bounds, anchor, mirror, BIG_CODE_TOP * sy);
 	}
 
-	/** 把一条 MTR 出口目的地原文拆成「中文|英文」若干行并自动换行。 */
-	private static DestBlock buildDestBlock(Graphics2D g, String raw, float w, float h, Fonts fonts) {
+	// ─── 箭头 ────────────────────────────────────────────────────────
+
+	/** 箭头贴图占位框（设计坐标）。 */
+	private static void drawArrow(Graphics2D g, Arrow arrow, BufferedImage arrowImage, boolean mirror, float sx, float sy) {
+		if (arrowImage != null && drawArrowImage(g, arrowImage, mirror, sx, sy)) {
+			return;
+		}
+		drawVectorArrow(g, arrow, mirror, sx, sy);
+	}
+
+	/** 把透明底箭头贴图按墨迹包围盒非等比缩放（左向基准 60×65）贴入箭头框；镜像版水平翻转。 */
+	private static boolean drawArrowImage(Graphics2D g, BufferedImage image, boolean mirror, float sx, float sy) {
+		final int width = image.getWidth();
+		final int height = image.getHeight();
+		int minX = width;
+		int minY = height;
+		int maxX = -1;
+		int maxY = -1;
+		for (int y = 0; y < height; y++) {
+			for (int x = 0; x < width; x++) {
+				if ((image.getRGB(x, y) >>> 24) > 16) {
+					if (x < minX) {
+						minX = x;
+					}
+					if (x > maxX) {
+						maxX = x;
+					}
+					if (y < minY) {
+						minY = y;
+					}
+					if (y > maxY) {
+						maxY = y;
+					}
+				}
+			}
+		}
+		if (maxX < minX || maxY < minY) {
+			return false;
+		}
+		final float inkWidth = maxX - minX + 1F;
+		final float inkHeight = maxY - minY + 1F;
+		final float boxLeft = (mirror ? DESIGN_WIDTH - ARROW_LEFT - ARROW_WIDTH : ARROW_LEFT) * sx;
+		final float boxTop = ARROW_TOP * sy;
+		final float scaleX = ARROW_WIDTH * sx / inkWidth;
+		final float scaleY = ARROW_HEIGHT * sy / inkHeight;
+
+		final Object oldInterpolation = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+		final AffineTransform transform = new AffineTransform();
+		transform.translate(boxLeft, boxTop);
+		transform.scale(scaleX, scaleY);
+		transform.translate(-minX, -minY);
+		g.drawImage(image, transform, null);
+		if (oldInterpolation != null) {
+			g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, oldInterpolation);
+		}
+		return true;
+	}
+
+	/** 矢量箭头（贴图缺失时的回退）：按参考图箭头外框 60×65 在框内绘制。 */
+	private static void drawVectorArrow(Graphics2D g, Arrow arrow, boolean mirror, float sx, float sy) {
+		g.setColor(new Color(COLOR_INK, true));
+		final float boxLeft = (mirror ? DESIGN_WIDTH - ARROW_LEFT - ARROW_WIDTH : ARROW_LEFT) * sx;
+		final float boxTop = ARROW_TOP * sy;
+		final float bw = ARROW_WIDTH * sx;
+		final float bh = ARROW_HEIGHT * sy;
+		final AffineTransform old = g.getTransform();
+		g.translate(boxLeft + bw / 2F, boxTop + bh / 2F);
+		if (mirror) {
+			g.scale(-1, 1);
+		}
+		// 归一化：框内 x ∈ [-30, 30]、y ∈ [-32.5, 32.5]
+		g.scale(bw / 60F, bh / 65F);
+		if (arrow == Arrow.TURN_BACK) {
+			// 折返（掉头）箭头：右侧向下、底部 U 形弯折到左侧向下
+			final Path2D.Float shaft = new Path2D.Float();
+			shaft.moveTo(9F, 8F);
+			shaft.lineTo(9F, -12F);
+			shaft.curveTo(9F, -26F, -17F, -26F, -17F, -12F);
+			shaft.lineTo(-17F, -4F);
+			g.setStroke(new BasicStroke(10F, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+			g.draw(shaft);
+			final Path2D.Float head = new Path2D.Float();
+			head.moveTo(-30F, -4F);
+			head.lineTo(-4F, -4F);
+			head.lineTo(-17F, 18F);
+			head.closePath();
+			g.fill(head);
+			g.setStroke(new BasicStroke(1F));
+		} else {
+			final double degrees = switch (arrow) {
+				case LEFT, RIGHT -> 0D;
+				case UP -> 90D;
+				case DOWN -> 270D;
+				case UP_LEFT -> 45D;
+				case DOWN_LEFT -> -45D;
+				case TURN_BACK -> 0D;
+			};
+			g.rotate(Math.toRadians(degrees));
+			// 左向基准：V 形头（两臂 45°，水平投影宽 13）+ 水平杆（厚 10）
+			final float tipX = -30F;
+			final float backX = 30F;
+			final float armEndY = 32.5F;
+			final float armHalfThick = 4.6F;
+			g.setStroke(new BasicStroke(armHalfThick * 2F, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+			final Path2D.Float arms = new Path2D.Float();
+			arms.moveTo(backX, -armEndY + 6.5F);
+			arms.lineTo(tipX + 4F, 0F);
+			arms.lineTo(backX, armEndY - 6.5F);
+			g.draw(arms);
+			g.fill(new Rectangle2D.Float(-30F, -5F, 60F, 10F));
+		}
+		g.setTransform(old);
+	}
+
+	// ─── 出口段落 ────────────────────────────────────────────────────
+
+	private static final int PART_HEADER = 0;
+	private static final int PART_ZH = 1;
+	private static final int PART_EN = 2;
+
+	private record Part(int type, String text, float top) {
+	}
+
+	private static void drawSections(Graphics2D g, List<Section> sections, boolean mirror, float sx, float sy, Fonts fonts) {
+		final Font headerCodeBase = fitFont(g, fonts.sansRegular(), "2A", HEADER_CODE_INK_HEIGHT * sy);
+		final Font headerZhBase = fitFont(g, fonts.zhRegular(), "出口", HEADER_ZH_INK_HEIGHT * sy);
+		final Font exitBase = fitFont(g, fonts.sansRegular(), "Exit", HEADER_EXIT_INK_HEIGHT * sy);
+		final Font zhBase = fitFont(g, fonts.zhRegular(), "中山三路", ZH_INK_HEIGHT * sy);
+		final Font enBase = fitFont(g, fonts.sansRegular(), "Zhongshan 3rd Rd.", EN_INK_HEIGHT * sy);
+		final Font zhWrapFont = stretch(zhBase, ZH_STRETCH);
+		final Font enWrapFont = stretch(enBase, EN_STRETCH);
+		final float maxTextWidth = CONTENT_MAX_WIDTH * sx;
+
+		// 布局：游标相对 HEADER_TOP（设计单位），每个 Part 记录墨迹顶
+		final List<Part> parts = new ArrayList<>();
+		float cursor = 0F;
+		for (int si = 0; si < sections.size(); si++) {
+			if (si > 0) {
+				cursor += SECTION_GAP;
+			}
+			parts.add(new Part(PART_HEADER, sections.get(si).code(), cursor));
+			cursor += HEADER_CODE_INK_HEIGHT + HEADER_TO_CONTENT_GAP;
+			boolean firstDestination = true;
+			for (final String rawDestination : sections.get(si).destinations()) {
+				if (rawDestination == null || rawDestination.trim().isEmpty()) {
+					continue;
+				}
+				if (!firstDestination) {
+					cursor += GROUP_GAP;
+				}
+				firstDestination = false;
+				final List<TextLine> lines = buildDestinationLines(g, rawDestination.trim(), sx, zhWrapFont, enWrapFont);
+				for (int li = 0; li < lines.size(); li++) {
+					final TextLine line = lines.get(li);
+					parts.add(new Part(line.cjk() ? PART_ZH : PART_EN, line.text(), cursor));
+					cursor += line.cjk() ? ZH_INK_HEIGHT : EN_INK_HEIGHT;
+					if (li < lines.size() - 1) {
+						final boolean nextCjk = lines.get(li + 1).cjk();
+						if (line.cjk()) {
+							cursor += nextCjk ? ZH_LINE_GAP : ZH_TO_EN_GAP;
+						} else {
+							cursor += EN_LINE_GAP;
+						}
+					}
+				}
+			}
+		}
+
+		final float available = Math.max(1F, SECTIONS_BOTTOM_LIMIT - HEADER_TOP);
+		final float factor = cursor > available && cursor > 0F ? available / cursor : 1F;
+
+		for (final Part part : parts) {
+			final float top = (HEADER_TOP + part.top() * factor) * sy;
+			switch (part.type()) {
+				case PART_HEADER -> drawHeader(g, part.text(), headerCodeBase, headerZhBase, exitBase, top, factor, mirror, sx);
+				case PART_ZH -> drawContentLine(g, zhBase, part.text(), ZH_STRETCH, top, factor, mirror, sx, maxTextWidth, false);
+				case PART_EN -> drawContentLine(g, enBase, part.text(), EN_STRETCH, top, factor, mirror, sx, maxTextWidth, true);
+				default -> {
+				}
+			}
+		}
+	}
+
+	private static Font stretch(Font font, float xStretch) {
+		return xStretch == 1F ? font : font.deriveFont(AffineTransform.getScaleInstance(xStretch, 1F));
+	}
+
+	/**
+	 * 出口标题：粗体编号 + 常规体「出口」（顶部对齐）+ 常规体「Exit」（底边与编号底边对齐）。
+	 * 左向版式：编号贴左 24，出口/Exit 贴编号右侧；镜像版式整体右对齐。
+	 */
+	private static void drawHeader(Graphics2D g, String code, Font codeBase, Font zhBase, Font exitBase,
+			float top, float factor, boolean mirror, float sx) {
+		Font codeFont = scaleFont(codeBase, factor);
+		Font zhFont = stretch(scaleFont(zhBase, factor), HEADER_ZH_STRETCH);
+		Font exitFont = stretch(scaleFont(exitBase, factor), HEADER_EXIT_STRETCH);
+		Rectangle2D codeBounds = visualBounds(g, codeFont, code);
+		Rectangle2D zhBounds = visualBounds(g, zhFont, "出口");
+		Rectangle2D exitBounds = visualBounds(g, exitFont, "Exit");
+		if (codeBounds == null) {
+			return;
+		}
+		float gap = HEADER_ZH_GAP * sx * factor;
+		float blockWidth = Math.max(zhBounds == null ? 0F : (float) zhBounds.getWidth(),
+				exitBounds == null ? 0F : (float) exitBounds.getWidth());
+		float total = (float) codeBounds.getWidth() + (blockWidth > 0F ? gap + blockWidth : 0F);
+		final float maxWidth = HEADER_MAX_WIDTH * sx;
+		if (total > maxWidth && total > 0F) {
+			final float ratio = maxWidth / total;
+			codeFont = codeFont.deriveFont(AffineTransform.getScaleInstance(
+					codeBounds.getWidth() > 0 ? ratio : 1F, 1F));
+			zhFont = zhFont.deriveFont(AffineTransform.getScaleInstance(ratio, 1F));
+			exitFont = exitFont.deriveFont(AffineTransform.getScaleInstance(ratio, 1F));
+			gap *= ratio;
+			codeBounds = visualBounds(g, codeFont, code);
+			zhBounds = visualBounds(g, zhFont, "出口");
+			exitBounds = visualBounds(g, exitFont, "Exit");
+			if (codeBounds == null) {
+				return;
+			}
+			blockWidth = Math.max(zhBounds == null ? 0F : (float) zhBounds.getWidth(),
+					exitBounds == null ? 0F : (float) exitBounds.getWidth());
+		}
+		final float codeWidth = (float) codeBounds.getWidth();
+		final float codeHeight = (float) codeBounds.getHeight();
+		g.setColor(new Color(COLOR_INK, true));
+		if (!mirror) {
+			final float codeLeft = HEADER_LEFT * sx;
+			final float blockLeft = codeLeft + codeWidth + gap;
+			drawInk(g, codeFont, code, codeBounds, codeLeft, false, top);
+			if (zhBounds != null) {
+				drawInk(g, zhFont, "出口", zhBounds, blockLeft, false, top);
+			}
+			if (exitBounds != null) {
+				drawInk(g, exitFont, "Exit", exitBounds, blockLeft, false, top + codeHeight - (float) exitBounds.getHeight());
+			}
+		} else {
+			final float codeRight = (DESIGN_WIDTH - HEADER_LEFT) * sx;
+			final float blockRight = codeRight - codeWidth - gap;
+			drawInk(g, codeFont, code, codeBounds, codeRight, true, top);
+			if (zhBounds != null) {
+				drawInk(g, zhFont, "出口", zhBounds, blockRight, true, top);
+			}
+			if (exitBounds != null) {
+				drawInk(g, exitFont, "Exit", exitBounds, blockRight, true, top + codeHeight - (float) exitBounds.getHeight());
+			}
+		}
+	}
+
+	/** 正文行：中文左对齐（镜像右对齐）x 43；超宽时水平压窄到 102（不换行）。 */
+	private static void drawContentLine(Graphics2D g, Font base, String text, float xStretch,
+			float top, float factor, boolean mirror, float sx, float maxWidth, boolean compress) {
+		Font font = scaleFont(base, factor);
+		Rectangle2D plain = visualBounds(g, font, text);
+		if (plain == null) {
+			return;
+		}
+		float stretchNow = xStretch;
+		if (compress && plain.getWidth() * stretchNow > maxWidth && plain.getWidth() > 0D) {
+			stretchNow = maxWidth / (float) plain.getWidth();
+		}
+		font = stretch(font, stretchNow);
+		final Rectangle2D bounds = visualBounds(g, font, text);
+		if (bounds == null) {
+			return;
+		}
+		g.setColor(new Color(COLOR_INK, true));
+		final float anchor = (mirror ? DESIGN_WIDTH - CONTENT_LEFT : CONTENT_LEFT) * sx;
+		drawInk(g, font, text, bounds, anchor, mirror, top);
+	}
+
+	/** 按墨迹包围盒放置：anchorX 在非镜像时为墨迹左缘，镜像时为墨迹右缘；top 为墨迹顶。 */
+	private static void drawInk(Graphics2D g, Font font, String text, Rectangle2D bounds,
+			float anchorX, boolean rightAlign, float top) {
+		final float x = rightAlign
+				? anchorX - (float) (bounds.getX() + bounds.getWidth())
+				: anchorX - (float) bounds.getX();
+		g.setFont(font);
+		g.drawString(text, x, top - (float) bounds.getY());
+	}
+
+	// ─── 占位提示 ────────────────────────────────────────────────────
+
+	private static void drawPlaceholder(Graphics2D g, float sx, float sy, Fonts fonts) {
+		g.setColor(new Color(COLOR_HINT, true));
+		final Font zhFont = stretch(fitFont(g, fonts.zhRegular(), "未选择出口", ZH_INK_HEIGHT * sy), ZH_STRETCH);
+		final Font enFont = stretch(fitFont(g, fonts.sansRegular(), "No exit selected", EN_INK_HEIGHT * sy), EN_STRETCH);
+		final Rectangle2D zb = visualBounds(g, zhFont, "未选择出口");
+		if (zb != null) {
+			drawInk(g, zhFont, "未选择出口", zb, CENTER_X * sx - (float) zb.getWidth() / 2F, false, 300F * sy);
+		}
+		final Rectangle2D eb = visualBounds(g, enFont, "No exit selected");
+		if (eb != null) {
+			drawInk(g, enFont, "No exit selected", eb, CENTER_X * sx - (float) eb.getWidth() / 2F, false, 330F * sy);
+		}
+	}
+
+	// ─── 目的地文本拆分与换行 ────────────────────────────────────────
+
+	private record TextLine(String text, boolean cjk) {
+	}
+
+	/**
+	 * 拆分「中文|English」目的地并处理换行：中文按字换行（≤ 102），英文保持单行
+	 * （超宽在绘制时横向压缩）；文本内的 {@code \n} 视为手动换行。
+	 */
+	private static List<TextLine> buildDestinationLines(Graphics2D g, String raw, float sx, Font zhFont, Font enFont) {
 		final String visible = raw.split("\\|\\|", -1)[0];
-		final String[] parts = visible.split("\\|", -1);
-		final List<Line> lines = new ArrayList<>();
-		final float maxWidth = w * DEST_MAX_WIDTH_RATIO;
-		for (final String part : parts) {
-			final String text = part.trim();
+		final String[] pieces = visible.split("\\|", -1);
+		final List<TextLine> lines = new ArrayList<>();
+		final float zhMaxWidth = ZH_WRAP_WIDTH * sx;
+		final float enMaxWidth = EN_WRAP_WIDTH * sx;
+		for (final String piece : pieces) {
+			final String text = piece.trim();
 			if (text.isEmpty()) {
 				continue;
 			}
 			final boolean cjk = FontRenderUtils.containsCjk(text);
-			final float size = (cjk ? DEST_ZH_SIZE_RATIO : DEST_EN_SIZE_RATIO) * h;
-			final Font baseFont = cjk ? fonts.zhBold() : fonts.sansRegular();
-			final Font font = baseFont.deriveFont(size);
-			for (final String wrapped : wrapText(g, text, font, maxWidth)) {
-				lines.add(new Line(wrapped, cjk, size));
+			for (final String forced : text.split("\n")) {
+				final String part = forced.trim();
+				if (part.isEmpty()) {
+					continue;
+				}
+				if (cjk) {
+					for (final String wrapped : wrapCjk(g, zhFont, part, zhMaxWidth)) {
+						lines.add(new TextLine(wrapped, true));
+					}
+				} else {
+					for (final String wrapped : wrapWords(g, enFont, part, enMaxWidth)) {
+						lines.add(new TextLine(wrapped, false));
+					}
+				}
 			}
 		}
-		return new DestBlock(lines);
+		return lines;
 	}
 
-	/** 按像素宽度换行：CJK 或没有空格的串按字符断行，拉丁文本优先按单词断行。 */
-	private static List<String> wrapText(Graphics2D g, String text, Font font, float maxWidth) {
+	/** 英文按单词换行（每行 ≤ maxWidth；单个单词超宽时按字符硬断）。 */
+	private static List<String> wrapWords(Graphics2D g, Font font, String text, float maxWidth) {
 		final List<String> lines = new ArrayList<>();
 		if (text.isEmpty()) {
 			return lines;
@@ -235,24 +566,8 @@ public final class ExitSignRenderer {
 			lines.add(text);
 			return lines;
 		}
-		if (FontRenderUtils.containsCjk(text) || !text.contains(" ")) {
-			final StringBuilder current = new StringBuilder();
-			for (int i = 0; i < text.length(); i++) {
-				final char c = text.charAt(i);
-				if (current.length() > 0 && textWidth(g, font, current.toString() + c) > maxWidth) {
-					lines.add(current.toString().trim());
-					current.setLength(0);
-				}
-				current.append(c);
-			}
-			if (current.length() > 0) {
-				lines.add(current.toString().trim());
-			}
-			return lines;
-		}
-		final String[] words = text.split(" ");
-		StringBuilder current = new StringBuilder();
-		for (final String word : words) {
+		final StringBuilder current = new StringBuilder();
+		for (final String word : text.split(" ")) {
 			if (word.isEmpty()) {
 				continue;
 			}
@@ -269,7 +584,6 @@ public final class ExitSignRenderer {
 			if (textWidth(g, font, word) <= maxWidth) {
 				current.append(word);
 			} else {
-				// 单个单词就超宽：按字符拆开
 				final StringBuilder piece = new StringBuilder();
 				for (int i = 0; i < word.length(); i++) {
 					final char c = word.charAt(i);
@@ -288,97 +602,45 @@ public final class ExitSignRenderer {
 		return lines;
 	}
 
-	private static void drawBigCode(Graphics2D g, String code, float cx, float centerY, float targetCap, float maxWidth, Font boldFont) {
-		// Source Sans 3 大写字母高约 0.66 em
-		float size = targetCap / 0.66F;
-		Font font = boldFont.deriveFont(size);
-		final float width = textWidth(g, font, code);
-		if (width > maxWidth && width > 0F) {
-			final float ratio = maxWidth / width;
-			if (ratio >= 0.55F) {
-				// 轻微压窄（模拟窄体字），保持与其它牌一致的字高
-				font = font.deriveFont(AffineTransform.getScaleInstance(ratio, 1F));
-			} else {
-				size *= ratio;
-				font = boldFont.deriveFont(size);
+	/** 中文按字符宽度换行（每行 ≤ maxWidth）。 */
+	private static List<String> wrapCjk(Graphics2D g, Font font, String text, float maxWidth) {
+		final List<String> lines = new ArrayList<>();
+		if (text.isEmpty()) {
+			return lines;
+		}
+		if (textWidth(g, font, text) <= maxWidth) {
+			lines.add(text);
+			return lines;
+		}
+		final StringBuilder current = new StringBuilder();
+		for (int i = 0; i < text.length(); i++) {
+			final char c = text.charAt(i);
+			if (current.length() > 0 && textWidth(g, font, current.toString() + c) > maxWidth) {
+				lines.add(current.toString().trim());
+				current.setLength(0);
 			}
+			current.append(c);
 		}
-		final Rectangle2D bounds = visualBounds(g, font, code);
-		if (bounds == null) {
-			return;
+		if (current.length() > 0) {
+			lines.add(current.toString().trim());
 		}
-		g.setFont(font);
-		final float x = cx - (float) (bounds.getX() + bounds.getWidth() / 2F);
-		final float baseline = centerY - (float) (bounds.getY() + bounds.getHeight() / 2F);
-		g.drawString(code, x, baseline);
+		return lines;
 	}
 
-	private static void drawArrow(Graphics2D g, Arrow arrow, float cx, float cy, float maxWidth, float height) {
-		final float w = Math.min(maxWidth, height * 1.5F);
-		final float headLength = height * 0.5F;
-		final float shaftHalf = height * 0.16F;
-		final float x0 = -w / 2F;
-		final float x1 = w / 2F;
-		final Path2D.Float path = new Path2D.Float();
-		path.moveTo(x0, 0F);
-		path.lineTo(x0 + headLength, -height / 2F);
-		path.lineTo(x0 + headLength, -shaftHalf);
-		path.lineTo(x1, -shaftHalf);
-		path.lineTo(x1, shaftHalf);
-		path.lineTo(x0 + headLength, shaftHalf);
-		path.lineTo(x0 + headLength, height / 2F);
-		path.closePath();
+	// ─── 字形测量工具 ────────────────────────────────────────────────
 
-		final double degrees = switch (arrow) {
-			case LEFT -> 0D;
-			case UP -> 90D;
-			case RIGHT -> 180D;
-			case DOWN -> 270D;
-		};
-		final AffineTransform transform = new AffineTransform();
-		transform.translate(cx, cy);
-		transform.rotate(Math.toRadians(degrees));
-		g.setColor(new Color(COLOR_INK, true));
-		g.fill(transform.createTransformedShape(path));
-	}
-
-	private static void drawPlaceholder(Graphics2D g, float cx, float w, float h, Fonts fonts) {
-		// 尚未选择出口：居中显示「出口 / Exit」与灰色提示
-		final float zhSize = h * 0.095F;
-		final Font zhFont = fonts.zhRegular().deriveFont(zhSize);
-		final String zh = "出口";
-		drawCentered(g, zhFont, zh, cx, h * 0.520F);
-
-		final float enSize = h * 0.050F;
-		final Font enFont = fonts.sansBold().deriveFont(enSize);
-		drawCentered(g, enFont, "EXIT", cx, h * 0.600F);
-
-		final float hintSize = h * 0.027F;
-		final Font hintZh = fonts.zhRegular().deriveFont(hintSize);
-		final Font hintEn = fonts.sansRegular().deriveFont(hintSize);
-		g.setColor(new Color(COLOR_HINT, true));
-		drawFittedLine(g, hintZh, "未选择出口", cx, h * 0.675F, w * 0.84F);
-		drawFittedLine(g, hintEn, "No exit selected", cx, h * 0.708F, w * 0.84F);
-	}
-
-	private static void drawFittedLine(Graphics2D g, Font font, String text, float cx, float centerY, float maxWidth) {
-		Font fitted = font;
-		final float width = textWidth(g, fitted, text);
-		if (width > maxWidth && width > 0F) {
-			fitted = font.deriveFont(font.getSize2D() * (maxWidth / width));
+	/** 按样本字符串的墨迹高度反推字体字号（像素）。 */
+	private static Font fitFont(Graphics2D g, Font base, String sample, float targetInkHeight) {
+		final Font probe = base.deriveFont(100F);
+		final Rectangle2D bounds = visualBounds(g, probe, sample);
+		if (bounds == null || bounds.getHeight() <= 0D) {
+			return probe;
 		}
-		drawCentered(g, fitted, text, cx, centerY);
+		return base.deriveFont(100F * targetInkHeight / (float) bounds.getHeight());
 	}
 
-	private static void drawCentered(Graphics2D g, Font font, String text, float cx, float centerY) {
-		final Rectangle2D bounds = visualBounds(g, font, text);
-		if (bounds == null) {
-			return;
-		}
-		g.setFont(font);
-		final float x = cx - (float) (bounds.getX() + bounds.getWidth() / 2F);
-		final float baseline = centerY - (float) (bounds.getY() + bounds.getHeight() / 2F);
-		g.drawString(text, x, baseline);
+	private static Font scaleFont(Font font, float factor) {
+		return factor == 1F ? font : font.deriveFont(font.getSize2D() * factor);
 	}
 
 	private static Rectangle2D visualBounds(Graphics2D g, Font font, String text) {
@@ -398,115 +660,5 @@ public final class ExitSignRenderer {
 		final FontRenderContext frc = g.getFontRenderContext();
 		final GlyphVector glyphVector = font.createGlyphVector(frc, text);
 		return (float) glyphVector.getLogicalBounds().getWidth();
-	}
-
-	// ─── 区块 ────────────────────────────────────────────────────────
-
-	private interface Block {
-		float height();
-
-		void draw(Graphics2D g, float top, float scale, float w, float h, Fonts fonts);
-	}
-
-	private record GapBlock(float height) implements Block {
-		@Override
-		public void draw(Graphics2D g, float top, float scale, float w, float h, Fonts fonts) {
-		}
-	}
-
-	private record DividerBlock(float height) implements Block {
-		@Override
-		public void draw(Graphics2D g, float top, float scale, float w, float h, Fonts fonts) {
-			final float thickness = Math.max(1F, h * 0.0035F * scale);
-			final float y = top + height * scale / 2F - thickness / 2F;
-			g.setColor(new Color(COLOR_INK, true));
-			g.fill(new Rectangle2D.Float(w * 0.07F, y, w * 0.86F, thickness));
-		}
-	}
-
-	/** 出口标题：中文行「编号 出口」（编号粗大、出口较小，基线对齐）+ 英文行「Exit 编号」。 */
-	private record HeaderBlock(String code, float codeSize, float labelSize, float enSize) implements Block {
-
-		@Override
-		public float height() {
-			return codeSize * 1.05F + enSize * 1.45F;
-		}
-
-		@Override
-		public void draw(Graphics2D g, float top, float scale, float w, float h, Fonts fonts) {
-			final float sCode = codeSize * scale;
-			final float sLabel = labelSize * scale;
-			final float sEn = enSize * scale;
-			final Font codeFont = fonts.sansBold().deriveFont(sCode);
-			final Font labelFont = fonts.zhRegular().deriveFont(sLabel);
-			final Font enFont = fonts.sansRegular().deriveFont(sEn);
-			final String label = "出口";
-			final String en = "Exit " + code;
-			final float gap = sLabel * 0.34F;
-
-			final Rectangle2D codeBounds = visualBounds(g, codeFont, code);
-			final Rectangle2D labelBounds = visualBounds(g, labelFont, label);
-			final float codeWidth = codeBounds == null ? 0F : (float) codeBounds.getWidth();
-			final float labelWidth = labelBounds == null ? 0F : (float) labelBounds.getWidth();
-			final float rowWidth = codeWidth + (codeWidth > 0F && labelWidth > 0F ? gap : 0F) + labelWidth;
-			final float rowHeight = codeSize * 1.05F * scale;
-			final float rowCenterY = top + rowHeight / 2F;
-			float x = (w - rowWidth) / 2F;
-
-			g.setColor(new Color(COLOR_INK, true));
-			float codeBottom = rowCenterY;
-			if (codeBounds != null) {
-				g.setFont(codeFont);
-				final float baseline = rowCenterY - (float) (codeBounds.getY() + codeBounds.getHeight() / 2F);
-				g.drawString(code, x - (float) codeBounds.getX(), baseline);
-				codeBottom = baseline + (float) (codeBounds.getY() + codeBounds.getHeight());
-				x += codeWidth + (labelWidth > 0F ? gap : 0F);
-			}
-			if (labelBounds != null) {
-				g.setFont(labelFont);
-				final float baseline = codeBottom - (float) (labelBounds.getY() + labelBounds.getHeight());
-				g.drawString(label, x - (float) labelBounds.getX(), baseline);
-			}
-
-			final float enRowTop = top + rowHeight + sEn * 0.10F;
-			final float enRowHeight = enSize * 1.30F * scale;
-			drawCentered(g, enFont, en, w / 2F, enRowTop + enRowHeight / 2F);
-		}
-	}
-
-	/** 一条出口目的地：可能包含中文行 + 英文行（按 {@code |} 分隔或自动判断字体）。 */
-	private record DestBlock(List<Line> lines) implements Block {
-
-		@Override
-		public float height() {
-			float total = 0F;
-			for (final Line line : lines) {
-				total += line.size() * 1.28F;
-			}
-			return total;
-		}
-
-		@Override
-		public void draw(Graphics2D g, float top, float scale, float w, float h, Fonts fonts) {
-			final float left = w * SIDE_MARGIN_RATIO;
-			float y = top;
-			for (final Line line : lines) {
-				final float size = line.size();
-				final float lineHeight = size * 1.28F * scale;
-				final Font font = (line.cjk() ? fonts.zhBold() : fonts.sansRegular()).deriveFont(size * scale);
-				final Rectangle2D bounds = visualBounds(g, font, line.text());
-				if (bounds != null) {
-					g.setColor(new Color(COLOR_INK, true));
-					g.setFont(font);
-					final float x = left - (float) bounds.getX();
-					final float baseline = y + lineHeight / 2F - (float) (bounds.getY() + bounds.getHeight() / 2F);
-					g.drawString(line.text(), x, baseline);
-				}
-				y += lineHeight;
-			}
-		}
-	}
-
-	private record Line(String text, boolean cjk, float size) {
 	}
 }

@@ -245,8 +245,8 @@ public final class CRTSignLayoutPainter {
 	public static final int MAX_BAKE_WIDTH = 3072;
 	/** 烘焙画布最大高（像素）。 */
 	public static final int MAX_BAKE_HEIGHT = 4096;
-	/** 最小烘焙密度（再小文字会明显糊）。 */
-	public static final float MIN_BAKE_DENSITY = 0.5F;
+	/** 最小烘焙密度（= MTR 动态纹理精细度 0 的倍率，再小文字会明显糊）。 */
+	public static final float MIN_BAKE_DENSITY = 0.25F;
 	/** 极端牌面（超多行）时的硬上限，避免 NativeImage 尺寸失控。 */
 	private static final int HARD_MAX_CANVAS = 8192;
 
@@ -1059,12 +1059,15 @@ public final class CRTSignLayoutPainter {
 	/** 已经报告过「纯色底板」的牌（每块牌只警告一次）。 */
 	private static final java.util.Set<String> REPORTED_FLAT_PLATES = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
-	/** 计算烘焙密度：设计像素 1:1，超过画布上限再整体降；不低于 {@link #MIN_BAKE_DENSITY}。 */
+	/**
+	 * 计算烘焙密度：基准为 MTR「动态纹理精细度」倍率（{@link FontRenderUtils#getResolutionScale()}，
+	 * 精细度 3 = 512px 时设计像素 1:1），超过画布上限再整体降；不低于 {@link #MIN_BAKE_DENSITY}。
+	 */
 	public static float bakeDensity(float width, float height) {
 		if (width <= 0.0F || height <= 0.0F) {
-			return 1.0F;
+			return Math.max(MIN_BAKE_DENSITY, FontRenderUtils.getResolutionScale());
 		}
-		float density = 1.0F;
+		float density = FontRenderUtils.getResolutionScale();
 		if (width > MAX_BAKE_WIDTH) {
 			density = Math.min(density, MAX_BAKE_WIDTH / width);
 		}

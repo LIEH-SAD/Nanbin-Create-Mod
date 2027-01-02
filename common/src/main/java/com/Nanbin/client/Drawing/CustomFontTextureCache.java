@@ -11,6 +11,7 @@ import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 
 import javax.annotation.Nullable;
+import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
@@ -24,6 +25,9 @@ import java.util.UUID;
 import static com.Nanbin.Init.LOGGER;
 
 public class CustomFontTextureCache {
+	/** 出口牌箭头贴图缓存（按方向；值为 null 表示加载失败，渲染器回退矢量箭头）。 */
+	private final Map<BlockCRTExitSign.Arrow, BufferedImage> exitArrowImages = new java.util.EnumMap<>(BlockCRTExitSign.Arrow.class);
+	private final java.util.Set<BlockCRTExitSign.Arrow> exitArrowLoadAttempted = java.util.EnumSet.noneOf(BlockCRTExitSign.Arrow.class);
 	public static final CustomFontTextureCache instance = new CustomFontTextureCache();
 
 	public enum FontType {
@@ -708,14 +712,77 @@ public class CustomFontTextureCache {
 		return id;
 	}
 
+	/** 出口牌箭头贴图文件名（assets/nanbin/textures/block/sign/ 下）。 */
+	private static String exitArrowTextureName(BlockCRTExitSign.Arrow arrow) {
+		return switch (arrow == null ? BlockCRTExitSign.Arrow.LEFT : arrow) {
+			case UP -> "arrow_up";
+			case UP_LEFT -> "arrow_up_left";
+			case LEFT -> "arrow";
+			case RIGHT -> "arrow_right";
+			case DOWN -> "arrow_down";
+			case DOWN_LEFT -> "arrow_down_left";
+			case TURN_BACK -> "arrow_turn_back";
+		};
+	}
+
 	/**
-	 * CRT 出口指示牌贴图：14:45 竖直黄底牌面，按箭头方向 + 所选出口（编号与目的地原文）
+	 * 加载出口牌箭头贴图（透明底 PNG）：资源包覆盖优先，其次 mod jar 自带；
+	 * 失败返回 null（渲染器回退矢量箭头）。加载结果（含失败）按方向缓存到 {@link #clearCache()}。
+	 */
+	@Nullable
+	private BufferedImage getExitArrowImage(BlockCRTExitSign.Arrow arrow) {
+		final BlockCRTExitSign.Arrow resolved = arrow == null ? BlockCRTExitSign.Arrow.LEFT : arrow;
+		if (exitArrowLoadAttempted.contains(resolved)) {
+			return exitArrowImages.get(resolved);
+		}
+		exitArrowLoadAttempted.add(resolved);
+		final String fileName = exitArrowTextureName(resolved);
+		final String resourcePath = "textures/block/sign/" + fileName + ".png";
+		BufferedImage loaded = null;
+		try {
+			final MinecraftClient client = MinecraftClient.getInstance();
+			if (client != null && client.getResourceManager() != null) {
+				final var resource = client.getResourceManager().getResource(new Identifier("nanbin", resourcePath));
+				if (resource.isPresent()) {
+					try (InputStream is = resource.get().getInputStream()) {
+						loaded = ImageIO.read(is);
+					}
+				}
+			}
+		} catch (Throwable t) {
+			LOGGER.warn("Exit sign arrow texture [{}] from resource pack could not be used ({})", resourcePath, t.toString());
+		}
+		if (loaded == null) {
+			try (InputStream is = getClass().getResourceAsStream("/assets/nanbin/" + resourcePath)) {
+				if (is != null) {
+					loaded = ImageIO.read(is);
+				}
+			} catch (Exception e) {
+				LOGGER.error("Failed to load exit sign arrow texture [{}] from jar", resourcePath, e);
+			}
+		}
+		if (loaded != null) {
+			// 统一转成 TYPE_INT_ARGB 便于绘制与读取 alpha
+			final BufferedImage argb = new BufferedImage(loaded.getWidth(), loaded.getHeight(), BufferedImage.TYPE_INT_ARGB);
+			final Graphics2D g = argb.createGraphics();
+			g.drawImage(loaded, 0, 0, null);
+			g.dispose();
+			loaded = argb;
+		} else {
+			LOGGER.warn("Exit sign arrow texture [{}] not found, fallback to vector arrow", resourcePath);
+		}
+		exitArrowImages.put(resolved, loaded);
+		return loaded;
+	}
+
+	/**
+	 * CRT 出口指示牌贴图：163:573 竖直黄底牌面，按箭头方向 + 所选出口（编号与目的地原文）
 	 * 内容寻址缓存。字体缺失时返回兜底贴图。必须在渲染线程调用。
 	 */
 	public Identifier getExitSignTexture(BlockCRTExitSign.Arrow arrow, List<ExitSignRenderer.Section> sections) {
 		final int resolution = Config.dynamicTextureResolution();
 		final StringBuilder keyBuilder = new StringBuilder();
-		keyBuilder.append("res").append(resolution).append("|exitsign1|")
+		keyBuilder.append("res").append(resolution).append("|exitsign3|")
 				.append(arrow == null ? BlockCRTExitSign.Arrow.LEFT.getId() : arrow.getId());
 		if (sections != null) {
 			for (final ExitSignRenderer.Section section : sections) {
@@ -739,8 +806,10 @@ public class CustomFontTextureCache {
 		if (zhRegular == null || zhBold == null || sansRegular == null || sansBold == null) {
 			return fallbackTex();
 		}
-		final int height = Math.max(90, FontRenderUtils.getTextureHeight());
-		final BufferedImage image = ExitSignRenderer.render(height, arrow, sections,
+		// 贴图分辨率直接跟随 MTR「动态纹理精细度」设置（与其它牌一致，无额外下限）
+		final int height = FontRenderUtils.getTextureHeight();
+		final BufferedImage arrowImage = getExitArrowImage(arrow);
+		final BufferedImage image = ExitSignRenderer.render(height, arrow, arrowImage, sections,
 				zhRegular, zhBold, sansRegular, sansBold);
 		if (image == null) {
 			return fallbackTex();
@@ -776,5 +845,7 @@ public class CustomFontTextureCache {
 		textureCache.clear();
 		cachedBytes = 0L;
 		rawFonts.clear();
+		exitArrowImages.clear();
+		exitArrowLoadAttempted.clear();
 	}
 }

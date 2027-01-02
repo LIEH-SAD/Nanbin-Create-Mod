@@ -1,19 +1,23 @@
 {
 	"variants": {
 		"facing=north,part=bottom": { "model": "nanbin:block/crt_exit_sign_bottom", "y": 0, "uvlock": true },
-		"facing=north,part=middle": { "model": "nanbin:block/crt_exit_sign_middle", "y": 0, "uvlock": true },
+		"facing=north,part=middle_down": { "model": "nanbin:block/crt_exit_sign_middle_down", "y": 0, "uvlock": true },
+		"facing=north,part=middle_top": { "model": "nanbin:block/crt_exit_sign_middle_top", "y": 0, "uvlock": true },
 		"facing=north,part=top": { "model": "nanbin:block/crt_exit_sign_top", "y": 0, "uvlock": true },
 
 		"facing=east,part=bottom": { "model": "nanbin:block/crt_exit_sign_bottom", "y": 90, "uvlock": true },
-		"facing=east,part=middle": { "model": "nanbin:block/crt_exit_sign_middle", "y": 90, "uvlock": true },
+		"facing=east,part=middle_down": { "model": "nanbin:block/crt_exit_sign_middle_down", "y": 90, "uvlock": true },
+		"facing=east,part=middle_top": { "model": "nanbin:block/crt_exit_sign_middle_top", "y": 90, "uvlock": true },
 		"facing=east,part=top": { "model": "nanbin:block/crt_exit_sign_top", "y": 90, "uvlock": true },
 
 		"facing=south,part=bottom": { "model": "nanbin:block/crt_exit_sign_bottom", "y": 180, "uvlock": true },
-		"facing=south,part=middle": { "model": "nanbin:block/crt_exit_sign_middle", "y": 180, "uvlock": true },
+		"facing=south,part=middle_down": { "model": "nanbin:block/crt_exit_sign_middle_down", "y": 180, "uvlock": true },
+		"facing=south,part=middle_top": { "model": "nanbin:block/crt_exit_sign_middle_top", "y": 180, "uvlock": true },
 		"facing=south,part=top": { "model": "nanbin:block/crt_exit_sign_top", "y": 180, "uvlock": true },
 
 		"facing=west,part=bottom": { "model": "nanbin:block/crt_exit_sign_bottom", "y": 270, "uvlock": true },
-		"facing=west,part=middle": { "model": "nanbin:block/crt_exit_sign_middle", "y": 270, "uvlock": true },
+		"facing=west,part=middle_down": { "model": "nanbin:block/crt_exit_sign_middle_down", "y": 270, "uvlock": true },
+		"facing=west,part=middle_top": { "model": "nanbin:block/crt_exit_sign_middle_top", "y": 270, "uvlock": true },
 		"facing=west,part=top": { "model": "nanbin:block/crt_exit_sign_top", "y": 270, "uvlock": true }
 	}
 }

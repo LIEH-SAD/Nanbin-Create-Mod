@@ -4,6 +4,7 @@ import com.Nanbin.Registry.RegBlock.BlockCRTExitSign;
 import com.Nanbin.Registry.RegBlock.BlockCRTExitSign.Arrow;
 import com.Nanbin.mapping.MtrData;
 import com.Nanbin.packet.ClientPacketHelper;
+import com.Nanbin.uiHelper.NanbinUIIconPickerItem;
 import com.Nanbin.uiHelper.NanbinUIScreen;
 import it.unimi.dsi.fastutil.longs.LongAVLTreeSet;
 import mtr.data.DataConverter;
@@ -14,6 +15,7 @@ import mtr.screen.EditStationScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
@@ -23,7 +25,8 @@ import java.util.List;
  * CRT 出口指示牌配置界面（NanbinUI 风格）。
  *
  * <ul>
- *   <li><b>箭头方向</b>：左 / 右 / 上 / 下四个开关按钮，点击即时保存并刷新渲染。</li>
+ *   <li><b>箭头方向</b>：模组自带箭头贴图（上 / 左上 / 左 / 右 / 下 / 左下 / 折返）做成图标小方格，
+ *       单选，点击即时保存并刷新渲染；右向使用左向贴图镜像出的 {@code arrow_right}。</li>
  *   <li><b>出口</b>：点击「选择出口」打开 MTR 原版的 {@link DashboardListSelectorScreen} 多选
  *       当前（就近）车站的出口；已选出口按顺序显示，点击条目即可移除。</li>
  *   <li><b>编辑车站出口</b>：打开 MTR 原版的 {@link EditStationScreen} 编辑车站出口名与目的地，
@@ -70,12 +73,16 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 
 	@Override
 	protected void buildComponents() {
-		// ---- 箭头方向 ----
+		// ---- 箭头方向：模组现有的六种箭头贴图做成黄底图标小方格单选 ----
 		addTitle(Text.translatable("gui.nanbin.crt_exit_sign.section.arrow"));
-		addSelectButton(Text.translatable("gui.nanbin.crt_exit_sign.arrow.up"), () -> arrow == Arrow.UP, () -> selectArrow(Arrow.UP));
-		addSelectButton(Text.translatable("gui.nanbin.crt_exit_sign.arrow.down"), () -> arrow == Arrow.DOWN, () -> selectArrow(Arrow.DOWN));
-		addSelectButton(Text.translatable("gui.nanbin.crt_exit_sign.arrow.left"), () -> arrow == Arrow.LEFT, () -> selectArrow(Arrow.LEFT));
-		addSelectButton(Text.translatable("gui.nanbin.crt_exit_sign.arrow.right"), () -> arrow == Arrow.RIGHT, () -> selectArrow(Arrow.RIGHT));
+		addComponent(new NanbinUIIconPickerItem(List.of(
+				arrowOption("arrow_up", Arrow.UP),
+				arrowOption("arrow_up_left", Arrow.UP_LEFT),
+				arrowOption("arrow", Arrow.LEFT),
+				arrowOption("arrow_right", Arrow.RIGHT),
+				arrowOption("arrow_down", Arrow.DOWN),
+				arrowOption("arrow_down_left", Arrow.DOWN_LEFT),
+				arrowOption("arrow_turn_back", Arrow.TURN_BACK)), ARROW_TEXTURE_SIZE));
 
 		// ---- 出口选择 ----
 		final Station station = ClientPacketHelper.findStationForSelectionCached(blockPos);
@@ -115,6 +122,15 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 			}
 		}
 		return Text.literal(exitName);
+	}
+
+	private static final int ARROW_TEXTURE_SIZE = 300;
+
+	private NanbinUIIconPickerItem.Option arrowOption(String textureName, Arrow target) {
+		return new NanbinUIIconPickerItem.Option(
+				new Identifier("nanbin", "textures/block/sign/" + textureName + ".png"),
+				() -> arrow == target,
+				() -> selectArrow(target));
 	}
 
 	private void selectArrow(Arrow newArrow) {

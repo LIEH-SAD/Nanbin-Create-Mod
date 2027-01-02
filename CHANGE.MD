@@ -5,13 +5,14 @@
 
 ### 功能
 - 新增「换乘指示牌」（`crt_transfer_sign`）贴地贴纸方块：2250×1050 mm（2.25×1.05 格，即 1500×700 mm 原型的 1.5 倍），无碰撞体积、选区仅贴地 0.1 格高；纯渲染（方块模型为空，贴图由方块实体渲染器绘制），严格按图例比例绘制「线路色箭头 + 换乘N号线 / Transfer to Line N + 线路编号圆徽」（中文整行与数字统一逆时针旋转 90° 共中心线对齐，数字统一使用 SOURCE_SANS_REGULAR，无特殊字形），颜色与编号取自 MTR 线路数据（同站名牌的解析方式）。可多选换乘线路，多条线路按原比例并列排布。
-- 新增「CRT 出口指示牌」（`crt_exit_sign`）三格高（bottom / middle / top）贴墙方块：模型正面三个纯黑面拼成 14×45 像素牌面，由方块实体渲染器在最下层一次性绘制黄底黑字出口牌贴图（顶部大编号、方向箭头、下部「编号 出口 / Exit 编号」标题与所选出口的目的地列表，多条出口用细线分隔，内容过高自动整体缩放）；出口名与目的地取自 MTR 车站出口数据，多出口取编号公共前缀作大编号。放置一次补全上方两格，破坏任意一格连带清除整组。刷子右键任意一格打开配置界面（`CRTExitSignScreen`）：可切换箭头方向（上/下/左/右），通过 MTR 原版多选列表选择出口，或打开 MTR 原版车站编辑屏编辑车站出口（关闭后返回配置界面）；配置自动保存并同步到最下层方块实体。
+- 新增「CRT 出口指示牌」（`crt_exit_sign`）四格高（bottom / middle_down / middle_top / top）贴墙方块：模型四段纯黑面连续拼成 13.37×47 像素牌面（bottom y 11..16、middle_down 16..32、middle_top 32..48、top 48..58，自 bottom 格原点起 11..58 连续 47 px，底部离地 9.685 px 不贴地，上下沿各有一条 1.315 px 高横向深灰压条 9.685..11 与 58..59.315，宽 x 1.315..14.685 居中），由最下层方块实体渲染器一次性绘制黄底黑字出口牌贴图。贴图按参考图黄面 163×573 设计坐标 1:1 映射（宽高比 163:573）：顶部大号出口编号（粗体 Source Sans 3 Bold，高 87、左起 x 24、超宽压窄到 129）、中部模组箭头贴图（`arrow_up` / `arrow_up_left` / `arrow` / `arrow_right` / `arrow_down` / `arrow_down_left` / `arrow_turn_back`，按墨迹包围盒非等比缩放进 60×65 框，缺贴图时回退矢量箭头）、出口标题（常规体编号 + 「出口」 + 下方「Exit」，贴底对齐；编号与出口块间隙 6px —— 参考字体底部收窄留白充足，我们的 Source Sans 数字带脚杠且低分辨率下糊开，需放大间隙避免拥挤）、正文每个出口一段（中文思源黑体 Regular 13 px 高按字换行 96 宽上限，英文 Source Sans 3 Regular 9 px 高按词换行 128 宽上限、单行超 102 水平压窄，中文 x 横比 0.89、英文 0.91 对齐参考字宽）；箭头朝右（`RIGHT`）时整版水平镜像（大编号 / 正文右对齐，标题变「出口 编号」，箭头用镜像贴图 `arrow_right`）。内容超过牌面可用高度时整版等比缩小。出口名与目的地取自 MTR 车站出口数据。贴图分辨率直接跟随 MTR「动态纹理精细度」设置（与其它牌一致，无额外下限）。放置一次补全上方三格，破坏任意一格连带清除整组。刷子右键任意一格打开配置界面（`CRTExitSignScreen`）：箭头方向为 7 个图标小方格单选（`NanbinUIIconPickerItem`），出口通过 MTR 原版多选列表（`DashboardListSelectorScreen`）选择并可点击移除，或打开 MTR 原版车站编辑屏编辑车站出口（关闭后返回配置界面）；配置自动保存并同步到最下层方块实体。
 - 换乘指示牌配置界面（NanbinUI 风格，`CRTTransferSignScreen`）：可修改俯视旋转角（顺时针为正，单位度）与 X/Y/Z 位移（单位格 = 米；X 右为正、Y 抬高为正、Z 朝箭头方向为正，限制在 ±3 m 以内），每个文本框下方配套水平滑块可拖动调节；换乘线路通过 MTR 原版多选列表屏幕（`DashboardListSelectorScreen`）选择。配置自动保存于方块实体 NBT 并同步到客户端，刷子右键打开配置界面。
 - `NanbinUIScreen` 新增 `rebuild()`：清空并按最新数据重新构建组件（选择器返回后刷新已选线路列表）；新增 `NanbinUISliderItem` 水平滑块组件并转发拖动事件。
 - 修复换乘指示牌贴纸不显示的问题：方块实体渲染器矩阵已由原版平移到方块坐标，移除重复的绝对坐标平移。
 - 修复换乘指示牌贴纸 UV 旋转 90° 导致圆徽被拉成长椭圆、与选区框比例错位的问题，并按 1.5 倍放大渲染四边形与选区形状（2.25×1.05 格）。
 - 修复圆徽内线路编号偏心：旋转后的 `getStringBounds` 返回的是设备空间小包围盒而非字形墨迹框，改用未旋转 `FontRenderContext` 下的 `GlyphVector.getVisualBounds()` 居中；缓存 key 升至 `transfer4`。
 - 全项目配置屏幕（`CRTTransferSignScreen`、`RoadNameScreen`、`StationInfoScreen`、`JSSignDataScreen`、`CustomTextScreen`）移除保存按钮，全部改为编辑即自动保存（节流 + 关闭前最终提交）。
+- 全项目动态贴图统一跟随 MTR「动态纹理精细度」：文字 / 站名牌 / 出口牌 / 换乘牌 / 门号牌 / 站台信息带 / 线路图等原本已通过 `FontRenderUtils.getTextureHeight()` / `getResolutionScale()` / `Config.dynamicTextureResolution()` 缩放；本次补齐 JS 脚本牌与自由布局牌面烘焙：`JSSignTextureBaker` 自动密度（原固定 176 px/世界单位）与 `CRTSignLayoutPainter.bakeDensity()`（原固定设计像素 1:1）改为乘以 `FontRenderUtils.getResolutionScale()`，烘焙缓存指纹混入精细度（设置一改立即重烘），`MIN_BAKE_DENSITY` 降为 0.25（= 精细度 0 的倍率）。
 
 ## 20261231更新
 

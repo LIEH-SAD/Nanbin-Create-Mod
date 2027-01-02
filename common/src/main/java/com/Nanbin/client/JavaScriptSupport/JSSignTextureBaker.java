@@ -1,6 +1,8 @@
 package com.Nanbin.client.JavaScriptSupport;
 
 import com.Nanbin.Init;
+import com.Nanbin.client.Drawing.FontRenderUtils;
+import mtr.client.Config;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -23,8 +25,10 @@ import java.util.Set;
  */
 public final class JSSignTextureBaker {
 
-	// 每世界单位烘焙的像素数：与 CustomFontTextureCache 的文字贴图分辨率对齐（0.5 高 = 88px），
-	// 合成时基本 1:1 不会糊。过宽时逐级减半，避免贴图失控。
+	// 每世界单位烘焙的像素数（基准值，对应 MTR 动态纹理精细度 3 = 512px 高）：
+	// 与 CustomFontTextureCache 的文字贴图分辨率对齐（0.5 高 = 88px），
+	// 实际输出再乘 {@link FontRenderUtils#getResolutionScale()} 跟随 MTR「动态纹理精细度」选项。
+	// 过宽时逐级减半，避免贴图失控。
 	private static final float PX_PER_WORLD = 176.0F;
 	private static final int MAX_CANVAS_WIDTH = 3072;
 	private static final float MIN_PX_PER_WORLD = 32.0F;
@@ -217,9 +221,9 @@ public final class JSSignTextureBaker {
 		return null;
 	}
 
-	/** 每世界单位烘焙的像素数（供其它烘焙管线计算贴图分辨率）。 */
+	/** 每世界单位烘焙的像素数（已按当前 MTR 动态纹理精细度缩放，供其它烘焙管线计算贴图分辨率）。 */
 	public static float getPixelsPerWorldUnit() {
-		return PX_PER_WORLD;
+		return PX_PER_WORLD * FontRenderUtils.getResolutionScale();
 	}
 
 	/**
@@ -269,6 +273,8 @@ public final class JSSignTextureBaker {
 
 		final long now = System.currentTimeMillis();
 		processPendingDestroy(now);
+		// 动态纹理精细度参与内容指纹：MTR 设置一改就重烘；调用方传入的 contentKey 仍只表达牌面内容
+		contentKey = contentKey * 31L + Config.dynamicTextureResolution();
 
 		final boolean adaptive = refreshMs == ADAPTIVE_REFRESH_MS;
 		final long fixedMaxAge = refreshMs > 0L ? refreshMs : REFRESH_MS;
@@ -291,12 +297,15 @@ public final class JSSignTextureBaker {
 		}
 
 		float density;
+		final float resolutionScale = FontRenderUtils.getResolutionScale();
 		if (pxPerUnit > 0.0F) {
-			// 调用方指定分辨率（自由布局：1 设计像素 = 1 贴图像素）
+			// 调用方指定基准分辨率（自由布局画布密度由 CRTSignLayoutPainter.bakeDensity 算出，已含精细度缩放）
 			density = pxPerUnit;
 		} else {
-			float autoDensity = PX_PER_WORLD;
-			while (width * autoDensity > MAX_CANVAS_WIDTH && autoDensity > MIN_PX_PER_WORLD) {
+			// 未显式指定时按世界单位自动计算：基准密度 × MTR 动态纹理精细度倍率，超宽时逐级减半
+			float autoDensity = PX_PER_WORLD * resolutionScale;
+			final float minDensity = MIN_PX_PER_WORLD * resolutionScale;
+			while (width * autoDensity > MAX_CANVAS_WIDTH && autoDensity > minDensity) {
 				autoDensity /= 2.0F;
 			}
 			density = autoDensity;
