@@ -66,6 +66,7 @@
   "block.nanbin.crt_station_name_1": "车站站名牌（样式1）",
   "block.nanbin.crt_station_name_2": "车站站名牌（样式2）",
   "block.nanbin.crt_transfer_sign": "换乘指示牌",
+  "block.nanbin.crt_exit_sign": "CRT出口指示牌",
   "block.nanbin.crt_logo": "重庆轨道交通标志",
   "block.nanbin.crt_railway_sign_3_even": "CRT普通导视牌（宽3·偶数）",
   "block.nanbin.crt_railway_sign_3_odd": "CRT普通导视牌（宽3·奇数）",
@@ -532,5 +533,18 @@
   "gui.nanbin.crt_transfer_sign.offset_y": "位移 Y（上为正）",
   "gui.nanbin.crt_transfer_sign.offset_z": "位移 Z（朝外为正）",
   "gui.nanbin.crt_transfer_sign.reset": "重置旋转与位移",
-  "gui.nanbin.crt_transfer_sign.section.actions": "操作"
+  "gui.nanbin.crt_transfer_sign.section.actions": "操作",
+  "gui.nanbin.crt_exit_sign.title": "出口指示牌配置",
+  "gui.nanbin.crt_exit_sign.section.arrow": "箭头方向",
+  "gui.nanbin.crt_exit_sign.arrow.up": "向上",
+  "gui.nanbin.crt_exit_sign.arrow.down": "向下",
+  "gui.nanbin.crt_exit_sign.arrow.left": "向左",
+  "gui.nanbin.crt_exit_sign.arrow.right": "向右",
+  "gui.nanbin.crt_exit_sign.section.exits": "出口",
+  "gui.nanbin.crt_exit_sign.choose_exits": "选择出口…",
+  "gui.nanbin.crt_exit_sign.no_exits": "尚未选择出口",
+  "gui.nanbin.crt_exit_sign.selected_exits": "已选出口（点击移除）",
+  "gui.nanbin.crt_exit_sign.clear_exits": "清空出口",
+  "gui.nanbin.crt_exit_sign.section.actions": "操作",
+  "gui.nanbin.crt_exit_sign.edit_station_exits": "编辑车站出口（MTR 原版界面）"
 }

@@ -138,6 +138,7 @@ public class Items {
     public static final RegistrySupplier<Item> CRT_STATION_NAME_1 = ITEMS.register("crt_station_name_1", () -> new BlockItem(Blocks.CRT_STATION_NAME_1.get(), new Item.Settings()));
     public static final RegistrySupplier<Item> CRT_STATION_NAME_2 = ITEMS.register("crt_station_name_2", () -> new BlockItem(Blocks.CRT_STATION_NAME_2.get(), new Item.Settings()));
     public static final RegistrySupplier<Item> CRT_TRANSFER_SIGN = ITEMS.register("crt_transfer_sign", () -> new BlockItem(Blocks.CRT_TRANSFER_SIGN.get(), new Item.Settings()));
+    public static final RegistrySupplier<Item> CRT_EXIT_SIGN = ITEMS.register("crt_exit_sign", () -> new BlockItem(Blocks.CRT_EXIT_SIGN.get(), new Item.Settings()));
     public static final RegistrySupplier<Item> ORDINARY_STATION_NAME = ITEMS.register("ordinary_station_name", () -> new BlockItem(Blocks.ORDINARY_STATION_NAME.get(), new Item.Settings()));
     public static final RegistrySupplier<Item> ROAD_NAME = ITEMS.register("road_name_block", () -> new BlockItem(Blocks.ROAD_NAME.get(), new Item.Settings()));
     public static final RegistrySupplier<Item> CRT_RAILWAY_SIGN_POLE = ITEMS.register("crt_railway_sign_pole", () -> new BlockItem(Blocks.CRT_RAILWAY_SIGN_POLE.get(), new Item.Settings()));

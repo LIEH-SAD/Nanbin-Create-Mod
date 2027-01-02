@@ -62,5 +62,11 @@ public class PacketOpenScreen {
             final BlockPos pos = buf.readBlockPos();
             context.queue(() -> ClientPacketHelper.openCRTTransferSignScreen(pos));
         });
+
+        // 来源 PacketOpenCRTExitSign：请求打开 CRT 出口指示牌配置界面
+        Registry.registerReceiverS2C(PacketHandler.PACKET_OPEN_CRT_EXIT_SIGN, (buf, context) -> {
+            final BlockPos pos = buf.readBlockPos();
+            context.queue(() -> ClientPacketHelper.openCRTExitSignScreen(pos));
+        });
     }
 }

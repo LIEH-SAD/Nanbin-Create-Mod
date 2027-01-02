@@ -66,6 +66,7 @@
   "block.nanbin.crt_station_name_1": "Bahnhofsschild (Stil 1)",
   "block.nanbin.crt_station_name_2": "Bahnhofsschild (Stil 2)",
   "block.nanbin.crt_transfer_sign": "Umsteigezeichen",
+  "block.nanbin.crt_exit_sign": "CRT-Ausgangsschild",
   "block.nanbin.crt_logo": "Chongqing Rail Transit Logo",
   "block.nanbin.crt_railway_sign_3_even": "CRT‑Allgemeines Schild (Breite 3 · Gerade)",
   "block.nanbin.crt_railway_sign_3_odd": "CRT‑Allgemeines Schild (Breite 3 · Ungerade)",
@@ -530,5 +531,18 @@
   "gui.nanbin.crt_transfer_sign.offset_y": "Versatz Y (oben +)",
   "gui.nanbin.crt_transfer_sign.offset_z": "Versatz Z (nach außen +)",
   "gui.nanbin.crt_transfer_sign.reset": "Drehung & Versatz zurücksetzen",
-  "gui.nanbin.crt_transfer_sign.section.actions": "Aktionen"
+  "gui.nanbin.crt_transfer_sign.section.actions": "Aktionen",
+  "gui.nanbin.crt_exit_sign.title": "Ausgangsschild einrichten",
+  "gui.nanbin.crt_exit_sign.section.arrow": "Pfeilrichtung",
+  "gui.nanbin.crt_exit_sign.arrow.up": "Nach oben",
+  "gui.nanbin.crt_exit_sign.arrow.down": "Nach unten",
+  "gui.nanbin.crt_exit_sign.arrow.left": "Nach links",
+  "gui.nanbin.crt_exit_sign.arrow.right": "Nach rechts",
+  "gui.nanbin.crt_exit_sign.section.exits": "Ausgänge",
+  "gui.nanbin.crt_exit_sign.choose_exits": "Ausgänge wählen…",
+  "gui.nanbin.crt_exit_sign.no_exits": "Keine Ausgänge ausgewählt",
+  "gui.nanbin.crt_exit_sign.selected_exits": "Gewählte Ausgänge (zum Entfernen klicken)",
+  "gui.nanbin.crt_exit_sign.clear_exits": "Ausgänge leeren",
+  "gui.nanbin.crt_exit_sign.section.actions": "Aktionen",
+  "gui.nanbin.crt_exit_sign.edit_station_exits": "Bahnhofsausgänge bearbeiten (MTR-Oberfläche)"
 }

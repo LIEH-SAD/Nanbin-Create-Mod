@@ -39,7 +39,7 @@ public final class TransferSignRenderer {
 	private TransferSignRenderer() {
 	}
 
-	/** 贴纸宽高比：1500×700 mm（1.5×0.7 格）。纹理画布与渲染四边形都用它，杜绝拉伸。 */
+	/** 贴纸宽高比（原型 1500×700 mm，现放大 1.5 倍至 2250×1050 mm）。纹理画布与渲染四边形同比例，杜绝拉伸。 */
 	public static final float STICKER_ASPECT = 1500F / 700F;
 
 	// ---- 箭头与圆徽（相对圆徽半径 R）----
@@ -160,7 +160,8 @@ public final class TransferSignRenderer {
 		tg.translate(cx, cy);
 		tg.rotate(-Math.PI / 2F); // 数字顶端指向箭头方向（左）
 		tg.setFont(font);
-		final Rectangle2D bounds = tg.getFontMetrics().getStringBounds(number, tg);
+		// 必须在未旋转的 FontRenderContext 下取紧致墨迹框；旋转后的 getStringBounds 会得到斜向包围盒，数字会偏心
+		final Rectangle2D bounds = visualBounds(font, number);
 		tg.drawString(number, -(float) (bounds.getX() + bounds.getWidth() / 2F),
 				-(float) (bounds.getY() + bounds.getHeight() / 2F));
 		tg.dispose();

@@ -66,7 +66,8 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_RAILWAY_SIGN_POLE.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_WALL_1.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_WALL_2.get())
-                .addItems(Items.CRT_TRANSFER_SIGN.get());
+                .addItems(Items.CRT_TRANSFER_SIGN.get())
+                .addItems(Items.CRT_EXIT_SIGN.get());
 
 
         CRT_TICKETS = FilterBuilder.registerFilter(ItemsGroup.CRT.getKey(), Text.translatable("FiltersGroup.nanbin.crt_tickets"), () -> new ItemStack(Items.CRT_TICKET_1_EXIT.get()))

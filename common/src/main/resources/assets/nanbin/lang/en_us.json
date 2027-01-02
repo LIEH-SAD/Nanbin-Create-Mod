@@ -66,6 +66,7 @@
   "block.nanbin.crt_station_name_1": "Station Name Sign (Style 1)",
   "block.nanbin.crt_station_name_2": "Station Name Sign (Style 2)",
   "block.nanbin.crt_transfer_sign": "Transfer Sign",
+  "block.nanbin.crt_exit_sign": "CRT Exit Sign",
   "block.nanbin.crt_logo": "Chongqing Rail Transit Logo",
   "block.nanbin.crt_railway_sign_3_even": "CRT General Sign (Width 3 · Even)",
   "block.nanbin.crt_railway_sign_3_odd": "CRT General Sign (Width 3 · Odd)",
@@ -532,5 +533,18 @@
   "gui.nanbin.crt_transfer_sign.offset_y": "Offset Y (up +)",
   "gui.nanbin.crt_transfer_sign.offset_z": "Offset Z (outward +)",
   "gui.nanbin.crt_transfer_sign.reset": "Reset rotation & offset",
-  "gui.nanbin.crt_transfer_sign.section.actions": "Actions"
+  "gui.nanbin.crt_transfer_sign.section.actions": "Actions",
+  "gui.nanbin.crt_exit_sign.title": "Exit Sign Settings",
+  "gui.nanbin.crt_exit_sign.section.arrow": "Arrow Direction",
+  "gui.nanbin.crt_exit_sign.arrow.up": "Up",
+  "gui.nanbin.crt_exit_sign.arrow.down": "Down",
+  "gui.nanbin.crt_exit_sign.arrow.left": "Left",
+  "gui.nanbin.crt_exit_sign.arrow.right": "Right",
+  "gui.nanbin.crt_exit_sign.section.exits": "Exits",
+  "gui.nanbin.crt_exit_sign.choose_exits": "Choose exits…",
+  "gui.nanbin.crt_exit_sign.no_exits": "No exits selected",
+  "gui.nanbin.crt_exit_sign.selected_exits": "Selected exits (click to remove)",
+  "gui.nanbin.crt_exit_sign.clear_exits": "Clear exits",
+  "gui.nanbin.crt_exit_sign.section.actions": "Actions",
+  "gui.nanbin.crt_exit_sign.edit_station_exits": "Edit station exits (MTR screen)"
 }

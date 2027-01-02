@@ -34,7 +34,8 @@ import java.util.List;
 
 /**
  * CRT 换乘指示贴纸：贴地的纯渲染方块（无方块模型、无碰撞体积），
- * 规格 1500×700 mm（1.5×0.7 格），内容为「线路色箭头 + 换乘N号线 / Transfer to Line N + 线路编号圆徽」。
+ * 规格 2250×1050 mm（2.25×1.05 格，即 1500×700 mm 原型的 1.5 倍），
+ * 内容为「线路色箭头 + 换乘N号线 / Transfer to Line N + 线路编号圆徽」。
  * 选区/碰撞形状仅贴地 0.1 格高，方便贴地放置与选中，不阻挡行走。
  *
  * <p><b>配置</b>：刷子右键打开 {@link com.Nanbin.client.Screen.CRTTransferSignScreen}（NanbinUI 风格），
@@ -50,9 +51,9 @@ public class BlockCRTTransferSign extends HorizontalFacingBlock implements Block
 	public static final DirectionProperty FACING = HorizontalFacingBlock.FACING;
 	/** 贴地选区高度（格）：仅 0.1F，避免影响行走与方块交互。 */
 	private static final float OUTLINE_HEIGHT = 0.1F;
-	/** 贴纸 1500×700 mm = 1.5×0.7 格。 */
-	private static final float STICKER_LONG = 1.5F;
-	private static final float STICKER_SHORT = 0.7F;
+	/** 贴纸尺寸（格）：1500×700 mm 原型的 1.5 倍 = 2250×1050 mm = 2.25×1.05 格。 */
+	public static final float STICKER_LONG = 2.25F;
+	public static final float STICKER_SHORT = 1.05F;
 
 	public BlockCRTTransferSign(Settings settings) {
 		super(settings);

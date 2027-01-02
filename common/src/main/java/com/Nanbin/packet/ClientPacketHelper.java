@@ -1,5 +1,6 @@
 package com.Nanbin.packet;
 
+import com.Nanbin.Registry.RegBlock.BlockCRTExitSign;
 import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySign;
 import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationInfo1;
@@ -9,6 +10,7 @@ import com.Nanbin.client.CRTRailwaySignEditor.editor.CRTSignEditorHostImpl;
 import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignLegacyImporter;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignDataResolver;
 import com.Nanbin.client.Screen.BusTicketProcessorScreen;
+import com.Nanbin.client.Screen.CRTExitSignScreen;
 import com.Nanbin.client.Screen.CRTSignDoubleScreen;
 import com.Nanbin.client.Screen.CRTTransferSignScreen;
 import com.Nanbin.client.Screen.CRTSignEditorScreen;
@@ -33,6 +35,7 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.LongFunction;
@@ -152,6 +155,24 @@ public class ClientPacketHelper {
 		}
 		final CRTSignEditorScreen screen = new CRTSignEditorScreen(null, start, layout, data, host);
 		openScreen(screen, currentScreen -> currentScreen instanceof CRTSignEditorScreen);
+	}
+
+	/** 打开 CRT 出口指示牌配置界面（来源 openCRTExitSign）。 */
+	public static void openCRTExitSignScreen(BlockPos blockPos) {
+		openScreen(new CRTExitSignScreen(blockPos), screen -> screen instanceof CRTExitSignScreen);
+	}
+
+	/** 保存 CRT 出口指示牌：箭头方向 + 所选出口名列表。 */
+	public static void saveCRTExitSign(BlockPos blockPos, BlockCRTExitSign.Arrow arrow, List<String> exitNames) {
+		Registry.sendPacketToServer(PacketHandler.PACKET_UPDATE_CRT_EXIT_SIGN, buf -> {
+			buf.writeBlockPos(blockPos);
+			buf.writeString(arrow == null ? BlockCRTExitSign.Arrow.LEFT.getId() : arrow.getId());
+			final List<String> names = exitNames == null ? Collections.emptyList() : exitNames;
+			buf.writeVarInt(names.size());
+			for (final String name : names) {
+				buf.writeString(name == null ? "" : name);
+			}
+		});
 	}
 
 	/** 打开换乘指示牌配置界面（来源 openCRTTransferSign）。 */

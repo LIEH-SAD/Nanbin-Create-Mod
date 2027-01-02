@@ -25,7 +25,7 @@ import java.util.List;
 /**
  * CRT 换乘指示贴纸（贴地）渲染器。
  *
- * <p>贴图与四边形都严格按 1500×700 mm = {@code 1.5×0.7} 格（{@link TransferSignRenderer#STICKER_ASPECT}）
+ * <p>贴图与四边形都严格按 2250×1050 mm = {@code 2.25×1.05} 格（{@link TransferSignRenderer#STICKER_ASPECT}）
  * 等比绘制，绝不拉伸；多条线路时每条按 1/N 等比缩放并列排布，各自保持原比例。</p>
  *
  * <p><b>坐标系</b>：方块中心为原点，先把局部 -X 对齐到方块 {@code FACING}（箭头指向），
@@ -34,9 +34,9 @@ import java.util.List;
  */
 public class RenderCRTTransferSign implements BlockEntityRenderer<BlockCRTTransferSign.BlockEntity> {
 
-	/** 贴纸尺寸（格）：1500×700 mm，1 格 = 1 m。 */
-	private static final float STICKER_LONG = 1.5F;
-	private static final float STICKER_SHORT = 0.7F;
+	/** 贴纸尺寸（格）：原 1500×700 mm 的 1.5 倍 = 2250×1050 mm，与方块选区形状共用常量。 */
+	private static final float STICKER_LONG = BlockCRTTransferSign.STICKER_LONG;
+	private static final float STICKER_SHORT = BlockCRTTransferSign.STICKER_SHORT;
 	/** 贴地轻微抬高，避免与地板 z-fighting。 */
 	private static final float GROUND_EPSILON = 0.012F;
 	private static final int MAX_LIGHT = 15728880;
@@ -96,11 +96,13 @@ public class RenderCRTTransferSign implements BlockEntityRenderer<BlockCRTTransf
 			final float x1 = longSide / 2F;
 			final float z0 = -shortSide / 2F;
 			final float z1 = shortSide / 2F;
+			// IDrawing.drawTexture 的四个顶点 UV 依次是 (u1,v2),(u2,v2),(u2,v1),(u1,v1)：
+			// 要贴图 U 沿长边 X、V 沿短边 Z（不旋转、不镜像），必须按此顶点顺序传入。
 			IDrawing.drawTexture(matrices, consumer,
-					x0, 0F, z0,
 					x0, 0F, z1,
 					x1, 0F, z1,
 					x1, 0F, z0,
+					x0, 0F, z0,
 					0F, 0F, 1F, 1F,
 					Direction.UP, 0xFFFFFFFF, MAX_LIGHT);
 			matrices.pop();

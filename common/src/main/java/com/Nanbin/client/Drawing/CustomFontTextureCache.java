@@ -1,5 +1,6 @@
 package com.Nanbin.client.Drawing;
 
+import com.Nanbin.Registry.RegBlock.BlockCRTExitSign;
 import com.Nanbin.client.RouteMap.RouteMapGenerator.StationNameLayout;
 import com.Nanbin.client.JavaScriptSupport.JSSignTextureBaker;
 import mtr.client.Config;
@@ -687,7 +688,7 @@ public class CustomFontTextureCache {
 	 */
 	public Identifier getTransferSignTexture(int lineColor, String number, String zhLabel, String enLabel) {
 		final int resolution = Config.dynamicTextureResolution();
-		final String cacheKey = "res" + resolution + "|transfer3|" + lineColor + "|" + number + "|" + zhLabel + "|" + enLabel;
+		final String cacheKey = "res" + resolution + "|transfer4|" + lineColor + "|" + number + "|" + zhLabel + "|" + enLabel;
 		final CachedTexture cached = lookup(cacheKey);
 		if (cached != null) {
 			return cached.identifier;
@@ -703,6 +704,49 @@ public class CustomFontTextureCache {
 		}
 		final NativeImage nativeImage = FontRenderUtils.toNativeImage(image);
 		final Identifier id = registerTexture(nativeImage, "tfs");
+		remember(cacheKey, id, imageBytes(nativeImage), null);
+		return id;
+	}
+
+	/**
+	 * CRT 出口指示牌贴图：14:45 竖直黄底牌面，按箭头方向 + 所选出口（编号与目的地原文）
+	 * 内容寻址缓存。字体缺失时返回兜底贴图。必须在渲染线程调用。
+	 */
+	public Identifier getExitSignTexture(BlockCRTExitSign.Arrow arrow, List<ExitSignRenderer.Section> sections) {
+		final int resolution = Config.dynamicTextureResolution();
+		final StringBuilder keyBuilder = new StringBuilder();
+		keyBuilder.append("res").append(resolution).append("|exitsign1|")
+				.append(arrow == null ? BlockCRTExitSign.Arrow.LEFT.getId() : arrow.getId());
+		if (sections != null) {
+			for (final ExitSignRenderer.Section section : sections) {
+				keyBuilder.append('|').append(section.code());
+				for (final String destination : section.destinations()) {
+					keyBuilder.append('\u0001').append(destination == null ? "" : destination);
+				}
+				keyBuilder.append('\u0002');
+			}
+		}
+		final String cacheKey = keyBuilder.toString();
+		final CachedTexture cached = lookup(cacheKey);
+		if (cached != null) {
+			return cached.identifier;
+		}
+
+		final Font zhRegular = getRawFont(FontType.SOURCE_HAN_REGULAR);
+		final Font zhBold = getRawFont(FontType.SOURCE_HAN_BOLD);
+		final Font sansRegular = getRawFont(FontType.SOURCE_SANS_REGULAR);
+		final Font sansBold = getRawFont(FontType.SOURCE_SANS_SEMIBOLD);
+		if (zhRegular == null || zhBold == null || sansRegular == null || sansBold == null) {
+			return fallbackTex();
+		}
+		final int height = Math.max(90, FontRenderUtils.getTextureHeight());
+		final BufferedImage image = ExitSignRenderer.render(height, arrow, sections,
+				zhRegular, zhBold, sansRegular, sansBold);
+		if (image == null) {
+			return fallbackTex();
+		}
+		final NativeImage nativeImage = FontRenderUtils.toNativeImage(image);
+		final Identifier id = registerTexture(nativeImage, "exs");
 		remember(cacheKey, id, imageBytes(nativeImage), null);
 		return id;
 	}

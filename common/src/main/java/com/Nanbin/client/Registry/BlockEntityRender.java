@@ -13,6 +13,7 @@ public class BlockEntityRender {
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTStationName1.BlockEntity>) BlockEntityTypes.CRT_STATION_NAME_1.get(), RenderCRTStationName1::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTStationName2.BlockEntity>) BlockEntityTypes.CRT_STATION_NAME_2.get(), RenderCRTStationName2::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTTransferSign.BlockEntity>) BlockEntityTypes.CRT_TRANSFER_SIGN.get(), RenderCRTTransferSign::new);
+        BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTExitSign.BlockEntity>) BlockEntityTypes.CRT_EXIT_SIGN.get(), RenderCRTExitSign::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockOrdinaryStationName.BlockEntity>) BlockEntityTypes.ORDINARY_STATION_NAME.get(), RenderOrdinaryStationName::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTStationInfo1.BlockEntity>) BlockEntityTypes.CRT_STATION_INFO_1.get(), RenderCRTStationInfo1::new);
         BlockEntityRendererRegistry.register((BlockEntityType<BlockCRTStationInfo1Double.BlockEntity>) BlockEntityTypes.CRT_STATION_INFO_1_DOUBLE.get(), RenderCRTStationInfo1Double::new);

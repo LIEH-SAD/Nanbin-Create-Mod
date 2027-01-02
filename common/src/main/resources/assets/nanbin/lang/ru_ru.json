@@ -66,6 +66,7 @@
   "block.nanbin.crt_station_name_1": "Вывеска с названием станции (стиль 1)",
   "block.nanbin.crt_station_name_2": "Вывеска с названием станции (стиль 2)",
   "block.nanbin.crt_transfer_sign": "Указатель пересадки",
+  "block.nanbin.crt_exit_sign": "CRT-указатель выхода",
   "block.nanbin.crt_logo": "Логотип метрополитена Чунцина",
   "block.nanbin.crt_railway_sign_3_even": "Обычный указатель CRT (ширина 3 · чётный)",
   "block.nanbin.crt_railway_sign_3_odd": "Обычный указатель CRT (ширина 3 · нечётный)",
@@ -530,5 +531,18 @@
   "gui.nanbin.crt_transfer_sign.offset_y": "Смещение Y (вверх +)",
   "gui.nanbin.crt_transfer_sign.offset_z": "Смещение Z (наружу +)",
   "gui.nanbin.crt_transfer_sign.reset": "Сбросить поворот и смещение",
-  "gui.nanbin.crt_transfer_sign.section.actions": "Действия"
+  "gui.nanbin.crt_transfer_sign.section.actions": "Действия",
+  "gui.nanbin.crt_exit_sign.title": "Настройка указателя выхода",
+  "gui.nanbin.crt_exit_sign.section.arrow": "Направление стрелки",
+  "gui.nanbin.crt_exit_sign.arrow.up": "Вверх",
+  "gui.nanbin.crt_exit_sign.arrow.down": "Вниз",
+  "gui.nanbin.crt_exit_sign.arrow.left": "Влево",
+  "gui.nanbin.crt_exit_sign.arrow.right": "Вправо",
+  "gui.nanbin.crt_exit_sign.section.exits": "Выходы",
+  "gui.nanbin.crt_exit_sign.choose_exits": "Выбрать выходы…",
+  "gui.nanbin.crt_exit_sign.no_exits": "Выходы не выбраны",
+  "gui.nanbin.crt_exit_sign.selected_exits": "Выбранные выходы (нажмите, чтобы убрать)",
+  "gui.nanbin.crt_exit_sign.clear_exits": "Очистить выходы",
+  "gui.nanbin.crt_exit_sign.section.actions": "Действия",
+  "gui.nanbin.crt_exit_sign.edit_station_exits": "Редактировать выходы станции (интерфейс MTR)"
 }

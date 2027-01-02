@@ -66,6 +66,7 @@
   "block.nanbin.crt_station_name_1": "Placa de nome da estação (estilo 1)",
   "block.nanbin.crt_station_name_2": "Placa de nome da estação (estilo 2)",
   "block.nanbin.crt_transfer_sign": "Placa de baldeação",
+  "block.nanbin.crt_exit_sign": "Placa de saída CRT",
   "block.nanbin.crt_logo": "Logo do Transporte Ferroviário de Chongqing",
   "block.nanbin.crt_railway_sign_3_even": "Placa de orientação CRT (largura 3 · par)",
   "block.nanbin.crt_railway_sign_3_odd": "Placa de orientação CRT (largura 3 · ímpar)",
@@ -530,5 +531,18 @@
   "gui.nanbin.crt_transfer_sign.offset_y": "Deslocamento Y (cima +)",
   "gui.nanbin.crt_transfer_sign.offset_z": "Deslocamento Z (para fora +)",
   "gui.nanbin.crt_transfer_sign.reset": "Redefinir rotação e deslocamento",
-  "gui.nanbin.crt_transfer_sign.section.actions": "Ações"
+  "gui.nanbin.crt_transfer_sign.section.actions": "Ações",
+  "gui.nanbin.crt_exit_sign.title": "Configurar placa de saída",
+  "gui.nanbin.crt_exit_sign.section.arrow": "Direção da seta",
+  "gui.nanbin.crt_exit_sign.arrow.up": "Cima",
+  "gui.nanbin.crt_exit_sign.arrow.down": "Baixo",
+  "gui.nanbin.crt_exit_sign.arrow.left": "Esquerda",
+  "gui.nanbin.crt_exit_sign.arrow.right": "Direita",
+  "gui.nanbin.crt_exit_sign.section.exits": "Saídas",
+  "gui.nanbin.crt_exit_sign.choose_exits": "Escolher saídas…",
+  "gui.nanbin.crt_exit_sign.no_exits": "Nenhuma saída selecionada",
+  "gui.nanbin.crt_exit_sign.selected_exits": "Saídas selecionadas (clique para remover)",
+  "gui.nanbin.crt_exit_sign.clear_exits": "Limpar saídas",
+  "gui.nanbin.crt_exit_sign.section.actions": "Ações",
+  "gui.nanbin.crt_exit_sign.edit_station_exits": "Editar saídas da estação (tela do MTR)"
 }

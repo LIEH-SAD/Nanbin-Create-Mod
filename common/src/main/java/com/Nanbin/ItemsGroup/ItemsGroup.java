@@ -153,6 +153,7 @@ public class ItemsGroup {
                         entries.add(Items.CRT_STATION_NAME_1.get());
                         entries.add(Items.CRT_STATION_NAME_2.get());
                         entries.add(Items.CRT_TRANSFER_SIGN.get());
+                        entries.add(Items.CRT_EXIT_SIGN.get());
                         entries.add(Items.CRT_RAILWAY_SIGN_POLE.get());
                         entries.add(Items.CRT_RAILWAY_SIGN_3_EVEN.get());
                         entries.add(Items.CRT_RAILWAY_SIGN_3_ODD.get());

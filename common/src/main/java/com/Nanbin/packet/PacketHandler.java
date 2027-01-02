@@ -3,6 +3,7 @@ package com.Nanbin.packet;
 import com.Nanbin.Init;
 import com.Nanbin.Registry.RegBlock.BlockBusTicketProcessor;
 import com.Nanbin.Registry.RegBlock.BlockCRTAPGDoor2;
+import com.Nanbin.Registry.RegBlock.BlockCRTExitSign;
 import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySign;
 import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName1;
@@ -52,6 +53,10 @@ public class PacketHandler {
 	public static final Identifier PACKET_UPDATE_CRT_TRANSFER_SIGN = new Identifier("nanbin", "update_crt_transfer_sign");
 	/** 打开换乘指示牌配置界面（来源 PacketOpenCRTTransferSign）。 */
 	public static final Identifier PACKET_OPEN_CRT_TRANSFER_SIGN = new Identifier("nanbin", "open_crt_transfer_sign");
+	/** CRT 出口指示牌：保存箭头方向与所选出口列表（来源 PacketUpdateCRTExitSign）。 */
+	public static final Identifier PACKET_UPDATE_CRT_EXIT_SIGN = new Identifier("nanbin", "update_crt_exit_sign");
+	/** 打开 CRT 出口指示牌配置界面（来源 PacketOpenCRTExitSign）。 */
+	public static final Identifier PACKET_OPEN_CRT_EXIT_SIGN = new Identifier("nanbin", "open_crt_exit_sign");
 
 	/** 售票机充值选项：充值金额。 */
 	public static final int[] ADD_AMOUNTS = {10, 20, 30, 50, 100, 150, 200, 300};
@@ -209,6 +214,23 @@ public class PacketHandler {
 			server.execute(() -> {
 				if (player.getWorld().getBlockEntity(pos) instanceof BlockCRTTransferSign.BlockEntity entity) {
 					entity.setData(routeIds, rotation, offsetX, offsetY, offsetZ);
+				}
+			});
+		});
+
+		// CRT 出口指示牌：箭头方向 + 所选出口名列表
+		Registry.registerReceiverC2S(PACKET_UPDATE_CRT_EXIT_SIGN, (server, player, buf) -> {
+			final BlockPos pos = buf.readBlockPos();
+			final String arrowId = buf.readString();
+			final int count = buf.readVarInt();
+			final List<String> exitNames = new ArrayList<>(count);
+			for (int i = 0; i < count; i++) {
+				exitNames.add(buf.readString());
+			}
+			final BlockCRTExitSign.Arrow arrow = BlockCRTExitSign.Arrow.byId(arrowId);
+			server.execute(() -> {
+				if (player.getWorld().getBlockEntity(pos) instanceof BlockCRTExitSign.BlockEntity entity) {
+					entity.setData(arrow, exitNames);
 				}
 			});
 		});
