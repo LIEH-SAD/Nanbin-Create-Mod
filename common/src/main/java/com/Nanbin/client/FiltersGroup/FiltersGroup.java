@@ -65,7 +65,8 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_RAILWAY_SIGN_11_ODD.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_POLE.get())
                 .addItems(Items.CRT_RAILWAY_SIGN_WALL_1.get())
-                .addItems(Items.CRT_RAILWAY_SIGN_WALL_2.get());
+                .addItems(Items.CRT_RAILWAY_SIGN_WALL_2.get())
+                .addItems(Items.CRT_TRANSFER_SIGN.get());
 
 
         CRT_TICKETS = FilterBuilder.registerFilter(ItemsGroup.CRT.getKey(), Text.translatable("FiltersGroup.nanbin.crt_tickets"), () -> new ItemStack(Items.CRT_TICKET_1_EXIT.get()))
@@ -98,7 +99,6 @@ public final class FiltersGroup {
                 .addItems(Items.CRT_APG_DOOR_2.get())
                 .addItems(Items.CRT_APG_GLASS_2.get())
                 .addItems(Items.CRT_APG_GLASS_END_2.get())
-                // 3.1 新增：PSD Gen-1 屏蔽门系族
                 .addItems(Items.CRT_PSD_DOOR_1.get())
                 .addItems(Items.CRT_PSD_GLASS_1.get())
                 .addItems(Items.CRT_PSD_GLASS_END_1.get());
@@ -161,7 +161,6 @@ public final class FiltersGroup {
 
         FUNCTION_Items = FilterBuilder.registerFilter(ItemsGroup.CITY_BUILDING_BLOCKS.getKey(), Text.translatable("FiltersGroup.nanbin.function_blocks"), () -> new ItemStack(Items.ROAD_NAME.get()))
                 .addItems(Items.ROAD_NAME.get())
-                // 与来源一致：公交卡处理机归入「功能方块」
                 .addItems(Items.BUS_TICKET_PROCESSOR.get());
     }
 }

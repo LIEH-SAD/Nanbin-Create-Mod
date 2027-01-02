@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "CRT‑PSD‑Blende in voller Höhe (Verbindungsstück)",
   "block.nanbin.crt_station_name_1": "Bahnhofsschild (Stil 1)",
   "block.nanbin.crt_station_name_2": "Bahnhofsschild (Stil 2)",
+  "block.nanbin.crt_transfer_sign": "Umsteigezeichen",
   "block.nanbin.crt_logo": "Chongqing Rail Transit Logo",
   "block.nanbin.crt_railway_sign_3_even": "CRT‑Allgemeines Schild (Breite 3 · Gerade)",
   "block.nanbin.crt_railway_sign_3_odd": "CRT‑Allgemeines Schild (Breite 3 · Ungerade)",
@@ -517,5 +518,17 @@
   "gui.nanbin.config.dark_mode": "Dunkelmodus",
   "gui.nanbin.crt_editor.field.icon_color": "Symbolfarbe",
   "gui.nanbin.crt_editor.field.icon_color_hint": "Färbt die Vektorlinien des Symbols um. Transparent lassen, um die Originaltextur zu behalten.",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "Symbol: %s (klicken zum Auswählen, ziehen zum Sortieren)"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "Symbol: %s (klicken zum Auswählen, ziehen zum Sortieren)",
+  "gui.nanbin.crt_transfer_sign.title": "Umsteigezeichen einrichten",
+  "gui.nanbin.crt_transfer_sign.section.routes": "Umsteigelinien",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "Umsteigelinien wählen…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "Keine Umsteigelinien ausgewählt",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "Linie existiert nicht mehr (%s)",
+  "gui.nanbin.crt_transfer_sign.section.transform": "Drehung & Versatz",
+  "gui.nanbin.crt_transfer_sign.rotation": "Drehwinkel (°)",
+  "gui.nanbin.crt_transfer_sign.offset_x": "Versatz X (rechts +)",
+  "gui.nanbin.crt_transfer_sign.offset_y": "Versatz Y (oben +)",
+  "gui.nanbin.crt_transfer_sign.offset_z": "Versatz Z (nach außen +)",
+  "gui.nanbin.crt_transfer_sign.reset": "Drehung & Versatz zurücksetzen",
+  "gui.nanbin.crt_transfer_sign.section.actions": "Aktionen"
 }

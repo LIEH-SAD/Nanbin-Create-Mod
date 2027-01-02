@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "CRTフルハイトPSD吊り板（接続部）",
   "block.nanbin.crt_station_name_1": "駅名標（スタイル1）",
   "block.nanbin.crt_station_name_2": "駅名標（スタイル2）",
+  "block.nanbin.crt_transfer_sign": "乗換案内板",
   "block.nanbin.crt_logo": "重慶軌道交通ロゴ",
   "block.nanbin.crt_railway_sign_3_even": "CRT一般導視牌（幅3·偶数）",
   "block.nanbin.crt_railway_sign_3_odd": "CRT一般導視牌（幅3·奇数）",
@@ -517,5 +518,17 @@
   "gui.nanbin.config.dark_mode": "ダークモード",
   "gui.nanbin.crt_editor.field.icon_color": "アイコンの色",
   "gui.nanbin.crt_editor.field.icon_color_hint": "アイコンの線（ベクター部分）を指定した色に変更します。透明のままなら元のテクスチャを維持します。",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "アイコン：%s（クリックで選択、ドラッグで並べ替え）"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "アイコン：%s（クリックで選択、ドラッグで並べ替え）",
+  "gui.nanbin.crt_transfer_sign.title": "乗換案内板の設定",
+  "gui.nanbin.crt_transfer_sign.section.routes": "乗換路線",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "乗換路線を選択…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "乗換路線が未選択です",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "路線が存在しません（%s）",
+  "gui.nanbin.crt_transfer_sign.section.transform": "回転とオフセット",
+  "gui.nanbin.crt_transfer_sign.rotation": "回転角度（°）",
+  "gui.nanbin.crt_transfer_sign.offset_x": "オフセット X（右が正）",
+  "gui.nanbin.crt_transfer_sign.offset_y": "オフセット Y（上が正）",
+  "gui.nanbin.crt_transfer_sign.offset_z": "オフセット Z（手前が正）",
+  "gui.nanbin.crt_transfer_sign.reset": "回転とオフセットをリセット",
+  "gui.nanbin.crt_transfer_sign.section.actions": "操作"
 }

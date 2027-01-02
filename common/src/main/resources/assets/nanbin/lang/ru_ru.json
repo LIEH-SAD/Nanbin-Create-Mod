@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "Верхняя панель CRT PSD полной высоты (соединитель)",
   "block.nanbin.crt_station_name_1": "Вывеска с названием станции (стиль 1)",
   "block.nanbin.crt_station_name_2": "Вывеска с названием станции (стиль 2)",
+  "block.nanbin.crt_transfer_sign": "Указатель пересадки",
   "block.nanbin.crt_logo": "Логотип метрополитена Чунцина",
   "block.nanbin.crt_railway_sign_3_even": "Обычный указатель CRT (ширина 3 · чётный)",
   "block.nanbin.crt_railway_sign_3_odd": "Обычный указатель CRT (ширина 3 · нечётный)",
@@ -517,5 +518,17 @@
   "gui.nanbin.config.dark_mode": "Тёмная тема",
   "gui.nanbin.crt_editor.field.icon_color": "Цвет значка",
   "gui.nanbin.crt_editor.field.icon_color_hint": "Перекрашивает векторные штрихи значка. Оставьте прозрачным, чтобы сохранить исходную текстуру.",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "Значок: %s (нажмите, чтобы выбрать, перетащите, чтобы изменить порядок)"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "Значок: %s (нажмите, чтобы выбрать, перетащите, чтобы изменить порядок)",
+  "gui.nanbin.crt_transfer_sign.title": "Настройка указателя пересадки",
+  "gui.nanbin.crt_transfer_sign.section.routes": "Линии пересадки",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "Выбрать линии пересадки…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "Линии пересадки не выбраны",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "Линия больше не существует (%s)",
+  "gui.nanbin.crt_transfer_sign.section.transform": "Поворот и смещение",
+  "gui.nanbin.crt_transfer_sign.rotation": "Угол поворота (°)",
+  "gui.nanbin.crt_transfer_sign.offset_x": "Смещение X (вправо +)",
+  "gui.nanbin.crt_transfer_sign.offset_y": "Смещение Y (вверх +)",
+  "gui.nanbin.crt_transfer_sign.offset_z": "Смещение Z (наружу +)",
+  "gui.nanbin.crt_transfer_sign.reset": "Сбросить поворот и смещение",
+  "gui.nanbin.crt_transfer_sign.section.actions": "Действия"
 }

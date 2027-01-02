@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "CRT Full‑Height PSD Top (Connector)",
   "block.nanbin.crt_station_name_1": "Station Name Sign (Style 1)",
   "block.nanbin.crt_station_name_2": "Station Name Sign (Style 2)",
+  "block.nanbin.crt_transfer_sign": "Transfer Sign",
   "block.nanbin.crt_logo": "Chongqing Rail Transit Logo",
   "block.nanbin.crt_railway_sign_3_even": "CRT General Sign (Width 3 · Even)",
   "block.nanbin.crt_railway_sign_3_odd": "CRT General Sign (Width 3 · Odd)",
@@ -519,5 +520,17 @@
   "gui.nanbin.config.dark_mode": "Dark Mode",
   "gui.nanbin.crt_editor.field.icon_color": "Icon color",
   "gui.nanbin.crt_editor.field.icon_color_hint": "Recolors the icon's vector strokes. Leave transparent to keep the original texture.",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "Icon: %s (click to select, drag to reorder)"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "Icon: %s (click to select, drag to reorder)",
+  "gui.nanbin.crt_transfer_sign.title": "Transfer Sign Settings",
+  "gui.nanbin.crt_transfer_sign.section.routes": "Transfer Lines",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "Choose transfer lines…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "No transfer lines selected",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "Route no longer exists (%s)",
+  "gui.nanbin.crt_transfer_sign.section.transform": "Rotation & Offset",
+  "gui.nanbin.crt_transfer_sign.rotation": "Rotation (°)",
+  "gui.nanbin.crt_transfer_sign.offset_x": "Offset X (right +)",
+  "gui.nanbin.crt_transfer_sign.offset_y": "Offset Y (up +)",
+  "gui.nanbin.crt_transfer_sign.offset_z": "Offset Z (outward +)",
+  "gui.nanbin.crt_transfer_sign.reset": "Reset rotation & offset",
+  "gui.nanbin.crt_transfer_sign.section.actions": "Actions"
 }

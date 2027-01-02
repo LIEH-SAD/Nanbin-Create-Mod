@@ -27,6 +27,8 @@ public class StationInfoScreen extends ScreenMapper {
 	private static final int TEXT_FIELD_HEIGHT = 20;
 	private static final int SPACING = 10;
 	private static final int FIELD_MAX_LENGTH = 256;
+	/** 自动保存节流间隔（毫秒）。 */
+	private static final long AUTO_SAVE_INTERVAL_MS = 120L;
 	private static final int COLOR_TITLE = 0xFFFFFF;
 	private static final int COLOR_HINT = 0xFFAAAAAA;
 
@@ -36,6 +38,7 @@ public class StationInfoScreen extends ScreenMapper {
 
 	private String currentUrl;
 	private TextFieldWidget urlField;
+	private long lastAutoSaveMs;
 
 	public StationInfoScreen(BlockPos blockPos, String initialUrl, boolean isFront) {
 		super(Text.translatable("gui.nanbin.station_info.title"));
@@ -76,7 +79,10 @@ public class StationInfoScreen extends ScreenMapper {
 		urlField = new TextFieldWidget(textRenderer, centerX - TEXT_FIELD_WIDTH / 2, currentY, TEXT_FIELD_WIDTH, TEXT_FIELD_HEIGHT, Text.translatable("gui.nanbin.station_info.url_hint"));
 		urlField.setMaxLength(FIELD_MAX_LENGTH);
 		urlField.setText(currentUrl);
-		urlField.setChangedListener(text -> currentUrl = text);
+		urlField.setChangedListener(text -> {
+			currentUrl = text;
+			autoSave(false);
+		});
 		addDrawableChild(urlField);
 		currentY += TEXT_FIELD_HEIGHT + SPACING * 2;
 
@@ -88,14 +94,22 @@ public class StationInfoScreen extends ScreenMapper {
 		addDrawableChild(ButtonWidget.builder(
 				Text.translatable("gui.nanbin.station_info.select_sign"),
 				button -> ClientPacketHelper.openCRTSignDoubleScreen(blockPos, isFront)).dimensions(centerX - BUTTON_WIDTH / 2, currentY, BUTTON_WIDTH, BUTTON_HEIGHT).build());
-		currentY += BUTTON_HEIGHT + SPACING * 2;
+	}
 
-		addDrawableChild(ButtonWidget.builder(
-				Text.translatable("gui.nanbin.save"),
-				button -> {
-					ClientPacketHelper.saveStationInfoScreen(blockPos, getUrl(), selectedIds, isFront);
-					close();
-				}).dimensions(centerX - BUTTON_WIDTH / 2, currentY, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+	/** 编辑即自动保存（节流避免每敲一字都发包；关闭时做最终提交）。 */
+	private void autoSave(boolean force) {
+		final long now = System.currentTimeMillis();
+		if (!force && now - lastAutoSaveMs < AUTO_SAVE_INTERVAL_MS) {
+			return;
+		}
+		lastAutoSaveMs = now;
+		ClientPacketHelper.saveStationInfoScreen(blockPos, getUrl(), selectedIds, isFront);
+	}
+
+	@Override
+	public void close() {
+		autoSave(true);
+		super.close();
 	}
 
 	@Override

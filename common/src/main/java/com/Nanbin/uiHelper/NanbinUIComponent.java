@@ -72,6 +72,20 @@ public abstract class NanbinUIComponent {
 		return false;
 	}
 
+	/** 鼠标拖动时回调；返回 true 表示事件已消费（供滑块等拖拽控件使用）。 */
+	public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+		return false;
+	}
+
+	/** 鼠标松开时回调（供滑块等拖拽控件收尾）。 */
+	public void mouseReleased() {
+	}
+
+	/** 当前是否正在拖动本组件。 */
+	public boolean isDragging() {
+		return false;
+	}
+
 	/**
 	 * 屏幕每次 init 时调用。需要屏幕转发输入（例如文本框）的组件
 	 * 可以在这里用 {@link NanbinUIScreen#registerInputChild} 登记控件，实现里要自行保证幂等。

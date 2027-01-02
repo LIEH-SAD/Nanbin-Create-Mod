@@ -37,6 +37,7 @@ public class CustomFontTextureCache {
 
 		public final String displayName;
 		/** 资源包内路径（{@code assets/nanbin/<resourcePath>}）；资源包可放同名文件覆盖。 */
+		// 这里允许玩家修改字体，防止因为商用 微软雅黑 等字体侵权
 		public final String resourcePath;
 		/** mod 自带 classpath 路径（资源包没有覆盖时回退到这里）。 */
 		public final String path;
@@ -676,6 +677,33 @@ public class CustomFontTextureCache {
 		}
 
 		remember(cacheKey, id, (long) sidePx * (long) sidePx * 4L, null);
+		return id;
+	}
+
+	/**
+	 * 换乘指示牌贴图（贴地 1500×700 mm 横版箭头）：线路色左向箭头 + 「换乘N号线 / Transfer to Line N」
+	 * + 右端线路编号圆徽。画布宽高比固定为 {@link TransferSignRenderer#STICKER_ASPECT}，高度取当前
+	 * 动态贴图分辨率档位，按内容作为 key 缓存。必须在渲染线程调用。
+	 */
+	public Identifier getTransferSignTexture(int lineColor, String number, String zhLabel, String enLabel) {
+		final int resolution = Config.dynamicTextureResolution();
+		final String cacheKey = "res" + resolution + "|transfer3|" + lineColor + "|" + number + "|" + zhLabel + "|" + enLabel;
+		final CachedTexture cached = lookup(cacheKey);
+		if (cached != null) {
+			return cached.identifier;
+		}
+
+		final Font zhFont = getRawFont(FontType.SOURCE_HAN_REGULAR);
+		final Font enFont = getRawFont(FontType.SOURCE_SANS_REGULAR);
+		final Font numberFont = getRawFont(FontType.SOURCE_SANS_REGULAR);
+		final int height = Math.max(64, FontRenderUtils.getTextureHeight());
+		final BufferedImage image = TransferSignRenderer.render(height, lineColor, number, zhLabel, enLabel, zhFont, enFont, numberFont);
+		if (image == null) {
+			return fallbackTex();
+		}
+		final NativeImage nativeImage = FontRenderUtils.toNativeImage(image);
+		final Identifier id = registerTexture(nativeImage, "tfs");
+		remember(cacheKey, id, imageBytes(nativeImage), null);
 		return id;
 	}
 

@@ -8,6 +8,7 @@ import com.Nanbin.Registry.RegBlock.BlockCRTRailwaySignWall1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationName1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationInfo1;
 import com.Nanbin.Registry.RegBlock.BlockCRTStationInfo1Double;
+import com.Nanbin.Registry.RegBlock.BlockCRTTransferSign;
 import com.Nanbin.Registry.RegBlock.BlockRoadName;
 import com.Nanbin.Registry.RegBlock.base.BlockCustomColorBase;
 import com.Nanbin.mapping.Registry;
@@ -47,6 +48,10 @@ public class PacketHandler {
 	public static final Identifier PACKET_OPEN_BLOCK_ENTITY_SCREEN = new Identifier("nanbin", "open_block_entity_screen");
 	/** 打开 CRT 站台/导视牌屏幕（来源 PacketOpenCRTPlatformScreen）。 */
 	public static final Identifier PACKET_OPEN_CRT_PLATFORM_SCREEN = new Identifier("nanbin", "open_crt_platform_screen");
+	/** 换乘指示牌：保存换乘线路与旋转/位移参数（来源 PacketUpdateCRTTransferSign）。 */
+	public static final Identifier PACKET_UPDATE_CRT_TRANSFER_SIGN = new Identifier("nanbin", "update_crt_transfer_sign");
+	/** 打开换乘指示牌配置界面（来源 PacketOpenCRTTransferSign）。 */
+	public static final Identifier PACKET_OPEN_CRT_TRANSFER_SIGN = new Identifier("nanbin", "open_crt_transfer_sign");
 
 	/** 售票机充值选项：充值金额。 */
 	public static final int[] ADD_AMOUNTS = {10, 20, 30, 50, 100, 150, 200, 300};
@@ -185,6 +190,25 @@ public class PacketHandler {
 			server.execute(() -> {
 				if (player.getWorld().getBlockEntity(pos) instanceof BlockCRTRailwaySign.BlockEntityCRTRailwaySign entity) {
 					entity.setCellColors(signIndex, colors);
+				}
+			});
+		});
+
+		// 换乘指示牌：换乘线路 ID 列表 + 旋转角度 + 位移
+		Registry.registerReceiverC2S(PACKET_UPDATE_CRT_TRANSFER_SIGN, (server, player, buf) -> {
+			final BlockPos pos = buf.readBlockPos();
+			final int count = buf.readVarInt();
+			final long[] routeIds = new long[count];
+			for (int i = 0; i < count; i++) {
+				routeIds[i] = buf.readLong();
+			}
+			final float rotation = buf.readFloat();
+			final float offsetX = buf.readFloat();
+			final float offsetY = buf.readFloat();
+			final float offsetZ = buf.readFloat();
+			server.execute(() -> {
+				if (player.getWorld().getBlockEntity(pos) instanceof BlockCRTTransferSign.BlockEntity entity) {
+					entity.setData(routeIds, rotation, offsetX, offsetY, offsetZ);
 				}
 			});
 		});

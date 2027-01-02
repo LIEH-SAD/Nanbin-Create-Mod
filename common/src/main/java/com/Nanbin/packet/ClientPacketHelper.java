@@ -10,6 +10,7 @@ import com.Nanbin.client.CRTRailwaySignEditor.legacy.CRTSignLegacyImporter;
 import com.Nanbin.client.CRTRailwaySignEditor.render.CRTSignDataResolver;
 import com.Nanbin.client.Screen.BusTicketProcessorScreen;
 import com.Nanbin.client.Screen.CRTSignDoubleScreen;
+import com.Nanbin.client.Screen.CRTTransferSignScreen;
 import com.Nanbin.client.Screen.CRTSignEditorScreen;
 import com.Nanbin.client.Screen.RoadNameScreen;
 import com.Nanbin.client.Screen.StationInfoScreen;
@@ -151,6 +152,27 @@ public class ClientPacketHelper {
 		}
 		final CRTSignEditorScreen screen = new CRTSignEditorScreen(null, start, layout, data, host);
 		openScreen(screen, currentScreen -> currentScreen instanceof CRTSignEditorScreen);
+	}
+
+	/** 打开换乘指示牌配置界面（来源 openCRTTransferSign）。 */
+	public static void openCRTTransferSignScreen(BlockPos blockPos) {
+		openScreen(new CRTTransferSignScreen(blockPos), screen -> screen instanceof CRTTransferSignScreen);
+	}
+
+	/** 保存换乘指示牌：换乘线路 ID 列表 + 旋转角度 + 位移。 */
+	public static void saveCRTTransferSign(BlockPos blockPos, long[] routeIds, float rotation, float offsetX, float offsetY, float offsetZ) {
+		Registry.sendPacketToServer(PacketHandler.PACKET_UPDATE_CRT_TRANSFER_SIGN, buf -> {
+			buf.writeBlockPos(blockPos);
+			final long[] ids = routeIds == null ? new long[0] : routeIds;
+			buf.writeVarInt(ids.length);
+			for (final long id : ids) {
+				buf.writeLong(id);
+			}
+			buf.writeFloat(rotation);
+			buf.writeFloat(offsetX);
+			buf.writeFloat(offsetY);
+			buf.writeFloat(offsetZ);
+		});
 	}
 
 	public static void openRailwaySignScreen(BlockPos blockPos) {

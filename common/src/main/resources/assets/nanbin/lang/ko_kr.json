@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "CRT 전고 PSD 상단 패널(연결부)",
   "block.nanbin.crt_station_name_1": "역명 표지판(스타일1)",
   "block.nanbin.crt_station_name_2": "역명 표지판(스타일2)",
+  "block.nanbin.crt_transfer_sign": "환승 안내판",
   "block.nanbin.crt_logo": "중칭궤도교통 로고",
   "block.nanbin.crt_railway_sign_3_even": "CRT 일반 안내판(너비 3 · 짝수)",
   "block.nanbin.crt_railway_sign_3_odd": "CRT 일반 안내판(너비 3 · 홀수)",
@@ -517,5 +518,17 @@
   "gui.nanbin.config.dark_mode": "다크 모드",
   "gui.nanbin.crt_editor.field.icon_color": "아이콘 색",
   "gui.nanbin.crt_editor.field.icon_color_hint": "아이콘의 벡터 선을 지정한 색으로 바꿉니다. 비워 두면(투명) 원본 텍스처를 유지합니다.",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "아이콘: %s(클릭하면 선택, 드래그하면 순서 변경)"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "아이콘: %s(클릭하면 선택, 드래그하면 순서 변경)",
+  "gui.nanbin.crt_transfer_sign.title": "환승 안내판 설정",
+  "gui.nanbin.crt_transfer_sign.section.routes": "환승 노선",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "환승 노선 선택…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "선택한 환승 노선이 없습니다",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "존재하지 않는 노선입니다 (%s)",
+  "gui.nanbin.crt_transfer_sign.section.transform": "회전 및 오프셋",
+  "gui.nanbin.crt_transfer_sign.rotation": "회전 각도(°)",
+  "gui.nanbin.crt_transfer_sign.offset_x": "오프셋 X(오른쪽 +)",
+  "gui.nanbin.crt_transfer_sign.offset_y": "오프셋 Y(위 +)",
+  "gui.nanbin.crt_transfer_sign.offset_z": "오프셋 Z(바깥쪽 +)",
+  "gui.nanbin.crt_transfer_sign.reset": "회전 및 오프셋 초기화",
+  "gui.nanbin.crt_transfer_sign.section.actions": "작업"
 }

@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "Painel superior PSD de altura integral CRT (conector)",
   "block.nanbin.crt_station_name_1": "Placa de nome da estação (estilo 1)",
   "block.nanbin.crt_station_name_2": "Placa de nome da estação (estilo 2)",
+  "block.nanbin.crt_transfer_sign": "Placa de baldeação",
   "block.nanbin.crt_logo": "Logo do Transporte Ferroviário de Chongqing",
   "block.nanbin.crt_railway_sign_3_even": "Placa de orientação CRT (largura 3 · par)",
   "block.nanbin.crt_railway_sign_3_odd": "Placa de orientação CRT (largura 3 · ímpar)",
@@ -517,5 +518,17 @@
   "gui.nanbin.config.dark_mode": "Modo escuro",
   "gui.nanbin.crt_editor.field.icon_color": "Cor do ícone",
   "gui.nanbin.crt_editor.field.icon_color_hint": "Recolore os traços vetoriais do ícone. Deixe transparente para manter a textura original.",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "Ícone: %s (clique para selecionar, arraste para reordenar)"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "Ícone: %s (clique para selecionar, arraste para reordenar)",
+  "gui.nanbin.crt_transfer_sign.title": "Configurar placa de baldeação",
+  "gui.nanbin.crt_transfer_sign.section.routes": "Linhas de baldeação",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "Escolher linhas de baldeação…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "Nenhuma linha de baldeação selecionada",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "A linha não existe mais (%s)",
+  "gui.nanbin.crt_transfer_sign.section.transform": "Rotação e deslocamento",
+  "gui.nanbin.crt_transfer_sign.rotation": "Ângulo de rotação (°)",
+  "gui.nanbin.crt_transfer_sign.offset_x": "Deslocamento X (direita +)",
+  "gui.nanbin.crt_transfer_sign.offset_y": "Deslocamento Y (cima +)",
+  "gui.nanbin.crt_transfer_sign.offset_z": "Deslocamento Z (para fora +)",
+  "gui.nanbin.crt_transfer_sign.reset": "Redefinir rotação e deslocamento",
+  "gui.nanbin.crt_transfer_sign.section.actions": "Ações"
 }

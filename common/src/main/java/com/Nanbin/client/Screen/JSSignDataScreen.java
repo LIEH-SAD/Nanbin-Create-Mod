@@ -25,7 +25,7 @@ import java.util.Set;
  * JS 样式数据选择屏幕：点击编辑按钮后打开，动态列出当前站点可用的数据类别
  * （站台 / 车站 / 线路 / 出口 / 自定义文本），分别打开对应的选择器供脚本读取。
  * 只显示脚本实际调用的数据接口对应的按钮；脚本未调用任何数据接口时显示全部。
- * 选完后点击“保存”统一提交。
+ * 选中后立即自动提交（无需保存按钮）。
  */
 public class JSSignDataScreen extends Screen {
 
@@ -33,7 +33,7 @@ public class JSSignDataScreen extends Screen {
 	private static final int BUTTON_HEIGHT = 20;
 	private static final int SPACING = 8;
 	private static final int TOP_PADDING = 35;
-	private static final int BOTTOM_RESERVED = BUTTON_HEIGHT + SPACING + BUTTON_HEIGHT + SPACING + 20; // Save and Cancel buttons + padding
+	private static final int BOTTOM_RESERVED = BUTTON_HEIGHT + SPACING + 20; // 完成按钮 + 留白
 	private static final int SCROLLBAR_WIDTH = 8;
 	private static final int SCROLLBAR_COLOR = 0xFF888888;
 	private static final int ARGB_WHITE = 0xFFFFFFFF;
@@ -166,13 +166,9 @@ public class JSSignDataScreen extends Screen {
 			currentY += BUTTON_HEIGHT + SPACING;
 		}
 
-		final ButtonWidget saveButton = ButtonWidget.builder(Text.translatable("gui.nanbin.save"), b -> save()).dimensions(centerX - BUTTON_WIDTH / 2, currentY, BUTTON_WIDTH, BUTTON_HEIGHT).build();
-		allButtons.add(saveButton);
-		addDrawableChild(saveButton);
-
-		final ButtonWidget cancelButton = ButtonWidget.builder(Text.translatable("gui.cancel"), b -> close()).dimensions(centerX - BUTTON_WIDTH / 2, currentY + BUTTON_HEIGHT + SPACING, BUTTON_WIDTH, BUTTON_HEIGHT).build();
-		allButtons.add(cancelButton);
-		addDrawableChild(cancelButton);
+		final ButtonWidget doneButton = ButtonWidget.builder(Text.translatable("gui.done"), b -> close()).dimensions(centerX - BUTTON_WIDTH / 2, currentY, BUTTON_WIDTH, BUTTON_HEIGHT).build();
+		allButtons.add(doneButton);
+		addDrawableChild(doneButton);
 
 		updateButtonPositions();
 	}
@@ -208,22 +204,24 @@ public class JSSignDataScreen extends Screen {
 		}
 	}
 
-	/** 打开对应类别的选择器，选完返回本屏幕。 */
+	/** 打开对应类别的选择器，选完立即自动保存并返回本屏幕。 */
 	private void openSelector(List<NameColorDataBase> list) {
-		final DashboardListSelectorScreen selector = new DashboardListSelectorScreen(() -> client.setScreen(JSSignDataScreen.this), list, selectedIds, false, false);
+		final DashboardListSelectorScreen selector = new DashboardListSelectorScreen(() -> {
+			autoSave();
+			client.setScreen(JSSignDataScreen.this);
+		}, list, selectedIds, false, false);
 		client.setScreen(selector);
 	}
 
-	/** 打开自定义文本编辑屏幕，保存后文本写入 selectedIds 供脚本 getCustomText() 读取。 */
+	/** 打开自定义文本编辑屏幕，编辑即自动保存并写入 selectedIds 供脚本 getCustomText() 读取。 */
 	private void openCustomText() {
 		client.setScreen(new CustomTextScreen(this, selectedIds, onSave));
 	}
 
-	private void save() {
+	private void autoSave() {
 		if (onSave != null) {
 			onSave.run();
 		}
-		close();
 	}
 
 	@Override
@@ -233,7 +231,7 @@ public class JSSignDataScreen extends Screen {
 
 		context.drawCenteredTextWithShadow(textRenderer, Text.translatable("gui.nanbin.js_data.title"), width / 2, 15, ARGB_WHITE);
 
-		// 没有任何数据按钮时给出原因，避免只剩"保存/取消"让人以为界面坏了
+		// 没有任何数据按钮时给出原因，避免只剩"完成"让人以为界面坏了
 		if (dataButtons.isEmpty()) {
 			context.drawCenteredTextWithShadow(textRenderer, Text.translatable("gui.nanbin.js_data.no_data"), width / 2, height / 2 - 10, ARGB_GRAY);
 		}

@@ -56,5 +56,11 @@ public class PacketOpenScreen {
             final BlockPos pos = buf.readBlockPos();
             context.queue(() -> ClientPacketHelper.openCRTPlatformScreen(pos));
         });
+
+        // 来源 PacketOpenCRTTransferSign：请求打开换乘指示牌配置界面
+        Registry.registerReceiverS2C(PacketHandler.PACKET_OPEN_CRT_TRANSFER_SIGN, (buf, context) -> {
+            final BlockPos pos = buf.readBlockPos();
+            context.queue(() -> ClientPacketHelper.openCRTTransferSignScreen(pos));
+        });
     }
 }

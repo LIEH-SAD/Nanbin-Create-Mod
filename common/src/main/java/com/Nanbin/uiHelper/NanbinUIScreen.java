@@ -131,6 +131,11 @@ public class NanbinUIScreen extends Screen {
 		return addComponent(new NanbinUITextFieldItem(textRenderer, label, value, maxLength));
 	}
 
+	/** 按顺序加入一个水平滑块配置项，常与 {@link #addTextField} 配套调节数值。 */
+	public NanbinUISliderItem addSlider(@Nullable Text label, float min, float max, float step, float value) {
+		return addComponent(new NanbinUISliderItem(label, min, max, step, value));
+	}
+
 	public <T extends NanbinUIComponent> T addComponent(T component) {
 		components.add(component);
 		layout();
@@ -181,6 +186,25 @@ public class NanbinUIScreen extends Screen {
 
 	/** 子类可覆写，用于在第一次初始化时批量添加组件。 */
 	protected void buildComponents() {
+	}
+
+	/**
+	 * 清空全部组件并重新构建（{@link #buildComponents()} 会再跑一次）。
+	 * 用于选择器返回后按最新数据刷新列表：会重建子控件（如文本框），超限的滚动位置会被限制回来。
+	 */
+	public void rebuild() {
+		if (client != null && width > 0 && height > 0) {
+			// Screen#init(MinecraftClient,int,int)：清空子控件并重新走一遍 init()（
+			// init() 里 componentsBuilt 为 false 时会重新调用 buildComponents）
+			componentsBuilt = false;
+			components.clear();
+			init(client, width, height);
+		} else {
+			componentsBuilt = false;
+			components.clear();
+			buildComponents();
+			layout();
+		}
 	}
 
 	/** 面板底色，默认透明。 */
@@ -332,6 +356,9 @@ public class NanbinUIScreen extends Screen {
 	@Override
 	public boolean mouseReleased(double mouseX, double mouseY, int button) {
 		scrollBar.mouseReleased();
+		for (final NanbinUIComponent component : components) {
+			component.mouseReleased();
+		}
 		return super.mouseReleased(mouseX, mouseY, button);
 	}
 
@@ -341,6 +368,11 @@ public class NanbinUIScreen extends Screen {
 			scroll = MathHelper.clamp(scrollBar.mouseDragged(mouseY, contentHeight, getViewHeight(), scroll), 0, maxScroll);
 			layout();
 			return true;
+		}
+		for (final NanbinUIComponent component : components) {
+			if (component.isDragging() && component.mouseDragged(mouseX, mouseY, button, deltaX, deltaY)) {
+				return true;
+			}
 		}
 		return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
 	}

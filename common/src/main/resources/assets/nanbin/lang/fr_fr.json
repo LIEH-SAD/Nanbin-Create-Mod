@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "Bandeau PSD pleine hauteur CRT (raccord)",
   "block.nanbin.crt_station_name_1": "Panneau de gare (style 1)",
   "block.nanbin.crt_station_name_2": "Panneau de gare (style 2)",
+  "block.nanbin.crt_transfer_sign": "Panneau de correspondance",
   "block.nanbin.crt_logo": "Logo Chongqing Rail Transit",
   "block.nanbin.crt_railway_sign_3_even": "Panneau général CRT (largeur 3 · pair)",
   "block.nanbin.crt_railway_sign_3_odd": "Panneau général CRT (largeur 3 · impair)",
@@ -517,5 +518,17 @@
   "gui.nanbin.config.dark_mode": "Mode sombre",
   "gui.nanbin.crt_editor.field.icon_color": "Couleur de l'icône",
   "gui.nanbin.crt_editor.field.icon_color_hint": "Recolore les traits vectoriels de l'icône. Laissez transparent pour conserver la texture d'origine.",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "Icône : %s (cliquez pour sélectionner, glissez pour réorganiser)"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "Icône : %s (cliquez pour sélectionner, glissez pour réorganiser)",
+  "gui.nanbin.crt_transfer_sign.title": "Réglage du panneau de correspondance",
+  "gui.nanbin.crt_transfer_sign.section.routes": "Lignes de correspondance",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "Choisir les lignes de correspondance…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "Aucune ligne de correspondance sélectionnée",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "La ligne n'existe plus (%s)",
+  "gui.nanbin.crt_transfer_sign.section.transform": "Rotation et décalage",
+  "gui.nanbin.crt_transfer_sign.rotation": "Angle de rotation (°)",
+  "gui.nanbin.crt_transfer_sign.offset_x": "Décalage X (droite +)",
+  "gui.nanbin.crt_transfer_sign.offset_y": "Décalage Y (haut +)",
+  "gui.nanbin.crt_transfer_sign.offset_z": "Décalage Z (vers l'avant +)",
+  "gui.nanbin.crt_transfer_sign.reset": "Réinitialiser rotation et décalage",
+  "gui.nanbin.crt_transfer_sign.section.actions": "Actions"
 }

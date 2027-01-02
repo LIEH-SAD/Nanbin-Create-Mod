@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "Panel superior PSD de altura completa CRT (sección de conexión)",
   "block.nanbin.crt_station_name_1": "Cartel de nombre de estación (estilo 1)",
   "block.nanbin.crt_station_name_2": "Cartel de nombre de estación (estilo 2)",
+  "block.nanbin.crt_transfer_sign": "Cartel de transbordo",
   "block.nanbin.crt_logo": "Logo de Transporte Ferroviario de Chongqing",
   "block.nanbin.crt_railway_sign_3_even": "Cartel de señalización CRT (ancho 3 · par)",
   "block.nanbin.crt_railway_sign_3_odd": "Cartel de señalización CRT (ancho 3 · impar)",
@@ -517,5 +518,17 @@
   "gui.nanbin.config.dark_mode": "Modo oscuro",
   "gui.nanbin.crt_editor.field.icon_color": "Color del icono",
   "gui.nanbin.crt_editor.field.icon_color_hint": "Cambia el color de los trazos vectoriales del icono. Déjalo transparente para conservar la textura original.",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "Icono: %s (haz clic para seleccionarlo, arrastra para reordenar)"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "Icono: %s (haz clic para seleccionarlo, arrastra para reordenar)",
+  "gui.nanbin.crt_transfer_sign.title": "Configurar cartel de transbordo",
+  "gui.nanbin.crt_transfer_sign.section.routes": "Líneas de transbordo",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "Elegir líneas de transbordo…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "No hay líneas de transbordo seleccionadas",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "La línea ya no existe (%s)",
+  "gui.nanbin.crt_transfer_sign.section.transform": "Rotación y desplazamiento",
+  "gui.nanbin.crt_transfer_sign.rotation": "Ángulo de rotación (°)",
+  "gui.nanbin.crt_transfer_sign.offset_x": "Desplazamiento X (derecha +)",
+  "gui.nanbin.crt_transfer_sign.offset_y": "Desplazamiento Y (arriba +)",
+  "gui.nanbin.crt_transfer_sign.offset_z": "Desplazamiento Z (hacia afuera +)",
+  "gui.nanbin.crt_transfer_sign.reset": "Restablecer rotación y desplazamiento",
+  "gui.nanbin.crt_transfer_sign.section.actions": "Acciones"
 }

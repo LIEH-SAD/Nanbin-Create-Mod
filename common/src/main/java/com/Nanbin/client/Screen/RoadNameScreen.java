@@ -40,6 +40,8 @@ public class RoadNameScreen extends Screen {
 	private static final int LABEL_HEIGHT = 10;
 	private static final int MARGIN = 20;
 	private static final int FIELD_MAX_LENGTH = 64;
+	/** 自动保存节流间隔（毫秒）。 */
+	private static final long AUTO_SAVE_INTERVAL_MS = 120L;
 
 	private final BlockPos blockPos;
 	/** 屏幕当前显示的文本，随复制/粘贴/清空/撤回更新，屏幕重新初始化时据此恢复，避免被 initialTexts 覆盖。 */
@@ -52,6 +54,8 @@ public class RoadNameScreen extends Screen {
 	private int textureHeight;
 	private int fieldX;
 	private int fieldWidth;
+	private boolean initializing;
+	private long lastAutoSaveMs;
 
 	public RoadNameScreen(BlockPos blockPos, String[] initialTexts) {
 		super(Text.translatable("gui.nanbin.road_name"));
@@ -81,26 +85,22 @@ public class RoadNameScreen extends Screen {
 		fieldX = textureX + textureWidth + 20;
 		fieldWidth = Math.max(this.width - fieldX - MARGIN - 40, 120);
 
+		initializing = true;
 		int fieldY = 40;
 		for (int i = 0; i < textFields.length; i++) {
 			final TextFieldWidget textField = new TextFieldWidget(this.textRenderer, fieldX, fieldY, fieldWidth, TEXT_FIELD_HEIGHT, Text.translatable("gui.nanbin.road_name_" + (i + 1)));
 			textField.setMaxLength(FIELD_MAX_LENGTH);
 			textField.setText(i < currentTexts.length ? currentTexts[i] : "");
+			textField.setChangedListener(text -> {
+				if (!initializing) {
+					autoSave(false);
+				}
+			});
 			textFields[i] = textField;
 			addDrawableChild(textField);
 			fieldY += ROW_SPACING;
 		}
-
-		// 保存按钮：把四个文本框内容发回服务器并关闭
-		final ButtonWidget saveButton = ButtonWidget.builder(Text.translatable("gui.nanbin.road_name_save"), button -> {
-			final String[] texts = new String[4];
-			for (int i = 0; i < textFields.length; i++) {
-				texts[i] = textFields[i].getText();
-			}
-			ClientPacketHelper.saveRoadNameScreen(blockPos, texts);
-			this.close();
-		}).dimensions(fieldX, fieldY + 6, fieldWidth, TEXT_FIELD_HEIGHT).build();
-		addDrawableChild(saveButton);
+		initializing = false;
 
 		// 复制 / 粘贴 / 清空 / 撤回四个便捷按钮
 		final int buttonX = this.width - 35;
@@ -147,12 +147,29 @@ public class RoadNameScreen extends Screen {
 		return texts;
 	}
 
-	/** 将内容写回四个文本框，并同步记录为当前文本。 */
+	/** 将内容写回四个文本框，并同步记录为当前文本（复制/粘贴/清空/撤回后立即自动保存）。 */
 	private void setTexts(String[] texts) {
 		currentTexts = texts == null ? new String[]{"", "", "", ""} : texts.clone();
 		for (int i = 0; i < Math.min(textFields.length, currentTexts.length); i++) {
 			textFields[i].setText(currentTexts[i]);
 		}
+		autoSave(true);
+	}
+
+	/** 编辑即自动保存：把四个文本框内容发回服务器（节流避免每敲一字都发包）。 */
+	private void autoSave(boolean force) {
+		final long now = System.currentTimeMillis();
+		if (!force && now - lastAutoSaveMs < AUTO_SAVE_INTERVAL_MS) {
+			return;
+		}
+		lastAutoSaveMs = now;
+		ClientPacketHelper.saveRoadNameScreen(blockPos, getTexts());
+	}
+
+	@Override
+	public void close() {
+		autoSave(true);
+		super.close();
 	}
 
 	@Override

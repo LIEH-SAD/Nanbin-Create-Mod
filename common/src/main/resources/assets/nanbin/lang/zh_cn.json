@@ -65,6 +65,7 @@
   "block.nanbin.crt_psd_top_connect": "CRT全高屏蔽门吊板（连接段）",
   "block.nanbin.crt_station_name_1": "车站站名牌（样式1）",
   "block.nanbin.crt_station_name_2": "车站站名牌（样式2）",
+  "block.nanbin.crt_transfer_sign": "换乘指示牌",
   "block.nanbin.crt_logo": "重庆轨道交通标志",
   "block.nanbin.crt_railway_sign_3_even": "CRT普通导视牌（宽3·偶数）",
   "block.nanbin.crt_railway_sign_3_odd": "CRT普通导视牌（宽3·奇数）",
@@ -519,5 +520,17 @@
   "gui.nanbin.config.dark_mode": "深色模式",
   "gui.nanbin.crt_editor.field.icon_color": "图标颜色",
   "gui.nanbin.crt_editor.field.icon_color_hint": "把图标贴图的线条/矢量部分改成所选颜色；留空/透明则保持原贴图。",
-  "gui.nanbin.crt_editor.canvas.icon_tip": "图标：%s（点击选中，拖动排序）"
+  "gui.nanbin.crt_editor.canvas.icon_tip": "图标：%s（点击选中，拖动排序）",
+  "gui.nanbin.crt_transfer_sign.title": "换乘指示牌配置",
+  "gui.nanbin.crt_transfer_sign.section.routes": "换乘线路",
+  "gui.nanbin.crt_transfer_sign.choose_routes": "选择换乘线路…",
+  "gui.nanbin.crt_transfer_sign.no_routes": "尚未选择换乘线路",
+  "gui.nanbin.crt_transfer_sign.unknown_route": "线路已不存在（%s）",
+  "gui.nanbin.crt_transfer_sign.section.transform": "旋转与位移",
+  "gui.nanbin.crt_transfer_sign.rotation": "旋转角度（°）",
+  "gui.nanbin.crt_transfer_sign.offset_x": "位移 X（右为正）",
+  "gui.nanbin.crt_transfer_sign.offset_y": "位移 Y（上为正）",
+  "gui.nanbin.crt_transfer_sign.offset_z": "位移 Z（朝外为正）",
+  "gui.nanbin.crt_transfer_sign.reset": "重置旋转与位移",
+  "gui.nanbin.crt_transfer_sign.section.actions": "操作"
 }

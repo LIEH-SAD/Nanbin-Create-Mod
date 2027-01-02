@@ -20,10 +20,13 @@ public class CustomTextScreen extends Screen {
 	private static final int FIELD_MAX_LENGTH = 64;
 	private static final int ARGB_WHITE = 0xFFFFFFFF;
 
+	private static final long AUTO_SAVE_INTERVAL_MS = 120L;
+
 	private final Screen parent;
 	private final Set<Long> selectedIds;
 	private final Runnable onSave;
 	private final TextFieldWidget textField;
+	private long lastAutoSaveMs;
 
 	public CustomTextScreen(Screen parent, Set<Long> selectedIds, Runnable onSave) {
 		super(Text.translatable("gui.nanbin.custom_text.title"));
@@ -42,21 +45,24 @@ public class CustomTextScreen extends Screen {
 		textField.setX(centerX - FIELD_WIDTH / 2);
 		textField.setY(40);
 		textField.setText(JSSignEngine.readCustomText(selectedIds));
+		textField.setChangedListener(text -> autoSave(false));
 		addDrawableChild(textField);
 
-		final ButtonWidget saveButton = ButtonWidget.builder(Text.translatable("gui.nanbin.save"), button -> save()).dimensions(centerX - 90, 70, 180, 20).build();
-		addDrawableChild(saveButton);
-
-		final ButtonWidget cancelButton = ButtonWidget.builder(Text.translatable("gui.cancel"), button -> close()).dimensions(centerX - 90, 98, 180, 20).build();
-		addDrawableChild(cancelButton);
+		final ButtonWidget doneButton = ButtonWidget.builder(Text.translatable("gui.done"), button -> close()).dimensions(centerX - 90, 70, 180, 20).build();
+		addDrawableChild(doneButton);
 	}
 
-	private void save() {
+	/** 编辑即自动保存（节流避免每敲一个字符都发包）。 */
+	private void autoSave(boolean force) {
+		final long now = System.currentTimeMillis();
+		if (!force && now - lastAutoSaveMs < AUTO_SAVE_INTERVAL_MS) {
+			return;
+		}
+		lastAutoSaveMs = now;
 		JSSignEngine.writeCustomText(selectedIds, textField.getText());
 		if (onSave != null) {
 			onSave.run();
 		}
-		close();
 	}
 
 	@Override
@@ -73,6 +79,7 @@ public class CustomTextScreen extends Screen {
 
 	@Override
 	public void close() {
+		autoSave(true);
 		if (parent != null) {
 			client.setScreen(parent);
 		} else {
