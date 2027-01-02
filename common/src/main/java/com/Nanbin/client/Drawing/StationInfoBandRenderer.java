@@ -1,6 +1,5 @@
 package com.Nanbin.client.Drawing;
 
-import mtr.client.Config;
 import net.minecraft.client.texture.NativeImage;
 
 import java.awt.*;
@@ -46,14 +45,11 @@ public final class StationInfoBandRenderer {
 	 */
 	public static NativeImage render(String stationName, String prevStationName, String nextStationName, int lineColor, boolean flip, float bandWidth, float bandHeight, Font rawFont, Font latinRawFont, int fontSize, float latinFontRatio, float gapRatio, int textColor, int rectColor, float rectLeft, float rectLength, float rectHeight, float rightGap, float margin, int prevFontSize, float prevMaxWidth, float prevMaxHeight) {
 		try {
-			// RailwaySign 精细度公式：纹理高度 = 2^(res+5)（res 0→32px，3→256px，7→4096px）。
-			// 条带高 0.5 格、宽高比 6:1，取 scale 作为纹理高度基准；密度因子 = scale/60
-			// （原 res3 条带高 60px 为基准），字体/布局随密度等比放大，视觉比例不变而清晰度对齐 RailwaySign。
-			// 封顶 1024px（res≥5），避免 6:1 宽条带在 res6/7 生成 24576×4096 巨型纹理导致崩溃。
-			final int resolution = Config.dynamicTextureResolution();
-			final float scale = Math.min((float) Math.pow(2, resolution + 5), 1024.0F);
-			final float resolutionScale = scale / 60.0F;
-			final float pxPerBlock = 120.0F * resolutionScale;
+			// 像素密度与 crt-station-name 对齐：站名牌板面高 0.96 格占满 getTextureHeight()，
+			// 因此每格贴图像素 = getTextureHeight() / 0.96（res 2→400px/格，res 7→1067px/格）。
+			// 条带宽 3.0 格、高 0.5 格，最高约 3200×533，天然有上限，无需再封顶。
+			final float pxPerBlock = FontRenderUtils.getTextureHeight() / 0.96F;
+			final float resolutionScale = pxPerBlock / 120.0F;
 			final int W = Math.max(1, Math.round(bandWidth * pxPerBlock));
 			final int H = Math.max(1, Math.round(bandHeight * pxPerBlock));
 

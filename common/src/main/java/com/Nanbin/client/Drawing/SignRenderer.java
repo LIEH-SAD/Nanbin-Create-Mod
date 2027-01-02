@@ -67,11 +67,11 @@ public final class SignRenderer {
 			final Color routeAwtColor = routeColor == -1 ? themeAwtColor : new Color(routeColor | 0xFF000000, true);
 			final Color textColor = Color.BLACK;
 
-			// ---- 0. Background (white by default, generic) ----
-			if (whiteBackground) {
-				g.setColor(Color.WHITE);
-				g.fillRect(0, 0, W, H);
-			}
+			// ---- 0. Background ----
+			// 纯白底改为透明：画布保持全透明（TYPE_INT_ARGB 初始即全透明，无需填充），
+			// 牌面渲染层（nanbin_crt_sign_plate）是 TRANSLUCENT_TRANSPARENCY，
+			// 透明区域在游戏里直接透出背后的墙体/方块模型，比一块突兀的白色四边形更自然。
+			// 色条/文字/圆照常绘制在透明底上；whiteBackground 参数保留以兼容调用方签名。
 
 			// ---- 0.5 内缩：留出四周的「白边」 ----
 			// 整块牌面（含白底、色条、文字、圆）都烘焙进同一张贴图，渲染时只画一个四边形，

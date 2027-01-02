@@ -33,9 +33,9 @@ import static com.Nanbin.Init.LOGGER;
  *       中文目的地（Source Han Sans Bold，逐字换行） + 英文（Source Sans Regular，单行超宽压缩）
  * </pre>
  *
- * <p><b>镜像版式</b>：箭头朝右（{@link Arrow#RIGHT}）时整版水平镜像——
- * 大编号右对齐、箭头靠右并换用 {@code arrow_right} 贴图、标题变为「出口 编号」、
- * 正文右对齐；其余方向均使用左向版式。</p>
+ * <p><b>翻转（flipped）</b>：flip 标识为 true 时整版水平镜像——箭头框贴到镜像位置且图形翻转
+ * （左箭头变右箭头、左上变右上、折返弯折换边），大编号右对齐、标题变为「出口 编号」、正文右对齐。
+ * 上下箭头图形左右对称，无翻转意义，flip 对其不生效。</p>
  *
  * <p>内容超过牌面可用高度时（多个出口 / 大量目的地）整版等比缩小。</p>
  */
@@ -121,6 +121,7 @@ public final class ExitSignRenderer {
 	 *
 	 * @param height      画布高度（像素），宽度按 {@link #PANEL_ASPECT} 推导
 	 * @param arrow       箭头方向
+	 * @param flip        整版翻转标识：true 时整版水平镜像（箭头换位换向、文字右对齐）；上下箭头对称，不翻转
 	 * @param arrowImage  该方向的箭头贴图（透明底，来自资源包/assets）；为 null 时回退为矢量箭头
 	 * @param sections    所选出口段（顺序即显示顺序）；为空时绘制未配置占位提示
 	 * @param zhRegular   中文常规字体（「出口」与中文目的地）
@@ -128,7 +129,7 @@ public final class ExitSignRenderer {
 	 * @param sansRegular 英文字体（出口编号、Exit、英文目的地）
 	 * @param sansBold    英文粗体（顶部大编号）
 	 */
-	public static BufferedImage render(int height, Arrow arrow, BufferedImage arrowImage, List<Section> sections,
+	public static BufferedImage render(int height, Arrow arrow, boolean flip, BufferedImage arrowImage, List<Section> sections,
 			Font zhRegular, Font zhBold, Font sansRegular, Font sansBold) {
 		try {
 			final int h = Math.max(57, height);
@@ -148,7 +149,8 @@ public final class ExitSignRenderer {
 			final float sy = h / DESIGN_HEIGHT;
 			final Fonts fonts = new Fonts(zhRegular, zhBold, sansRegular, sansBold);
 			final Arrow resolvedArrow = arrow == null ? Arrow.LEFT : arrow;
-			final boolean mirror = resolvedArrow == Arrow.RIGHT;
+			// 整版镜像：翻转时版式位置整体镜像；上下箭头图形左右对称，不翻转
+			final boolean mirror = flip && resolvedArrow != Arrow.UP && resolvedArrow != Arrow.DOWN;
 			final List<Section> resolvedSections = sections == null ? Collections.emptyList() : sections;
 
 			if (resolvedSections.isEmpty()) {
@@ -220,7 +222,7 @@ public final class ExitSignRenderer {
 
 	// ─── 箭头 ────────────────────────────────────────────────────────
 
-	/** 箭头贴图占位框（设计坐标）。 */
+	/** 箭头贴图占位框（设计坐标）。mirror 时整版镜像：框贴到镜像位置且图形水平翻转。 */
 	private static void drawArrow(Graphics2D g, Arrow arrow, BufferedImage arrowImage, boolean mirror, float sx, float sy) {
 		if (arrowImage != null && drawArrowImage(g, arrowImage, mirror, sx, sy)) {
 			return;
@@ -228,7 +230,10 @@ public final class ExitSignRenderer {
 		drawVectorArrow(g, arrow, mirror, sx, sy);
 	}
 
-	/** 把透明底箭头贴图按墨迹包围盒非等比缩放（左向基准 60×65）贴入箭头框；镜像版水平翻转。 */
+	/**
+	 * 把透明底箭头贴图按墨迹包围盒非等比缩放（左向基准 60×65）贴入箭头框。
+	 * mirror 时框贴到整版镜像位置、图形水平翻转（翻转后的墨迹仍填满同一占位框）。
+	 */
 	private static boolean drawArrowImage(Graphics2D g, BufferedImage image, boolean mirror, float sx, float sy) {
 		final int width = image.getWidth();
 		final int height = image.getHeight();
@@ -268,8 +273,14 @@ public final class ExitSignRenderer {
 		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
 		final AffineTransform transform = new AffineTransform();
 		transform.translate(boxLeft, boxTop);
-		transform.scale(scaleX, scaleY);
-		transform.translate(-minX, -minY);
+		if (mirror) {
+			// 水平翻转：x = boxLeft - scaleX * (x_img - maxX)，翻转后墨迹 x=minX 落在框右缘
+			transform.scale(-scaleX, scaleY);
+			transform.translate(-maxX, -minY);
+		} else {
+			transform.scale(scaleX, scaleY);
+			transform.translate(-minX, -minY);
+		}
 		g.drawImage(image, transform, null);
 		if (oldInterpolation != null) {
 			g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, oldInterpolation);
@@ -277,7 +288,7 @@ public final class ExitSignRenderer {
 		return true;
 	}
 
-	/** 矢量箭头（贴图缺失时的回退）：按参考图箭头外框 60×65 在框内绘制。 */
+	/** 矢量箭头（贴图缺失时的回退）：按参考图箭头外框 60×65 在框内绘制。mirror 时整版镜像（定位框 + 水平镜像图形）。 */
 	private static void drawVectorArrow(Graphics2D g, Arrow arrow, boolean mirror, float sx, float sy) {
 		g.setColor(new Color(COLOR_INK, true));
 		final float boxLeft = (mirror ? DESIGN_WIDTH - ARROW_LEFT - ARROW_WIDTH : ARROW_LEFT) * sx;
@@ -309,7 +320,7 @@ public final class ExitSignRenderer {
 			g.setStroke(new BasicStroke(1F));
 		} else {
 			final double degrees = switch (arrow) {
-				case LEFT, RIGHT -> 0D;
+				case LEFT -> 0D;
 				case UP -> 90D;
 				case DOWN -> 270D;
 				case UP_LEFT -> 45D;

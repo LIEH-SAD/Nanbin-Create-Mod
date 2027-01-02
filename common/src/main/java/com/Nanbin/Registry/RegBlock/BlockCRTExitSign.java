@@ -59,7 +59,8 @@ import java.util.List;
  * 破坏任意一格会连带清除同组另外三格（同一朝向、对应层高）。</p>
  *
  * <p><b>配置</b>：刷子右键任意一格打开 {@link com.Nanbin.client.Screen.CRTExitSignScreen}，
- * 可选箭头方向（上 / 左上 / 左 / 右 / 下 / 左下 / 折返）与出口（出口数据来自 MTR 车站数据，选择直接使用 MTR 原版
+ * 可选箭头方向（上 / 左上 / 左 / 下 / 左下 / 折返）与翻转标识（flipped，水平镜像出反方向版本，
+ * 如左箭头翻转即右向牌面），以及出口（出口数据来自 MTR 车站数据，选择直接使用 MTR 原版
  * 列表选择屏；也可从配置界面直接打开 MTR 原版车站编辑屏编辑出口）。配置数据保存在最下层
  * 方块实体上并同步到客户端，渲染只由最下层方块实体负责。</p>
  */
@@ -220,12 +221,14 @@ public class BlockCRTExitSign extends HorizontalFacingBlock implements BlockEnti
 		}
 	}
 
-	/** 牌面箭头方向（相对观察者）。 */
+	/**
+	 * 牌面箭头方向（相对观察者）。贴图均为单一朝向（左 / 上 / 下 / 折返等），
+	 * 反方向版本由渲染端的翻转标识（flip）水平镜像得到，不再单独提供右向贴图。
+	 */
 	public enum Arrow implements StringIdentifiable {
 		UP("up"),
 		UP_LEFT("up_left"),
 		LEFT("left"),
-		RIGHT("right"),
 		DOWN("down"),
 		DOWN_LEFT("down_left"),
 		TURN_BACK("turn_back");
@@ -268,9 +271,13 @@ public class BlockCRTExitSign extends HorizontalFacingBlock implements BlockEnti
 		private static final int MAX_EXIT_NAME_LENGTH = 32;
 
 		private static final String KEY_ARROW = "arrow";
+		private static final String KEY_FLIP = "flip";
 		private static final String KEY_EXITS = "exits";
+		/** 旧版本把右向存成独立箭头 id，读取时转换为左箭头 + 翻转。 */
+		private static final String LEGACY_ARROW_RIGHT = "right";
 
 		private Arrow arrow = Arrow.LEFT;
+		private boolean flip;
 		private final List<String> exitNames = new ArrayList<>();
 
 		public BlockEntity(BlockPos pos, BlockState state) {
@@ -281,13 +288,19 @@ public class BlockCRTExitSign extends HorizontalFacingBlock implements BlockEnti
 			return arrow == null ? Arrow.LEFT : arrow;
 		}
 
+		/** 箭头翻转标识：true 时整版水平镜像（箭头换位换向、文字右对齐）；上下箭头对称，恒为 false。 */
+		public boolean isFlipped() {
+			return flip;
+		}
+
 		public List<String> getExitNames() {
 			return new ArrayList<>(exitNames);
 		}
 
-		/** 服务端写入配置并同步客户端：截断数量、去重、过滤空白与超长名称。 */
-		public void setData(@Nullable Arrow newArrow, @Nullable List<String> newExitNames) {
+		/** 服务端写入配置并同步客户端：截断数量、去重、过滤空白与超长名称。上下箭头图形对称，翻转标识强制清除。 */
+		public void setData(@Nullable Arrow newArrow, boolean newFlip, @Nullable List<String> newExitNames) {
 			arrow = newArrow == null ? Arrow.LEFT : newArrow;
+			flip = newFlip && arrow != Arrow.UP && arrow != Arrow.DOWN;
 			exitNames.clear();
 			if (newExitNames != null) {
 				for (final String rawName : newExitNames) {
@@ -311,7 +324,15 @@ public class BlockCRTExitSign extends HorizontalFacingBlock implements BlockEnti
 		@Override
 		public void readCompoundTag(NbtCompound nbt) {
 			super.readCompoundTag(nbt);
-			arrow = Arrow.byId(nbt.getString(KEY_ARROW));
+			final String arrowId = nbt.getString(KEY_ARROW);
+			if (LEGACY_ARROW_RIGHT.equals(arrowId)) {
+				// 旧存档兼容：右向 = 左箭头 + 翻转
+				arrow = Arrow.LEFT;
+				flip = true;
+			} else {
+				arrow = Arrow.byId(arrowId);
+				flip = nbt.getBoolean(KEY_FLIP);
+			}
 			exitNames.clear();
 			final NbtList list = nbt.getList(KEY_EXITS, NbtElement.STRING_TYPE);
 			for (int i = 0; i < list.size() && exitNames.size() < MAX_EXITS; i++) {
@@ -326,6 +347,7 @@ public class BlockCRTExitSign extends HorizontalFacingBlock implements BlockEnti
 		public void writeCompoundTag(NbtCompound nbt) {
 			super.writeCompoundTag(nbt);
 			nbt.putString(KEY_ARROW, getArrow().getId());
+			nbt.putBoolean(KEY_FLIP, flip);
 			final NbtList list = new NbtList();
 			for (final String name : exitNames) {
 				list.add(NbtString.of(name));

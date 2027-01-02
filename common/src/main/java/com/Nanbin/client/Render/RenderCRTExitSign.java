@@ -88,6 +88,7 @@ public class RenderCRTExitSign implements BlockEntityRenderer<BlockCRTExitSign.B
 
 		final Direction facing = state.get(BlockCRTExitSign.FACING);
 		final BlockCRTExitSign.Arrow arrow = entity.getArrow();
+		final boolean flip = entity.isFlipped();
 
 		// 出口名 → 目的地列表：车站按方块坐标就近查找（缓存 2 秒），出口被删时目的地为空
 		final Station station = ClientPacketHelper.findStationForSelectionCached(pos);
@@ -106,7 +107,7 @@ public class RenderCRTExitSign implements BlockEntityRenderer<BlockCRTExitSign.B
 					destinations == null ? Collections.emptyList() : destinations));
 		}
 
-		final Identifier textureId = CustomFontTextureCache.instance.getExitSignTexture(arrow, sections);
+		final Identifier textureId = CustomFontTextureCache.instance.getExitSignTexture(arrow, flip, sections);
 		final VertexConsumer vertexConsumer = vertexConsumers.getBuffer(CrtRenderLayers.emissive(textureId));
 
 		matrices.push();

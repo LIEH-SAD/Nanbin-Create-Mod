@@ -162,11 +162,12 @@ public class ClientPacketHelper {
 		openScreen(new CRTExitSignScreen(blockPos), screen -> screen instanceof CRTExitSignScreen);
 	}
 
-	/** 保存 CRT 出口指示牌：箭头方向 + 所选出口名列表。 */
-	public static void saveCRTExitSign(BlockPos blockPos, BlockCRTExitSign.Arrow arrow, List<String> exitNames) {
+	/** 保存 CRT 出口指示牌：箭头方向 + 翻转标识 + 所选出口名列表。 */
+	public static void saveCRTExitSign(BlockPos blockPos, BlockCRTExitSign.Arrow arrow, boolean flip, List<String> exitNames) {
 		Registry.sendPacketToServer(PacketHandler.PACKET_UPDATE_CRT_EXIT_SIGN, buf -> {
 			buf.writeBlockPos(blockPos);
 			buf.writeString(arrow == null ? BlockCRTExitSign.Arrow.LEFT.getId() : arrow.getId());
+			buf.writeBoolean(flip);
 			final List<String> names = exitNames == null ? Collections.emptyList() : exitNames;
 			buf.writeVarInt(names.size());
 			for (final String name : names) {

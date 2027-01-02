@@ -6,6 +6,7 @@ import com.Nanbin.client.Drawing.CrtRenderLayers;
 import com.Nanbin.client.Drawing.CustomFontTextureCache;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FittedTextTexture;
 import com.Nanbin.client.Drawing.CustomFontTextureCache.FontType;
+import com.Nanbin.client.Drawing.FontRenderUtils;
 import mtr.client.IDrawing;
 import mtr.render.RenderRouteBase;
 import mtr.render.StoredMatrixTransformations;
@@ -36,8 +37,23 @@ public class RenderRoadNameBlock implements BlockEntityRenderer<BlockRoadName.Bl
 	private static final int COLOR_TEXT_MAIN = 0xFFFFFFFF;
 	private static final int COLOR_TEXT_CORNER = 0xFF0059C6;
 
-	/** 每块（block）对应的贴图像素，用于把生成的字体贴图像素换算为世界单位 */
-	private static final float PIXELS_PER_BLOCK = 120.0F;
+	/**
+	 * 每块（block）对应的贴图像素，用于把生成的字体贴图像素换算为世界单位。
+	 * 动态取值：与 crt-station-name 像素密度对齐（每格 getTextureHeight()/0.96 px），
+	 * 同时字号按同倍率传入（见 {@link #drawDisplay}），保证文字世界尺寸不随精细度变化。
+	 */
+	private static float pixelsPerBlock() {
+		return FontRenderUtils.getTextureHeight() / 0.96F;
+	}
+
+	/**
+	 * 字号放大系数：原设计基于 120 px/格（精细度 3），密度对齐后字号需按
+	 * {@code pixelsPerBlock()/120} 同步放大，再交给 {@code getFittedTextTexture}
+	 * 内部的 resolutionScale 缩放，文字世界大小保持不变、清晰度跟随精细度。
+	 */
+	private static float fontSizeFactor() {
+		return pixelsPerBlock() / 120.0F;
+	}
 
 	/** 标牌半厚：碰撞箱 z 为 7..9，中心在 8/16=0.5，面到中心距离 1/16 */
 	private static final float SIGN_HALF_THICKNESS = 0.064F;
@@ -158,7 +174,8 @@ public class RenderRoadNameBlock implements BlockEntityRenderer<BlockRoadName.Bl
 			return;
 		}
 
-		final FittedTextTexture fitted = CustomFontTextureCache.instance.getFittedTextTexture(text, FONT_TYPE, DISPLAY_FONT_SIZES[index], new Color(DISPLAY_COLORS[index], true));
+		final FittedTextTexture fitted = CustomFontTextureCache.instance.getFittedTextTexture(text, FONT_TYPE,
+				Math.round(DISPLAY_FONT_SIZES[index] * fontSizeFactor()), new Color(DISPLAY_COLORS[index], true));
 		if (fitted.identifier == null || fitted.width <= 0 || fitted.height <= 0) {
 			Init.LOGGER.error("[RenderRoadNameBlock]: fitted texture invalid for text='{}' index={} id={} w={} h={}", text, index, fitted.identifier, fitted.width, fitted.height);
 			return;
@@ -171,8 +188,8 @@ public class RenderRoadNameBlock implements BlockEntityRenderer<BlockRoadName.Bl
 		final float anchorX = (DISPLAY_CENTERS[index][0] - 0.5F) * SIGN_WIDTH;
 		final float centerY = (DISPLAY_CENTERS[index][1] - 0.5F) * SIGN_HEIGHT;
 
-		final float fittedW = fitted.width / PIXELS_PER_BLOCK;
-		final float fittedH = fitted.height / PIXELS_PER_BLOCK;
+		final float fittedW = fitted.width / pixelsPerBlock();
+		final float fittedH = fitted.height / pixelsPerBlock();
 		final float scale = Math.min(1.0F, Math.min(maxW / fittedW, maxH / fittedH));
 		final float w = fittedW * scale;
 		final float h = fittedH * scale;

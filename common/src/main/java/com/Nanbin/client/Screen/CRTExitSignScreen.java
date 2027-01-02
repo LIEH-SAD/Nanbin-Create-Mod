@@ -25,8 +25,9 @@ import java.util.List;
  * CRT 出口指示牌配置界面（NanbinUI 风格）。
  *
  * <ul>
- *   <li><b>箭头方向</b>：模组自带箭头贴图（上 / 左上 / 左 / 右 / 下 / 左下 / 折返）做成图标小方格，
- *       单选，点击即时保存并刷新渲染；右向使用左向贴图镜像出的 {@code arrow_right}。</li>
+ *   <li><b>箭头方向</b>：全部做成图标小方格单选——6 张基础箭头贴图，非对称箭头（左上 / 左 /
+ *       左下 / 折返）另有一个镜像预览方格（flipped），点击即保存并刷新渲染；上下箭头图形
+ *       左右对称，不提供翻转。翻转时整版式镜像（箭头换位换向、文字右对齐）。</li>
  *   <li><b>出口</b>：点击「选择出口」打开 MTR 原版的 {@link DashboardListSelectorScreen} 多选
  *       当前（就近）车站的出口；已选出口按顺序显示，点击条目即可移除。</li>
  *   <li><b>编辑车站出口</b>：打开 MTR 原版的 {@link EditStationScreen} 编辑车站出口名与目的地，
@@ -42,6 +43,7 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 
 	private final BlockPos blockPos;
 	private Arrow arrow = Arrow.LEFT;
+	private boolean flip;
 	private final List<String> exitNames = new ArrayList<>();
 
 	private long lastAutoSaveMs;
@@ -59,6 +61,7 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 			return;
 		}
 		arrow = blockEntity.getArrow();
+		flip = blockEntity.isFlipped();
 		exitNames.clear();
 		exitNames.addAll(blockEntity.getExitNames());
 	}
@@ -73,23 +76,27 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 
 	@Override
 	protected void buildComponents() {
-		// ---- 箭头方向：模组现有的六种箭头贴图做成黄底图标小方格单选 ----
 		addTitle(Text.translatable("gui.nanbin.crt_exit_sign.section.arrow"));
 		addComponent(new NanbinUIIconPickerItem(List.of(
-				arrowOption("arrow_up", Arrow.UP),
-				arrowOption("arrow_up_left", Arrow.UP_LEFT),
-				arrowOption("arrow", Arrow.LEFT),
-				arrowOption("arrow_right", Arrow.RIGHT),
-				arrowOption("arrow_down", Arrow.DOWN),
-				arrowOption("arrow_down_left", Arrow.DOWN_LEFT),
-				arrowOption("arrow_turn_back", Arrow.TURN_BACK)), ARROW_TEXTURE_SIZE));
+				arrowOption("arrow_up", Arrow.UP, false),
+				arrowOption("arrow_up_left", Arrow.UP_LEFT, false),
+				arrowOption("arrow_up_left", Arrow.UP_LEFT, true),
+				arrowOption("arrow", Arrow.LEFT, false),
+				arrowOption("arrow", Arrow.LEFT, true),
+				arrowOption("arrow_down", Arrow.DOWN, false),
+				arrowOption("arrow_down_left", Arrow.DOWN_LEFT, false),
+				arrowOption("arrow_down_left", Arrow.DOWN_LEFT, true),
+				arrowOption("arrow_turn_back", Arrow.TURN_BACK, false),
+				arrowOption("arrow_turn_back", Arrow.TURN_BACK, true)), ARROW_TEXTURE_SIZE, 5));
 
-		// ---- 出口选择 ----
 		final Station station = ClientPacketHelper.findStationForSelectionCached(blockPos);
 		addTitle(Text.translatable("gui.nanbin.crt_exit_sign.section.exits"));
-		addConfig(Text.translatable("gui.nanbin.crt_exit_sign.choose_exits"), this::chooseExits).setEnabled(station != null);
+		addConfig(Text.translatable("gui.nanbin.crt_exit_sign.choose_exits"), this::chooseExits)
+				.setIcon(new Identifier("nanbin:textures/block/sign/crt_exit_up.png")).setEnabled(station != null);
+
 		if (exitNames.isEmpty()) {
-			addConfig(Text.translatable("gui.nanbin.crt_exit_sign.no_exits")).setEnabled(false);
+			addConfig(Text.translatable("gui.nanbin.crt_exit_sign.no_exits"))
+					.setIcon(new Identifier("nanbin:textures/block/sign/cross.png")).setEnabled(false);
 		} else {
 			addTitle(Text.translatable("gui.nanbin.crt_exit_sign.selected_exits"));
 			for (final String exitName : new ArrayList<>(exitNames)) {
@@ -97,7 +104,7 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 					exitNames.remove(exitName);
 					autoSave(true);
 					rebuild();
-				});
+				}).setIcon(new Identifier("mtr:textures/block/sign/exit_letter.png"));
 			}
 			addConfig(Text.translatable("gui.nanbin.crt_exit_sign.clear_exits"), () -> {
 				exitNames.clear();
@@ -106,9 +113,8 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 			});
 		}
 
-		// ---- 操作 ----
 		addTitle(Text.translatable("gui.nanbin.crt_exit_sign.section.actions"));
-		addConfig(Text.translatable("gui.nanbin.crt_exit_sign.edit_station_exits"), this::editStationExits).setEnabled(station != null);
+		addConfig(Text.translatable("gui.nanbin.crt_exit_sign.edit_station_exits"), this::editStationExits).setEnabled(station != null).setIcon(new Identifier("mtr:textures/item/dashboard.png"));
 		addConfig(Text.translatable("gui.done"), this::close);
 	}
 
@@ -126,18 +132,21 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 
 	private static final int ARROW_TEXTURE_SIZE = 300;
 
-	private NanbinUIIconPickerItem.Option arrowOption(String textureName, Arrow target) {
+	/** 图标小方格选项：textureName 是基础箭头贴图，flip=true 的方格渲染时水平镜像预览。 */
+	private NanbinUIIconPickerItem.Option arrowOption(String textureName, Arrow target, boolean flipped) {
 		return new NanbinUIIconPickerItem.Option(
 				new Identifier("nanbin", "textures/block/sign/" + textureName + ".png"),
-				() -> arrow == target,
-				() -> selectArrow(target));
+				flipped,
+				() -> arrow == target && flip == flipped,
+				() -> selectArrow(target, flipped));
 	}
 
-	private void selectArrow(Arrow newArrow) {
-		if (arrow == newArrow) {
+	private void selectArrow(Arrow newArrow, boolean newFlip) {
+		if (arrow == newArrow && flip == newFlip) {
 			return;
 		}
 		arrow = newArrow;
+		flip = newFlip;
 		autoSave(true);
 	}
 
@@ -200,7 +209,7 @@ public class CRTExitSignScreen extends NanbinUIScreen {
 			return;
 		}
 		lastAutoSaveMs = now;
-		ClientPacketHelper.saveCRTExitSign(blockPos, arrow, exitNames);
+		ClientPacketHelper.saveCRTExitSign(blockPos, arrow, flip, exitNames);
 	}
 
 	@Override

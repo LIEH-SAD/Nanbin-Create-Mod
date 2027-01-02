@@ -77,7 +77,8 @@ public final class FasciaCRTRouteMapRenderer {
 	public static NativeImage render(LineMapData data, float groupBlocks, float bandHeight,
 			Font nameFont, int nameFontSize, Font numberFont, int numberFontSize,
 			float latinFontRatio, float gapRatio, int textColor, boolean reverse) {
-		final BufferedImage image = renderImage(data, groupBlocks, bandHeight, FontRenderUtils.getTextureHeight(),
+		final BufferedImage image = renderImage(data, groupBlocks, bandHeight,
+				Math.round(FontRenderUtils.getTextureHeight() * bandHeight / 0.96F),
 				nameFont, nameFontSize, numberFont, numberFontSize, latinFontRatio, gapRatio, textColor, reverse);
 		return image == null ? null : FontRenderUtils.toNativeImage(image);
 	}

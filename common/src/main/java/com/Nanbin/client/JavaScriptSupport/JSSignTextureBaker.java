@@ -25,13 +25,8 @@ import java.util.Set;
  */
 public final class JSSignTextureBaker {
 
-	// 每世界单位烘焙的像素数（基准值，对应 MTR 动态纹理精细度 3 = 512px 高）：
-	// 与 CustomFontTextureCache 的文字贴图分辨率对齐（0.5 高 = 88px），
-	// 实际输出再乘 {@link FontRenderUtils#getResolutionScale()} 跟随 MTR「动态纹理精细度」选项。
-	// 过宽时逐级减半，避免贴图失控。
-	private static final float PX_PER_WORLD = 176.0F;
+	// 过宽时逐级减半，避免贴图失控；密度基准在 bake() 内按 crt-station-name 像素密度动态取值。
 	private static final int MAX_CANVAS_WIDTH = 3072;
-	private static final float MIN_PX_PER_WORLD = 32.0F;
 	// 定时重烘焙，保证时钟、动画类脚本能刷新。
 	private static final long REFRESH_MS = 1000L;
 	/** 传给 {@link #bake} 的特殊刷新间隔：按内容是否变化自适应退避（静态脚本从 1s 逐步退到 10s）。 */
@@ -221,9 +216,9 @@ public final class JSSignTextureBaker {
 		return null;
 	}
 
-	/** 每世界单位烘焙的像素数（已按当前 MTR 动态纹理精细度缩放，供其它烘焙管线计算贴图分辨率）。 */
+	/** 每世界单位烘焙的像素数（已按 crt-station-name 密度与当前精细度缩放，供其它烘焙管线计算贴图分辨率）。 */
 	public static float getPixelsPerWorldUnit() {
-		return PX_PER_WORLD * FontRenderUtils.getResolutionScale();
+		return FontRenderUtils.getTextureHeight() / 0.96F;
 	}
 
 	/**
@@ -248,7 +243,7 @@ public final class JSSignTextureBaker {
 	 *
 	 * <p>CRT 导视牌自由布局的坐标是「设计像素」，希望 1 设计像素 ≈ 1 贴图像素，
 	 * 因此传 {@code pxPerUnit = 1}（宽高也直接用设计像素），而不是 0 走世界单位自适应。
-	 * 传入 &lt;= 0 时行为与原方法完全一致（按 {@link #PX_PER_WORLD} 自适应）。</p>
+	 * 传入 &lt;= 0 时按 crt-station-name 像素密度自适应（每世界单位 getTextureHeight()/0.96 px）。</p>
 	 *
 	 * @param pxPerUnit 每坐标单位的烘焙像素数；&lt;= 0 表示按世界单位自动计算
 	 */
@@ -297,14 +292,15 @@ public final class JSSignTextureBaker {
 		}
 
 		float density;
-		final float resolutionScale = FontRenderUtils.getResolutionScale();
 		if (pxPerUnit > 0.0F) {
 			// 调用方指定基准分辨率（自由布局画布密度由 CRTSignLayoutPainter.bakeDensity 算出，已含精细度缩放）
 			density = pxPerUnit;
 		} else {
-			// 未显式指定时按世界单位自动计算：基准密度 × MTR 动态纹理精细度倍率，超宽时逐级减半
-			float autoDensity = PX_PER_WORLD * resolutionScale;
-			final float minDensity = MIN_PX_PER_WORLD * resolutionScale;
+			// 未显式指定时按世界单位自动计算：像素密度与 crt-station-name 对齐
+			// （站名牌板面 0.96 格对应 getTextureHeight()，即每格 getTextureHeight()/0.96 px），
+			// 超宽时逐级减半
+			float autoDensity = FontRenderUtils.getTextureHeight() / 0.96F;
+			final float minDensity = autoDensity / 5.5F;
 			while (width * autoDensity > MAX_CANVAS_WIDTH && autoDensity > minDensity) {
 				autoDensity /= 2.0F;
 			}

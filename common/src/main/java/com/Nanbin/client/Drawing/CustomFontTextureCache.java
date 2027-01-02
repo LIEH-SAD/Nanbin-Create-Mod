@@ -669,8 +669,8 @@ public class CustomFontTextureCache {
 			return cached.identifier;
 		}
 
-		final float resolutionScale = Math.min((float) Math.pow(2, resolution + 5), 1024.0F) / 60.0F;
-		final int sidePx = Math.max(8, Math.round(0.3F * 120.0F * resolutionScale));
+		// 铭牌世界尺寸 0.3 格见方，按 crt-station-name 密度（每格 getTextureHeight()/0.96 px）出图
+		final int sidePx = Math.max(8, Math.round(0.3F * FontRenderUtils.getTextureHeight() / 0.96F));
 
 		final Font rawFont = getRawFont(FontType.SOURCE_SANS_SEMIBOLD);
 		final Identifier id;
@@ -701,7 +701,9 @@ public class CustomFontTextureCache {
 		final Font zhFont = getRawFont(FontType.SOURCE_HAN_REGULAR);
 		final Font enFont = getRawFont(FontType.SOURCE_SANS_REGULAR);
 		final Font numberFont = getRawFont(FontType.SOURCE_SANS_REGULAR);
-		final int height = Math.max(64, FontRenderUtils.getTextureHeight());
+		// 贴纸世界尺寸 2.25×1.05 格，按 crt-station-name 密度对齐：短边 1.05 格对应
+		// getTextureHeight() × 1.05/0.96（res 2 约 420px 高）
+		final int height = Math.max(64, Math.round(FontRenderUtils.getTextureHeight() * 1.05F / 0.96F));
 		final BufferedImage image = TransferSignRenderer.render(height, lineColor, number, zhLabel, enLabel, zhFont, enFont, numberFont);
 		if (image == null) {
 			return fallbackTex();
@@ -712,13 +714,12 @@ public class CustomFontTextureCache {
 		return id;
 	}
 
-	/** 出口牌箭头贴图文件名（assets/nanbin/textures/block/sign/ 下）。 */
+	/** 出口牌箭头贴图文件名（assets/nanbin/textures/block/sign/ 下）；反方向版本由渲染端按翻转标识水平镜像得到。 */
 	private static String exitArrowTextureName(BlockCRTExitSign.Arrow arrow) {
 		return switch (arrow == null ? BlockCRTExitSign.Arrow.LEFT : arrow) {
 			case UP -> "arrow_up";
 			case UP_LEFT -> "arrow_up_left";
 			case LEFT -> "arrow";
-			case RIGHT -> "arrow_right";
 			case DOWN -> "arrow_down";
 			case DOWN_LEFT -> "arrow_down_left";
 			case TURN_BACK -> "arrow_turn_back";
@@ -776,14 +777,15 @@ public class CustomFontTextureCache {
 	}
 
 	/**
-	 * CRT 出口指示牌贴图：163:573 竖直黄底牌面，按箭头方向 + 所选出口（编号与目的地原文）
-	 * 内容寻址缓存。字体缺失时返回兜底贴图。必须在渲染线程调用。
+	 * CRT 出口指示牌贴图：163:573 竖直黄底牌面，按箭头方向 + 翻转标识 + 所选出口
+	 * （编号与目的地原文）内容寻址缓存。字体缺失时返回兜底贴图。必须在渲染线程调用。
 	 */
-	public Identifier getExitSignTexture(BlockCRTExitSign.Arrow arrow, List<ExitSignRenderer.Section> sections) {
+	public Identifier getExitSignTexture(BlockCRTExitSign.Arrow arrow, boolean flip, List<ExitSignRenderer.Section> sections) {
 		final int resolution = Config.dynamicTextureResolution();
 		final StringBuilder keyBuilder = new StringBuilder();
-		keyBuilder.append("res").append(resolution).append("|exitsign3|")
-				.append(arrow == null ? BlockCRTExitSign.Arrow.LEFT.getId() : arrow.getId());
+		keyBuilder.append("res").append(resolution).append("|exitsign4|")
+				.append(arrow == null ? BlockCRTExitSign.Arrow.LEFT.getId() : arrow.getId())
+				.append('|').append(flip);
 		if (sections != null) {
 			for (final ExitSignRenderer.Section section : sections) {
 				keyBuilder.append('|').append(section.code());
@@ -806,10 +808,12 @@ public class CustomFontTextureCache {
 		if (zhRegular == null || zhBold == null || sansRegular == null || sansBold == null) {
 			return fallbackTex();
 		}
-		// 贴图分辨率直接跟随 MTR「动态纹理精细度」设置（与其它牌一致，无额外下限）
-		final int height = FontRenderUtils.getTextureHeight();
+		// 像素密度与 crt-station-name 对齐：站名牌板面高 0.96 格占满 getTextureHeight()，
+		// 出口牌黑面高 47/16 = 2.9375 格，按相同"贴图像素/世界像素"密度放大高度。
+		// 精细度 2（384px）时出口牌约 1176px 高，精细度 7 时约 3134px。
+		final int height = Math.round(FontRenderUtils.getTextureHeight() * (47F / 16F) / 0.96F);
 		final BufferedImage arrowImage = getExitArrowImage(arrow);
-		final BufferedImage image = ExitSignRenderer.render(height, arrow, arrowImage, sections,
+		final BufferedImage image = ExitSignRenderer.render(height, arrow, flip, arrowImage, sections,
 				zhRegular, zhBold, sansRegular, sansBold);
 		if (image == null) {
 			return fallbackTex();

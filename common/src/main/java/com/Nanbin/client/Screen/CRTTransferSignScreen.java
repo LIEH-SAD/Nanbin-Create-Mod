@@ -13,6 +13,7 @@ import mtr.screen.DashboardListSelectorScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
@@ -88,14 +89,14 @@ public class CRTTransferSignScreen extends NanbinUIScreen {
 	protected void buildComponents() {
 		// ---- 换乘线路 ----
 		addTitle(Text.translatable("gui.nanbin.crt_transfer_sign.section.routes"));
-		addConfig(Text.translatable("gui.nanbin.crt_transfer_sign.choose_routes"), this::chooseRoutes);
+		addConfig(Text.translatable("gui.nanbin.crt_transfer_sign.choose_routes"), this::chooseRoutes).setIcon(new Identifier("mtr:textures/block/sign/line.png"));
 		if (selectedRouteIds.isEmpty()) {
-			addConfig(Text.translatable("gui.nanbin.crt_transfer_sign.no_routes")).setEnabled(false);
+			addConfig(Text.translatable("gui.nanbin.crt_transfer_sign.no_routes")).setEnabled(false).setIcon(new Identifier("mtr:textures/block/sign/logo_grayscale.png"));
 		} else {
 			for (final long routeId : selectedRouteIds) {
 				final TransferLine line = BlockEntity.resolveLine(routeId);
 				if (line == null) {
-					addConfig(Text.translatable("gui.nanbin.crt_transfer_sign.unknown_route", routeId)).setEnabled(false);
+					addConfig(Text.translatable("gui.nanbin.crt_transfer_sign.unknown_route", routeId)).setEnabled(false).setIcon(new Identifier("nanbin:textures/block/sign/cross.png"));
 				} else {
 					addConfig(Text.literal(line.label()))
 							.setIcon(CustomFontTextureCache.instance.getSolidColorTexture(line.color() | 0xFF000000))

@@ -218,10 +218,11 @@ public class PacketHandler {
 			});
 		});
 
-		// CRT 出口指示牌：箭头方向 + 所选出口名列表
+		// CRT 出口指示牌：箭头方向 + 翻转标识 + 所选出口名列表
 		Registry.registerReceiverC2S(PACKET_UPDATE_CRT_EXIT_SIGN, (server, player, buf) -> {
 			final BlockPos pos = buf.readBlockPos();
 			final String arrowId = buf.readString();
+			final boolean flip = buf.readBoolean();
 			final int count = buf.readVarInt();
 			final List<String> exitNames = new ArrayList<>(count);
 			for (int i = 0; i < count; i++) {
@@ -230,7 +231,7 @@ public class PacketHandler {
 			final BlockCRTExitSign.Arrow arrow = BlockCRTExitSign.Arrow.byId(arrowId);
 			server.execute(() -> {
 				if (player.getWorld().getBlockEntity(pos) instanceof BlockCRTExitSign.BlockEntity entity) {
-					entity.setData(arrow, exitNames);
+					entity.setData(arrow, flip, exitNames);
 				}
 			});
 		});

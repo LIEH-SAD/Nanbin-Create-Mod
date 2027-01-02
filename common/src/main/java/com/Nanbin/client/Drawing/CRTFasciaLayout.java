@@ -23,7 +23,9 @@ final class CRTFasciaLayout {
 
 	static BufferedImage fitPanel(BufferedImage design, float groupWidth, float bandHeight, int baseHeight) {
 		final double aspect = groupWidth / (double) bandHeight;
-		final int height = Math.max(1, Math.min(Math.min(baseHeight, 768), (int) (8192 / aspect)));
+		// baseHeight 已按 crt-station-name 密度对齐（bandHeight/0.96 × getTextureHeight()）；
+		// 只保留 8192 GPU 安全上限，不再额外压到 768。
+		final int height = Math.max(1, Math.min(baseHeight, (int) (8192 / aspect)));
 		final int width = Math.max(1, Math.min(8192, (int) Math.round(height * aspect)));
 		final double scale = Math.min(width / (double) design.getWidth(), height / (double) design.getHeight());
 		final int drawWidth = Math.max(1, (int) Math.round(design.getWidth() * scale));
